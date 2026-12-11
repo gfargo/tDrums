@@ -1,0 +1,165 @@
+# tDrums 🥁
+
+A drum machine for your terminal, built with TypeScript, React and [Ink](https://github.com/vadimdemedes/ink).
+
+Play twelve pads on your keyboard, program patterns on a step grid, record loops as you play, and shape each sound. Every sound is synthesized by tDrums itself, so there are no samples to download.
+
+## Install
+
+tDrums needs Node.js 22 or newer.
+
+```bash
+npx tdrums
+# or
+npm install --global tdrums
+tdrums
+```
+
+For the tightest timing, install [SoX](https://sourceforge.net/projects/sox/) (`brew install sox`, `apt install sox` or `winget install sox`). See [Sound](#sound).
+
+## Playing
+
+The pads sit on the left of your keyboard, laid out like a pad controller:
+
+```text
+ Q Rim      W Cowbell   E Ride      R Crash
+ A Clap     S Low tom   D Mid tom   F High tom
+ Z Kick     X Snare     C Hat       V Open hat
+```
+
+Hold `Shift` while you hit a pad for an accent.
+
+| Keys                             | What they do                                                 |
+| -------------------------------- | ------------------------------------------------------------ |
+| `Space`                          | Play or stop the pattern                                     |
+| `Enter`                          | Record what you play into the pattern, quantized to the grid |
+| `1`–`8` / `Shift+1`–`8`          | Switch pattern at the end of the bar / copy this pattern     |
+| `-` `=` (`Shift`: ±5) / `T`      | Tempo down, up / tap tempo                                   |
+| `G`                              | Swing                                                        |
+| `B`                              | Metronome click                                              |
+| `N`                              | Note repeat: hold a pad while playing to roll it             |
+| `[` `]`                          | Previous / next kit                                          |
+| `Tab` / `Shift+Tab`              | Switch between the Pads, Steps and Sounds screens            |
+| Arrows                           | Move the cursor (`Shift`: four steps at a time)              |
+| `.` / `,`                        | Switch a step on or off / cycle accent and ghost notes       |
+| `L` / `Shift+L`                  | Longer / shorter pattern (8 to 64 steps)                     |
+| `M` / `Backspace`                | Mute the row / clear the row (the whole pattern in Pads)     |
+| `U` / `Y` or `Ctrl+Z` / `Ctrl+Y` | Undo / redo                                                  |
+| `O`                              | Export the pattern as WAV and MIDI                           |
+| `?`                              | Show or hide the help                                        |
+| `Esc`                            | Silence everything                                           |
+| `Ctrl+C`                         | Quit (your patterns are saved)                               |
+
+### Screens
+
+- **Pads** shows the twelve pads lighting up as they play, with a strip of the current pattern under them.
+- **Steps** is the step sequencer: one row per pad, one column per sixteenth note. Steps can be off, ghost notes, normal or accented.
+- **Sounds** lets you change each pad's level, pan, tune and decay. `←` `→` pick the setting and `,` `.` change it.
+
+### Kits
+
+| Kit     | Sound                                                           |
+| ------- | --------------------------------------------------------------- |
+| Circuit | Analog drum machine: round kick, snappy snare, tight metal hats |
+| Studio  | Closer to a real kit: tight kick, wide snare, airy cymbals      |
+| Dusty   | Lo-fi: crunchy, dark and a little worn, for boom bap and beats  |
+| Boom    | Long sub kick and crisp hats, for trap and modern hip hop       |
+
+### Your own samples
+
+Point `--samples` at a folder of WAV files and tDrums uses them in place of the synthesized sounds. Files are matched to pads by name, so `kick.wav`, `bd.wav` or `BassDrum.wav` all land on the kick. Pads without a file keep the kit's own sound.
+
+| Pad      | File names                                          |
+| -------- | --------------------------------------------------- |
+| Kick     | `kick`, `bd`, `bassdrum`, `kickdrum`                |
+| Snare    | `snare`, `sd`, `snaredrum`                          |
+| Clap     | `clap`, `cp`, `handclap`                            |
+| Rim      | `rim`, `rimshot`, `rs`, `sidestick`, `stick`        |
+| Hat      | `hat`, `hihat`, `closedhat`, `ch`, `hh`             |
+| Open hat | `openhat`, `oh`, `openhihat`                        |
+| Toms     | `lowtom`, `midtom`, `hightom` (or `lt`, `mt`, `ht`) |
+| Crash    | `crash`, `cr`, `cymbal`                             |
+| Ride     | `ride`, `rd`                                        |
+| Cowbell  | `cowbell`, `cb`, `bell`, `perc`                     |
+
+16-bit, 24-bit, 32-bit and float WAV files at any sample rate work.
+
+## Options
+
+```text
+--kit, -k        Kit to start with: Circuit, Studio, Dusty, Boom
+--tempo, -t      Tempo in BPM
+--pattern, -p    Pattern to start on, 1-8
+--view           Screen to start on: pads, steps or sounds
+--samples        A folder of your own WAV files
+--bank           Where patterns are saved
+--output         Sound output to use: pacat, aplay, sox, ffplay, afplay, ..., or none
+--stream         Custom command that plays raw audio from stdin
+--player         Custom command that plays a .wav file
+--latency        Output latency in seconds, to line up recorded hits
+```
+
+Your eight patterns, tempo, kit and sound settings are saved to `bank.json` in your config folder (`~/.config/tdrums` on Linux, `~/Library/Application Support/tdrums` on macOS, `%APPDATA%\tdrums` on Windows) whenever you change them.
+
+### Exporting
+
+```bash
+tdrums export beat.wav              # render the current pattern
+tdrums export beat.wav --loops 4    # play it four times
+tdrums export beat.mid              # a General MIDI drum track for your DAW
+```
+
+`O` inside tDrums writes both files next to where you started it.
+
+## Key releases and your terminal
+
+Terminals traditionally only report that a key was pressed, never that it was let go. tDrums uses the [kitty keyboard protocol](https://sw.kovidgoyal.net/kitty/keyboard-protocol/) to get real press, repeat and release events, which note repeat needs to know how long you hold a pad.
+
+Terminals that report key releases:
+
+- kitty, Ghostty, foot, Alacritty, Warp, Rio
+- iTerm2 3.5 or newer
+- WezTerm, with `enable_kitty_keyboard = true` in its config
+- Windows Terminal 1.25 or newer
+- VS Code's terminal 1.109 or newer
+
+Everywhere else (macOS Terminal, GNOME Terminal, and inside tmux for now) every pad still plays when you hit it; tDrums only estimates releases from your keyboard's auto-repeat, so note repeat is less exact. The status line shows which mode you're in.
+
+## Sound
+
+A drum machine lives or dies on timing, so tDrums mixes its own audio and streams it to one long-running player, scheduling each hit ahead of time. It looks for one of these on your `PATH`:
+
+- `pacat` (PulseAudio and PipeWire) or `aplay` (ALSA) on Linux
+- `play` from SoX, or `ffplay`, anywhere
+
+Without one, tDrums falls back to playing each hit as its own file through `afplay` (macOS), `pw-play` or `paplay` (Linux), or PowerShell (Windows). That works, but the timing is looser, so install SoX if you can.
+
+To use another player, pass a command that reads raw 16-bit little-endian audio from stdin with `--stream`, or one that plays a file with `--player`:
+
+```bash
+tdrums --stream "pacat --raw --format=s16le --rate={rate} --channels={channels}"
+tdrums --player "mpv --no-video --really-quiet {file}"
+```
+
+If recorded hits land a little late, tell tDrums how much your output lags with `--latency 0.05`.
+
+## Development
+
+```bash
+yarn install
+yarn build    # compile to dist
+yarn dev      # recompile on change
+yarn test     # build, then run the tests
+yarn lint     # prettier and xo
+```
+
+The parts that don't touch the screen are kept separate so they can be reused by bigger instruments later:
+
+- `src/audio` holds the mixer, WAV encoding and the streaming and file outputs.
+- `src/input` turns terminal key events into press, repeat and release, in kitty and legacy terminals alike.
+- `src/sequencer` holds patterns, the lookahead transport with swing, and MIDI export.
+- `src/machine.ts` is the drum machine itself, with no UI: the Ink app in `src/ui` only renders its state and sends it keys.
+
+## License
+
+MIT © gfargo

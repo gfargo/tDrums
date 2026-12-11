@@ -1,0 +1,340 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'ava'
+import {
+  createBank,
+  defaultBankPath,
+  loadBank,
+  parseBank,
+  PATTERN_SLOTS,
+  saveBank,
+  TRACKS,
+} from '../bank.js'
+import { findKit, KITS } from '../drums/kits.js'
+import { PAD_ROWS, PADS, trackForKey } from '../drums/pads.js'
+import { kitSounds, shapeSound } from '../drums/sounds.js'
+import { patternToMidi, patternToWav, renderPattern } from '../export.js'
+import { hitsAt } from '../hits.js'
+import { encodeMidi } from '../sequencer/midi.js'
+import {
+  clearTrack,
+  createPattern,
+  cycleStep,
+  extendPattern,
+  getStep,
+  isEmpty,
+  parsePattern,
+  patternFromText,
+  setLength,
+  setStep,
+  toggleStep,
+} from '../sequencer/pattern.js'
+import { clampSwing, clampTempo, Transport } from '../sequencer/transport.js'
+import { FakeTime } from './helpers.js'
+
+test('pattern steps toggle and cycle through accent and ghost', (t) => {
+  let pattern = createPattern(2, 8)
+  pattern = toggleStep(pattern, 0, 3)
+  t.is(getStep(pattern, 0, 3), 2)
+  pattern = toggleStep(pattern, 0, 3)
+  t.is(getStep(pattern, 0, 3), 0)
+  const levels = []
+  for (let index = 0; index < 4; index++) {
+    pattern = cycleStep(pattern, 1, 0)
+    levels.push(getStep(pattern, 1, 0))
+  }
+
+  t.deepEqual(levels, [2, 3, 1, 0])
+  t.true(isEmpty(pattern))
+})
+
+test('patterns are immutable', (t) => {
+  const pattern = createPattern(1, 8)
+  const changed = setStep(pattern, 0, 0, 3)
+  t.is(getStep(pattern, 0, 0), 0)
+  t.is(getStep(changed, 0, 0), 3)
+  t.is(setStep(pattern, 5, 0, 3), pattern)
+})
+
+test('patterns read from text', (t) => {
+  const pattern = patternFromText(3, { 0: 'X... x... o...', 2: 'x' })
+  t.is(pattern.length, 12)
+  t.is(getStep(pattern, 0, 0), 3)
+  t.is(getStep(pattern, 0, 4), 2)
+  t.is(getStep(pattern, 0, 8), 1)
+  t.is(getStep(pattern, 2, 0), 2)
+  t.is(getStep(clearTrack(pattern, 0), 0, 0), 0)
+})
+
+test('lengthening a pattern repeats it; shortening keeps the steps', (t) => {
+  const pattern = patternFromText(1, { 0: 'x.x.' })
+  const longer = extendPattern(pattern, 8)
+  t.is(longer.length, 8)
+  t.is(getStep(longer, 0, 4), 2)
+  t.is(getStep(longer, 0, 6), 2)
+  const shorter = setLength(longer, 2)
+  t.is(shorter.length, 2)
+  t.is(getStep(setLength(shorter, 8), 0, 4), 2)
+})
+
+test('saved patterns are repaired when read', (t) => {
+  const pattern = parsePattern({ length: 999, tracks: [[3, 9, 'x', 1]] }, 2)
+  t.is(pattern.length, 64)
+  t.is(pattern.tracks.length, 2)
+  t.deepEqual(pattern.tracks[0]!.slice(0, 4), [3, 0, 0, 1])
+  t.is(parsePattern('nonsense', 2).length, 16)
+})
+
+test('the transport hands out steps ahead of time', (t) => {
+  const time = new FakeTime()
+  const steps: Array<[number, number]> = []
+  const transport = new Transport({
+    clock: time.clock,
+    timers: time.timers,
+    tempo: 120,
+    onStep(index, at) {
+      steps.push([index, at])
+    },
+  })
+  transport.start(1)
+  time.advance(1.5)
+  // At 120 BPM a sixteenth is 125 ms; steps up to 1.6 s are scheduled.
+  t.deepEqual(
+    steps.map(([index]) => index),
+    [0, 1, 2, 3, 4]
+  )
+  t.is(steps[4]![1], 1.5)
+  transport.stop()
+  time.advance(1)
+  t.is(steps.length, 5)
+})
+
+test('swing delays the off-beat steps', (t) => {
+  const time = new FakeTime()
+  const steps: number[] = []
+  const transport = new Transport({
+    clock: time.clock,
+    timers: time.timers,
+    tempo: 120,
+    swing: 75,
+    onStep(_index, at) {
+      steps.push(at)
+    },
+  })
+  transport.start(0)
+  time.advance(0.3)
+  t.is(steps[0], 0)
+  t.is(steps[1], 0.125 + 0.0625)
+  t.is(steps[2], 0.25)
+})
+
+test('tempo changes apply from the next step', (t) => {
+  const time = new FakeTime()
+  const steps: number[] = []
+  const transport = new Transport({
+    clock: time.clock,
+    timers: time.timers,
+    tempo: 120,
+    lookahead: 0.01,
+    onStep(_index, at) {
+      steps.push(at)
+    },
+  })
+  transport.start(0)
+  transport.tempo = 60
+  time.advance(0.6)
+  t.deepEqual(steps.slice(0, 3), [0, 0.125, 0.375])
+})
+
+test('the nearest step quantizes a time', (t) => {
+  const time = new FakeTime()
+  const transport = new Transport({
+    clock: time.clock,
+    timers: time.timers,
+    tempo: 120,
+    onStep() {
+      // Nothing to play.
+    },
+  })
+  t.is(transport.nearestStep(0), undefined)
+  transport.start(0)
+  time.advance(0.3)
+  t.deepEqual(transport.nearestStep(0.26), {
+    index: 2,
+    time: 0.25,
+    scheduled: true,
+  })
+  const ahead = transport.nearestStep(2)
+  t.false(ahead!.scheduled)
+})
+
+test('tempo and swing are kept in range', (t) => {
+  t.is(clampTempo(10), 30)
+  t.is(clampTempo(500), 300)
+  t.is(clampTempo(NaN), 100)
+  t.is(clampSwing(20), 50)
+  t.is(clampSwing(90), 75)
+})
+
+test('every pad has a key, a sound and a place on the grid', (t) => {
+  t.is(PADS.length, TRACKS)
+  t.is(new Set(PADS.map((pad) => pad.key)).size, PADS.length)
+  t.is(PAD_ROWS.flat().length, PADS.length)
+  for (const [track, pad] of PADS.entries()) {
+    t.is(trackForKey(pad.key), track)
+  }
+
+  t.is(trackForKey('p'), undefined)
+})
+
+test('every kit makes clean sounds for every pad', (t) => {
+  for (const kit of KITS) {
+    const { sounds } = kitSounds(kit)
+    for (const pad of PADS) {
+      const sound = sounds[pad.id]
+      t.true(sound.length > 100, `${kit.name} ${pad.id} is too short`)
+      let peak = 0
+      for (const value of sound) {
+        t.false(Number.isNaN(value))
+        peak = Math.max(peak, Math.abs(value))
+      }
+
+      t.true(peak > 0.5 && peak <= 0.91, `${kit.name} ${pad.id} peak ${peak}`)
+    }
+  }
+
+  t.is(findKit('dusty')?.name, 'Dusty')
+  t.is(findKit('nope'), undefined)
+})
+
+test('tuning and decay reshape a sound', (t) => {
+  const sound = kitSounds(KITS[0]!).sounds.snare
+  const settings = { level: 1, pan: 0, tune: 0, decay: 1, mute: false }
+  t.deepEqual(shapeSound(sound, settings), sound)
+  t.true(
+    shapeSound(sound, { ...settings, tune: 12 }).length < sound.length * 0.6
+  )
+  const short = shapeSound(sound, { ...settings, decay: 0.5 })
+  t.true(short.length <= Math.ceil(sound.length * 0.5) + 1)
+  t.true(Math.abs(short.at(-1)!) < 1e-6)
+})
+
+test('a new bank has demo patterns and repairs bad saves', (t) => {
+  const bank = createBank()
+  t.is(bank.patterns.length, PATTERN_SLOTS)
+  t.false(isEmpty(bank.patterns[0]!))
+  t.true(isEmpty(bank.patterns.at(-1)!))
+  const repaired = parseBank({
+    tempo: 9999,
+    swing: 'x',
+    current: 42,
+    patterns: [],
+  })
+  t.is(repaired.tempo, 300)
+  t.is(repaired.swing, 50)
+  t.is(repaired.current, 7)
+  t.is(repaired.patterns.length, PATTERN_SLOTS)
+})
+
+test('banks are saved and loaded', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-test-'))
+  const file = path.join(directory, 'nested', 'bank.json')
+  t.true(loadBank(file).isNew)
+  const bank = { ...createBank(), tempo: 133 }
+  saveBank(file, bank)
+  const loaded = loadBank(file)
+  t.false(loaded.isNew)
+  t.is(loaded.bank.tempo, 133)
+  t.deepEqual(loaded.bank.patterns[0], bank.patterns[0])
+
+  fs.writeFileSync(file, '{ broken')
+  const broken = loadBank(file)
+  t.truthy(broken.problem)
+  t.true(
+    fs.readdirSync(path.dirname(file)).some((name) => name.includes('broken'))
+  )
+  fs.rmSync(directory, { recursive: true, force: true })
+})
+
+test('the bank lives in the usual config folder', (t) => {
+  t.is(
+    defaultBankPath(
+      { XDG_CONFIG_HOME: '/x' }, // eslint-disable-line @typescript-eslint/naming-convention
+      'linux',
+      '/home/me'
+    ),
+    path.join('/x', 'tdrums', 'bank.json')
+  )
+  t.is(
+    defaultBankPath({}, 'darwin', '/home/me'),
+    path.join(
+      '/home/me',
+      'Library',
+      'Application Support',
+      'tdrums',
+      'bank.json'
+    )
+  )
+  t.is(
+    defaultBankPath({}, 'linux', '/home/me'),
+    path.join('/home/me', '.config', 'tdrums', 'bank.json')
+  )
+})
+
+test('muted pads drop out of a step', (t) => {
+  const bank = createBank()
+  const kick = PADS.findIndex((pad) => pad.id === 'kick')
+  const before = hitsAt(bank, 0, 0).map((hit) => hit.track)
+  t.true(before.includes(kick))
+  const muted = {
+    ...bank,
+    pads: { ...bank.pads, kick: { ...bank.pads.kick, mute: true } },
+  }
+  t.false(hitsAt(muted, 0, 0).some((hit) => hit.track === kick))
+})
+
+test('a pattern renders to audio and WAV', (t) => {
+  const bank = createBank()
+  const sounds = kitSounds(KITS[0]!)
+  const audio = renderPattern(bank, sounds, 0)
+  // One bar at 100 BPM is 2.4 s, plus a tail, in stereo.
+  t.true(audio.length / 2 > 2.4 * 44_100)
+  t.true(audio.some((value) => Math.abs(value) > 0.1))
+  const wav = patternToWav(bank, sounds, 0)
+  t.is(String.fromCodePoint(...wav.subarray(0, 4)), 'RIFF')
+  t.true(renderPattern(bank, sounds, 0, 2).length > audio.length)
+})
+
+test('a pattern exports as a General MIDI drum track', (t) => {
+  const midi = patternToMidi(createBank(), 0)
+  const text = String.fromCodePoint(...midi.subarray(0, 4))
+  t.is(text, 'MThd')
+  t.is(String.fromCodePoint(...midi.subarray(14, 18)), 'MTrk')
+  // Kick (36) on channel 10 appears as a note-on.
+  t.true(
+    [...midi].some(
+      (byte, index) =>
+        byte === 0x99 && midi[index + 1] === 36 && midi[index + 2]! > 0
+    )
+  )
+})
+
+test('MIDI note-offs come before note-ons at the same tick', (t) => {
+  const midi = encodeMidi(
+    [
+      { tick: 0, note: 38, velocity: 100, duration: 24 },
+      { tick: 24, note: 38, velocity: 100, duration: 24 },
+    ],
+    120
+  )
+  const bytes = [...midi]
+  const firstOff = bytes.findIndex(
+    (byte, index) => byte === 0x89 && bytes[index + 1] === 38
+  )
+  const secondOn = bytes.findLastIndex(
+    (byte, index) => byte === 0x99 && bytes[index + 1] === 38
+  )
+  t.true(firstOff > 0)
+  t.true(firstOff < secondOn)
+})

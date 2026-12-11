@@ -1,0 +1,214 @@
+import test from 'ava'
+import { render } from 'ink-testing-library'
+import React from 'react'
+import { createBank } from '../bank.js'
+import { PADS } from '../drums/pads.js'
+import { DrumMachine } from '../machine.js'
+import { getStep } from '../sequencer/pattern.js'
+import App from '../ui/app.js'
+import { Controls } from '../ui/controls.js'
+import type { KeyPress } from '../input/keys.js'
+import { FakeTime, RecordingOutput } from './helpers.js'
+
+const KICK = PADS.findIndex((pad) => pad.id === 'kick')
+const SNARE = PADS.findIndex((pad) => pad.id === 'snare')
+
+const delay = async (ms: number) =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms)
+  })
+
+const makeMachine = () => {
+  const time = new FakeTime()
+  const output = new RecordingOutput(time.clock)
+  const machine = new DrumMachine({
+    output,
+    bank: createBank(),
+    timers: time.timers,
+  })
+  return { time, output, machine }
+}
+
+const renderApp = (onExport?: () => string) => {
+  const { output, machine, time } = makeMachine()
+  const app = render(
+    <App
+      machine={machine}
+      outputName="test"
+      outputKind="silent"
+      onExport={onExport}
+    />
+  )
+  return { ...app, output, machine, time }
+}
+
+const press = (char: string, change: Partial<KeyPress> = {}): KeyPress => ({
+  char,
+  name: undefined,
+  shift: false,
+  ctrl: false,
+  meta: false,
+  type: undefined,
+  ...change,
+})
+
+const named = (name: KeyPress['name'], change: Partial<KeyPress> = {}) =>
+  press('', { name, ...change })
+
+test('renders the pads, header and hints', (t) => {
+  const { lastFrame, unmount } = renderApp()
+  const frame = lastFrame() ?? ''
+  t.true(frame.includes('tDrums'))
+  t.true(frame.includes('100 BPM'))
+  t.true(frame.includes('kit Circuit'))
+  t.true(frame.includes('Kick'))
+  t.true(frame.includes('Cowbell'))
+  t.true(frame.includes('Key release: waiting for the first key'))
+  unmount()
+})
+
+test('pads play on key press and report releases in kitty terminals', async (t) => {
+  const { stdin, lastFrame, output, unmount } = renderApp()
+  await delay(20)
+  stdin.write('\u{1B}[122u') // Z down
+  await delay(20)
+  t.deepEqual(output.ids(), ['kick'])
+  t.true(lastFrame()?.includes('reported by your terminal'))
+  stdin.write('\u{1B}[122;1:2u') // Z repeat
+  stdin.write('\u{1B}[122;1:3u') // Z up
+  await delay(20)
+  t.deepEqual(output.ids(), ['kick'])
+  stdin.write('\u{1B}[120;2u') // Shift+X: accented snare
+  await delay(20)
+  t.is(output.ids()[1], 'snare')
+  t.true(output.played[1]!.options.gain! > output.played[0]!.options.gain!)
+  unmount()
+})
+
+test('legacy terminals still play pads', async (t) => {
+  const { stdin, lastFrame, output, unmount } = renderApp()
+  await delay(20)
+  stdin.write('x')
+  await delay(20)
+  t.deepEqual(output.ids(), ['snare'])
+  t.true(lastFrame()?.includes('estimated'))
+  unmount()
+})
+
+test('Tab switches screens and help opens with ?', async (t) => {
+  const { stdin, lastFrame, unmount } = renderApp()
+  await delay(20)
+  stdin.write('\t')
+  await delay(20)
+  t.true(lastFrame()?.includes('step on/off'))
+  stdin.write('\t')
+  await delay(20)
+  t.true(lastFrame()?.includes('decay'))
+  stdin.write('?')
+  await delay(20)
+  t.true(lastFrame()?.includes('export the pattern as WAV and MIDI'))
+  stdin.write('\u{1B}')
+  await delay(60)
+  t.false(lastFrame()?.includes('export the pattern as WAV and MIDI'))
+  unmount()
+})
+
+test('keys arriving together each see the one before', (t) => {
+  const { machine } = makeMachine()
+  const controls = new Controls({ machine, initialView: 'steps' })
+  const before = getStep(machine.currentPattern, KICK, 2)
+  controls.handle(named('right'))
+  controls.handle(named('right'))
+  controls.handle(press('.'))
+  controls.handle(named('down'))
+  controls.handle(press(','))
+  t.not(getStep(machine.currentPattern, KICK, 2), before)
+  t.is(getStep(machine.currentPattern, SNARE, 2), 2)
+  t.deepEqual(controls.getState().cursor, { track: SNARE, step: 2 })
+})
+
+test('arrows in the pads screen move to the steps screen', (t) => {
+  const { machine } = makeMachine()
+  const controls = new Controls({ machine })
+  controls.handle(named('right'))
+  t.is(controls.getState().view, 'steps')
+  t.is(controls.getState().cursor.step, 1)
+  controls.handle(named('left', { shift: true }))
+  t.is(controls.getState().cursor.step, 13)
+})
+
+test('the sounds screen changes the chosen setting', (t) => {
+  const { machine } = makeMachine()
+  const controls = new Controls({ machine, initialView: 'sounds' })
+  controls.handle(named('right'))
+  controls.handle(named('right'))
+  t.is(controls.getState().parameter, 'tune')
+  controls.handle(press('.'))
+  controls.handle(press('.', { shift: true }))
+  t.is(machine.bank.pads.kick.tune, 5)
+  controls.handle(press(','))
+  t.is(machine.bank.pads.kick.tune, 4)
+})
+
+test('commands act once per press, but held arrows repeat', (t) => {
+  const { machine } = makeMachine()
+  const controls = new Controls({ machine, initialView: 'steps' })
+  controls.handle(press('=', { type: 'press' }))
+  controls.handle(press('=', { type: 'repeat' }))
+  controls.handle(press('=', { type: 'release' }))
+  t.is(machine.bank.tempo, 102)
+  controls.handle(press('b', { type: 'press' }))
+  controls.handle(press('b', { type: 'repeat' }))
+  t.true(machine.getState().metronome)
+  controls.handle(named('down', { type: 'repeat' }))
+  t.is(controls.getState().cursor.track, 1)
+})
+
+test('number keys pick and copy patterns', (t) => {
+  const { machine } = makeMachine()
+  const controls = new Controls({ machine })
+  controls.handle(press('3'))
+  t.is(machine.bank.current, 2)
+  controls.handle(press('8', { shift: true }))
+  t.deepEqual(machine.bank.patterns[7], machine.bank.patterns[2])
+})
+
+test('space plays, enter records, undo keys work', (t) => {
+  const { machine } = makeMachine()
+  const controls = new Controls({ machine })
+  controls.handle(named('space'))
+  t.true(machine.getState().playing)
+  controls.handle(named('space'))
+  t.false(machine.getState().playing)
+  controls.handle(named('return'))
+  t.true(machine.getState().recording)
+  controls.handle(named('return'))
+  controls.handle(named('space'))
+  controls.handle(named('backspace'))
+  t.true(
+    machine.currentPattern.tracks.every((row) =>
+      row.every((level) => level === 0)
+    )
+  )
+  controls.handle(press('z', { ctrl: true }))
+  t.false(
+    machine.currentPattern.tracks.every((row) =>
+      row.every((level) => level === 0)
+    )
+  )
+})
+
+test('O exports through the callback', (t) => {
+  const { machine } = makeMachine()
+  let calls = 0
+  const controls = new Controls({
+    machine,
+    onExport() {
+      calls++
+      return 'Saved it'
+    },
+  })
+  controls.handle(press('o'))
+  t.is(calls, 1)
+  t.is(machine.getState().message, 'Saved it')
+})

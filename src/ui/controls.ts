@@ -1,0 +1,365 @@
+import type { Key } from 'ink'
+import { PATTERN_SLOTS } from '../bank.js'
+import { PADS, trackForKey } from '../drums/pads.js'
+import { KeyTracker, type InputMode } from '../input/key-tracker.js'
+import { normalizeKey, type KeyPress } from '../input/keys.js'
+import type { DrumMachine } from '../machine.js'
+import { STEPS_PER_BEAT } from '../sequencer/pattern.js'
+import {
+  PARAMETER_STEP,
+  SOUND_PARAMETERS,
+  type SoundParameter,
+} from './sounds.js'
+
+export type View = 'pads' | 'steps' | 'sounds'
+export const VIEWS: readonly View[] = ['pads', 'steps', 'sounds']
+
+export type Cursor = { readonly track: number; readonly step: number }
+
+export type ControlsState = {
+  readonly view: View
+  readonly cursor: Cursor
+  readonly parameter: SoundParameter
+  readonly showHelp: boolean
+  readonly mode: InputMode
+}
+
+export type ControlsOptions = {
+  readonly machine: DrumMachine
+  readonly initialView?: View
+  /**
+  Write the current pattern to WAV and MIDI files; returns a message.
+  */
+  readonly onExport?: () => string
+}
+
+// Held keys that should keep going.
+const REPEATING_NAMES = new Set(['up', 'down', 'left', 'right'])
+const REPEATING_CHARS = new Set(['-', '=', ',', '.'])
+
+/**
+Turns key presses into drum machine actions and keeps the screen's own state
+(view, cursor, chosen sound setting). Kept out of React so keys that arrive
+in one chunk, before a render, each see what the key before them did.
+*/
+export class Controls {
+  private state: ControlsState
+  private readonly listeners = new Set<() => void>()
+  private readonly machine: DrumMachine
+  private readonly onExport: (() => string) | undefined
+  private readonly tracker: KeyTracker
+  private readonly accents = new Map<string, boolean>()
+
+  constructor({ machine, initialView = 'pads', onExport }: ControlsOptions) {
+    this.machine = machine
+    this.onExport = onExport
+    this.state = {
+      view: initialView,
+      cursor: { track: 0, step: 0 },
+      parameter: 'level',
+      showHelp: false,
+      mode: 'unknown',
+    }
+    this.tracker = new KeyTracker({
+      onDown: (key) => {
+        const track = trackForKey(key)
+        if (track === undefined) {
+          return
+        }
+
+        machine.padDown(track, this.accents.get(key) ?? false)
+        this.set({ cursor: { ...this.state.cursor, track } })
+      },
+      onUp(key) {
+        const track = trackForKey(key)
+        if (track !== undefined) {
+          machine.padUp(track)
+        }
+      },
+    })
+  }
+
+  getState = (): ControlsState => this.state
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+
+  /**
+  Feed one key from Ink's `useInput`.
+  */
+  handleInput(input: string, key: Key): void {
+    this.handle(normalizeKey(input, key))
+  }
+
+  handle(press: KeyPress): void {
+    if (press.char === '' && press.name === undefined) {
+      // A modifier key on its own.
+      return
+    }
+
+    const track = press.ctrl || press.meta ? undefined : trackForKey(press.char)
+    if (track !== undefined) {
+      if (press.type !== 'release') {
+        this.accents.set(press.char, press.shift)
+      }
+
+      this.tracker.handle(press.char, press.type)
+      this.syncMode()
+      return
+    }
+
+    // Everything else acts once, on press, apart from a few keys that
+    // should keep going while held.
+    if (press.type === 'release') {
+      return
+    }
+
+    if (press.type === 'repeat') {
+      if (
+        REPEATING_NAMES.has(press.name ?? '') ||
+        REPEATING_CHARS.has(press.char)
+      ) {
+        this.command(press)
+      }
+
+      return
+    }
+
+    if (press.type === undefined) {
+      this.tracker.noteLegacyInput()
+    }
+
+    this.syncMode()
+    this.command(press)
+  }
+
+  dispose(): void {
+    this.tracker.dispose()
+    this.listeners.clear()
+  }
+
+  private get cursor(): Cursor {
+    // The pattern may have got shorter since the cursor moved.
+    const { length } = this.machine.currentPattern
+    const { cursor } = this.state
+    return { ...cursor, step: Math.min(cursor.step, length - 1) }
+  }
+
+  private set(change: Partial<ControlsState>): void {
+    this.state = { ...this.state, ...change }
+    for (const listener of this.listeners) {
+      listener()
+    }
+  }
+
+  private syncMode(): void {
+    if (this.tracker.mode !== this.state.mode) {
+      this.set({ mode: this.tracker.mode })
+    }
+  }
+
+  private moveCursor(tracks: number, steps: number): void {
+    const { length } = this.machine.currentPattern
+    const { cursor } = this
+    this.set({
+      cursor: {
+        track: (cursor.track + tracks + PADS.length) % PADS.length,
+        step: (((cursor.step + steps) % length) + length) % length,
+      },
+    })
+  }
+
+  private changeSound(direction: 1 | -1, press: KeyPress): void {
+    const { parameter } = this.state
+    const { track } = this.cursor
+    const pad = PADS[track]!
+    const current = this.machine.bank.pads[pad.id][parameter]
+    const step = PARAMETER_STEP[parameter] * (press.shift ? 4 : 1)
+    this.machine.setPad(track, {
+      [parameter]: Math.round((current + direction * step) * 100) / 100,
+    })
+    this.machine.preview(track)
+  }
+
+  private command(press: KeyPress): void {
+    if (press.ctrl) {
+      if (press.char === 'z') {
+        this.machine.undo()
+      } else if (press.char === 'y') {
+        this.machine.redo()
+      }
+
+      return
+    }
+
+    if (press.name === undefined) {
+      this.characterCommand(press)
+    } else {
+      this.namedCommand(press)
+    }
+  }
+
+  private namedCommand(press: KeyPress): void {
+    const { machine } = this
+    const { view } = this.state
+    switch (press.name) {
+      case 'space': {
+        machine.togglePlay()
+        break
+      }
+
+      case 'return': {
+        machine.toggleRecord()
+        break
+      }
+
+      case 'tab': {
+        const index = VIEWS.indexOf(view)
+        const next =
+          (index + (press.shift ? -1 : 1) + VIEWS.length) % VIEWS.length
+        this.set({ view: VIEWS[next]! })
+        break
+      }
+
+      case 'escape': {
+        if (this.state.showHelp) {
+          this.set({ showHelp: false })
+        } else {
+          machine.panic()
+        }
+
+        break
+      }
+
+      case 'backspace': {
+        if (view === 'pads') {
+          machine.clearPattern()
+          machine.showMessage(
+            `Cleared pattern ${machine.bank.current + 1} (u to undo)`
+          )
+        } else {
+          const { track } = this.cursor
+          machine.clearTrack(track)
+          machine.showMessage(`Cleared ${PADS[track]!.name} (u to undo)`)
+        }
+
+        break
+      }
+
+      case 'up':
+      case 'down': {
+        this.moveCursor(press.name === 'up' ? -1 : 1, 0)
+        break
+      }
+
+      case 'left':
+      case 'right': {
+        this.horizontal(press.name === 'left' ? -1 : 1, press)
+        break
+      }
+
+      case undefined: {
+        break
+      }
+    }
+  }
+
+  private horizontal(direction: 1 | -1, press: KeyPress): void {
+    const { view, parameter } = this.state
+    if (view === 'sounds') {
+      const index = SOUND_PARAMETERS.indexOf(parameter)
+      const next =
+        (index + direction + SOUND_PARAMETERS.length) % SOUND_PARAMETERS.length
+      this.set({ parameter: SOUND_PARAMETERS[next]! })
+      return
+    }
+
+    this.moveCursor(0, direction * (press.shift ? STEPS_PER_BEAT : 1))
+    if (view === 'pads') {
+      this.set({ view: 'steps' })
+    }
+  }
+
+  private characterCommand(press: KeyPress): void {
+    const { char } = press
+    const { machine } = this
+    if (char >= '1' && char <= String(PATTERN_SLOTS)) {
+      const slot = Number(char) - 1
+      if (press.shift) {
+        machine.copyPatternTo(slot)
+      } else {
+        machine.selectPattern(slot)
+      }
+
+      return
+    }
+
+    const { view } = this.state
+    const { cursor } = this
+    const actions: Record<string, () => void> = {
+      '.': () => {
+        if (view === 'sounds') {
+          this.changeSound(1, press)
+        } else {
+          machine.toggleStep(cursor.track, cursor.step)
+        }
+      },
+      ',': () => {
+        if (view === 'sounds') {
+          this.changeSound(-1, press)
+        } else {
+          machine.cycleStep(cursor.track, cursor.step)
+        }
+      },
+      '-'() {
+        machine.nudgeTempo(press.shift ? -5 : -1)
+      },
+      '='() {
+        machine.nudgeTempo(press.shift ? 5 : 1)
+      },
+      '['() {
+        machine.cycleKit(-1)
+      },
+      ']'() {
+        machine.cycleKit(1)
+      },
+      t() {
+        machine.tapTempo()
+      },
+      g() {
+        machine.cycleSwing()
+      },
+      b() {
+        machine.toggleMetronome()
+      },
+      n() {
+        machine.toggleNoteRepeat()
+      },
+      m() {
+        machine.toggleMute(cursor.track)
+      },
+      l() {
+        machine.cycleLength(press.shift ? -1 : 1)
+      },
+      u() {
+        machine.undo()
+      },
+      y() {
+        machine.redo()
+      },
+      o: () => {
+        if (this.onExport) {
+          machine.showMessage(this.onExport(), 6)
+        }
+      },
+      '/': () => {
+        this.set({ showHelp: !this.state.showHelp })
+      },
+    }
+    actions[char]?.()
+  }
+}

@@ -1,0 +1,255 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import process from 'node:process'
+import { defaultPadSettings, type PadSettings } from './drums/sounds.js'
+import { PADS, padIndex, type PadId } from './drums/pads.js'
+import {
+  createPattern,
+  parsePattern,
+  patternFromText,
+  type Pattern,
+} from './sequencer/pattern.js'
+import { clampSwing, clampTempo } from './sequencer/transport.js'
+
+export const PATTERN_SLOTS = 8
+export const TRACKS = PADS.length
+
+/**
+Everything the user makes: patterns, tempo, swing, kit and pad settings.
+Saved as JSON between sessions.
+*/
+export type Bank = {
+  readonly version: 1
+  readonly tempo: number
+  readonly swing: number
+  readonly kit: string
+  readonly current: number
+  readonly patterns: readonly Pattern[]
+  readonly pads: Readonly<Record<PadId, PadSettings>>
+}
+
+const rows = (spec: Partial<Record<PadId, string>>) =>
+  Object.fromEntries(
+    Object.entries(spec).map(([id, text]) => [padIndex(id as PadId), text])
+  )
+
+/**
+Starter grooves, so there's something to hear on the first run.
+*/
+export const demoPatterns = (): Pattern[] => [
+  // Four on the floor.
+  patternFromText(
+    TRACKS,
+    rows({
+      kick: 'X...x...X...x...',
+      clap: '....x.......x...',
+      closedHat: 'x.x.x.x.x.x.x.x.',
+      openHat: '..x...x...x...x.',
+    })
+  ),
+  // Boom bap.
+  patternFromText(
+    TRACKS,
+    rows({
+      kick: 'X......x..x.....',
+      snare: '....X.......X..o',
+      closedHat: 'x.x.x.x.x.x.x.xo',
+      rim: '.......o........',
+    })
+  ),
+  // Rock.
+  patternFromText(
+    TRACKS,
+    rows({
+      kick: 'X.....x.X.x.....',
+      snare: '....X.......X...',
+      closedHat: 'x.x.x.x.x.x.x.x.',
+      crash: 'x...............',
+    })
+  ),
+  // Breakbeat.
+  patternFromText(
+    TRACKS,
+    rows({
+      kick: 'X.x.......x.....',
+      snare: '....X..o.o..X..o',
+      closedHat: 'x.x.x.x.x.x.x.x.',
+      openHat: '..............x.',
+    })
+  ),
+  // Trap, two bars.
+  patternFromText(
+    TRACKS,
+    rows({
+      kick: 'X......x..x.....X.........x..x..',
+      clap: '........X...............X.......',
+      closedHat: 'x.x.x.xxx.x.x.x.x.x.xoxox.x.xxxx',
+      openHat: '..............x...............x.',
+    })
+  ),
+  // Bossa.
+  patternFromText(
+    TRACKS,
+    rows({
+      kick: 'x..x x..x x..x x..x',
+      rim: 'x..x ..x. .x.. x...',
+      closedHat: 'xxxx xxxx xxxx xxxx',
+      cowbell: '.... .... .... ..o.',
+    })
+  ),
+  // Electro.
+  patternFromText(
+    TRACKS,
+    rows({
+      kick: 'X......x..X.....',
+      snare: '....X.......X...',
+      clap: '....x.......x...',
+      closedHat: 'xxXxxxXxxxXxxxXx',
+      cowbell: '..x.....x..x....',
+    })
+  ),
+  createPattern(TRACKS),
+]
+
+export const defaultPads = (): Record<PadId, PadSettings> =>
+  Object.fromEntries(
+    PADS.map((pad) => [pad.id, defaultPadSettings(pad.id)])
+  ) as Record<PadId, PadSettings>
+
+export const createBank = (kit = 'Circuit'): Bank => ({
+  version: 1,
+  tempo: 100,
+  swing: 50,
+  kit,
+  current: 0,
+  patterns: demoPatterns(),
+  pads: defaultPads(),
+})
+
+const clamp = (value: unknown, min: number, max: number, fallback: number) =>
+  typeof value === 'number' && Number.isFinite(value)
+    ? Math.max(min, Math.min(max, value))
+    : fallback
+
+/**
+Accept a bank from a saved file, repairing anything malformed or missing.
+*/
+export const parseBank = (value: unknown): Bank => {
+  const fresh = createBank()
+  if (typeof value !== 'object' || value === null) {
+    return fresh
+  }
+
+  const raw = value as Record<string, unknown>
+  const savedPatterns = Array.isArray(raw['patterns']) ? raw['patterns'] : []
+  const savedPads =
+    typeof raw['pads'] === 'object' && raw['pads'] !== null
+      ? (raw['pads'] as Record<string, unknown>)
+      : {}
+  const pads = defaultPads()
+  for (const pad of PADS) {
+    const saved = savedPads[pad.id]
+    if (typeof saved !== 'object' || saved === null) {
+      continue
+    }
+
+    const settings = saved as Record<string, unknown>
+    const base = pads[pad.id]
+    pads[pad.id] = {
+      level: clamp(settings['level'], 0, 1.5, base.level),
+      pan: clamp(settings['pan'], -1, 1, base.pan),
+      tune: Math.round(clamp(settings['tune'], -12, 12, base.tune)),
+      decay: clamp(settings['decay'], 0.1, 1, base.decay),
+      mute: settings['mute'] === true,
+    }
+  }
+
+  return {
+    version: 1,
+    tempo: clampTempo(clamp(raw['tempo'], 30, 300, fresh.tempo)),
+    swing: clampSwing(clamp(raw['swing'], 50, 75, fresh.swing)),
+    kit: typeof raw['kit'] === 'string' ? raw['kit'] : fresh.kit,
+    current: Math.floor(clamp(raw['current'], 0, PATTERN_SLOTS - 1, 0)),
+    patterns: Array.from({ length: PATTERN_SLOTS }, (_, index) =>
+      index < savedPatterns.length
+        ? parsePattern(savedPatterns[index], TRACKS)
+        : createPattern(TRACKS)
+    ),
+    pads,
+  }
+}
+
+/**
+Where the bank is saved: `$XDG_CONFIG_HOME/tdrums/bank.json`, or the
+platform's usual config folder.
+*/
+export const defaultBankPath = (
+  environment: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+  home = os.homedir()
+): string => {
+  let base = environment['XDG_CONFIG_HOME']
+  if (base === undefined || base === '') {
+    base =
+      platform === 'win32'
+        ? (environment['APPDATA'] ?? path.join(home, 'AppData', 'Roaming'))
+        : platform === 'darwin'
+          ? path.join(home, 'Library', 'Application Support')
+          : path.join(home, '.config')
+  }
+
+  return path.join(base, 'tdrums', 'bank.json')
+}
+
+export type LoadedBank = { bank: Bank; problem?: string; isNew: boolean }
+
+export const loadBank = (file: string): LoadedBank => {
+  let text: string
+  try {
+    text = fs.readFileSync(file, 'utf8')
+  } catch {
+    return { bank: createBank(), isNew: true }
+  }
+
+  try {
+    return { bank: parseBank(JSON.parse(text)), isNew: false }
+  } catch (error) {
+    // Keep the unreadable file, so nothing the user made is lost.
+    const backup = `${file}.broken-${Date.now()}`
+    try {
+      fs.copyFileSync(file, backup)
+    } catch {}
+
+    return {
+      bank: createBank(),
+      isNew: true,
+      problem: `Couldn't read ${file} (${(error as Error).message}); saved a copy as ${path.basename(backup)}`,
+    }
+  }
+}
+
+/**
+Save the bank. Patterns are stored with only their used steps, one row per
+line, so the file stays small and readable.
+*/
+export const saveBank = (file: string, bank: Bank): void => {
+  const compact = {
+    ...bank,
+    patterns: bank.patterns.map((pattern) => ({
+      length: pattern.length,
+      tracks: pattern.tracks.map((row) => {
+        let end = row.length
+        while (end > 0 && row[end - 1] === 0) {
+          end--
+        }
+
+        return row.slice(0, end)
+      }),
+    })),
+  }
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  const temporary = `${file}.tmp`
+  fs.writeFileSync(temporary, JSON.stringify(compact, null, 2) + '\n')
+  fs.renameSync(temporary, file)
+}

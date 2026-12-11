@@ -1,0 +1,608 @@
+import { Buffer } from 'node:buffer'
+import { spawn, type ChildProcess } from 'node:child_process'
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import process from 'node:process'
+import { CHANNELS, Mixer, type PlayOptions } from './mixer.js'
+import {
+  filePlayers,
+  isOnPath,
+  parseFilePlayer,
+  parseStreamPlayer,
+  streamPlayers,
+  type FilePlayer,
+  type StreamPlayer,
+} from './players.js'
+import { encodeWav, toInt16 } from './wav.js'
+
+export const SAMPLE_RATE = 44_100
+
+export type Clock = () => number
+
+export type Timers = {
+  set: (callback: () => void, ms: number) => unknown
+  clear: (handle: unknown) => void
+  repeat: (callback: () => void, ms: number) => unknown
+  clearRepeat: (handle: unknown) => void
+}
+
+export const realClock: Clock = () => performance.now() / 1000
+
+export const realTimers: Timers = {
+  set: (callback, ms) => setTimeout(callback, ms),
+  clear(handle) {
+    clearTimeout(handle as NodeJS.Timeout)
+  },
+  repeat: (callback, ms) => setInterval(callback, ms),
+  clearRepeat(handle) {
+    clearInterval(handle as NodeJS.Timeout)
+  },
+}
+
+/**
+Where sounds go. Times are in seconds on the output's own clock (`now()`),
+so a sequencer can schedule hits slightly ahead and have them land exactly.
+*/
+export type AudioOutput = {
+  readonly kind: 'stream' | 'file' | 'silent'
+  readonly name: string
+  /**
+  Estimated seconds between scheduling a sound for `now()` and hearing it.
+  */
+  readonly latency: number
+  /**
+  Called if the output stops working after it started.
+  */
+  onProblem?: (message: string) => void
+  now(): number
+  load(id: string, sound: Float32Array): void
+  play(id: string, time: number, options?: PlayOptions): void
+  choke(group: string, time: number): void
+  stopAll(): void
+  close(): void
+}
+
+/**
+Something that takes raw 16-bit audio: normally a player's standard input.
+*/
+export type Sink = {
+  write(chunk: Uint8Array): boolean
+  onDrain(callback: () => void): void
+  close(): void
+}
+
+export type StreamOutputOptions = {
+  name: string
+  sink: Sink
+  /**
+  Seconds of audio to keep rendered ahead of the clock.
+  */
+  lead?: number
+  sinkLatency?: number
+  clock?: Clock
+  timers?: Timers
+  sampleRate?: number
+}
+
+/**
+Mixes every sound in-process and streams the result to one long-running
+player. Hits are placed on exact frames, so a pattern stays in time however
+busy the app is, as long as rendering keeps `lead` ahead.
+*/
+export class StreamOutput implements AudioOutput {
+  readonly kind = 'stream'
+  readonly name: string
+  readonly latency: number
+  readonly mixer: Mixer
+  onProblem?: (message: string) => void
+  private readonly sounds = new Map<string, Float32Array>()
+  private readonly sink: Sink
+  private readonly lead: number
+  private readonly clock: Clock
+  private readonly timers: Timers
+  private readonly sampleRate: number
+  private startedAt: number
+  private blocked = false
+  private readonly interval: unknown
+
+  constructor(options: StreamOutputOptions) {
+    this.name = options.name
+    this.sink = options.sink
+    this.lead = options.lead ?? 0.04
+    this.clock = options.clock ?? realClock
+    this.timers = options.timers ?? realTimers
+    this.sampleRate = options.sampleRate ?? SAMPLE_RATE
+    this.latency = this.lead + (options.sinkLatency ?? 0.05)
+    this.mixer = new Mixer(this.sampleRate)
+    this.startedAt = this.clock()
+    this.sink.onDrain(() => {
+      this.blocked = false
+      // The player fell behind: line the clock back up with what it has.
+      this.realign()
+    })
+    this.pump()
+    this.interval = this.timers.repeat(() => {
+      this.pump()
+    }, 5)
+  }
+
+  now(): number {
+    return this.clock() - this.startedAt
+  }
+
+  load(id: string, sound: Float32Array): void {
+    this.sounds.set(id, sound)
+  }
+
+  play(id: string, time: number, options?: PlayOptions): void {
+    const sound = this.sounds.get(id)
+    if (sound) {
+      this.mixer.play(sound, time * this.sampleRate, options)
+    }
+  }
+
+  choke(group: string, time: number): void {
+    this.mixer.choke(group, time * this.sampleRate)
+  }
+
+  stopAll(): void {
+    this.mixer.stopAll()
+  }
+
+  close(): void {
+    this.timers.clearRepeat(this.interval)
+    this.sink.close()
+  }
+
+  /**
+  Render audio up to `lead` seconds past the clock and hand it to the sink.
+  */
+  pump(): void {
+    if (this.blocked) {
+      return
+    }
+
+    const wanted = Math.floor((this.now() + this.lead) * this.sampleRate)
+    let frames = wanted - this.mixer.frame
+    if (frames <= 0) {
+      return
+    }
+
+    // After a long stall, skip ahead instead of dumping a backlog.
+    const maxFrames = Math.round(this.sampleRate * 0.25)
+    if (frames > maxFrames) {
+      this.realign(0)
+      frames = Math.round(this.lead * this.sampleRate)
+    }
+
+    const audio = this.mixer.render(frames)
+    const pcm = Buffer.alloc(audio.length * 2)
+    for (const [index, value] of audio.entries()) {
+      pcm.writeInt16LE(toInt16(value), index * 2)
+    }
+
+    if (!this.sink.write(pcm)) {
+      this.blocked = true
+    }
+  }
+
+  /**
+  Move the clock so that the mixer is `ahead` seconds ahead of it.
+  */
+  private realign(ahead = this.lead): void {
+    this.startedAt = this.clock() - this.mixer.frame / this.sampleRate + ahead
+  }
+}
+
+/**
+A sink that writes to a child process's standard input.
+*/
+export const processSink = (child: ChildProcess): Sink => {
+  const stdin = child.stdin!
+  stdin.on('error', () => {
+    // The player quit; the exit handler reports it.
+  })
+  return {
+    write: (chunk) => !stdin.writable || stdin.write(chunk),
+    onDrain(callback) {
+      stdin.on('drain', callback)
+    },
+    close() {
+      stdin.end()
+      child.kill()
+    },
+  }
+}
+
+const VELOCITY_LAYERS = [0.35, 0.6, 0.8, 1] as const
+
+export type FileOutputOptions = {
+  player: FilePlayer
+  directory?: string
+  clock?: Clock
+  timers?: Timers
+  maxProcesses?: number
+  spawnProcess?: typeof spawn
+}
+
+/**
+Plays each hit by starting a player process on a WAV file. Each sound is
+written at a few levels, since most file players can't set a volume.
+*/
+export class FileOutput implements AudioOutput {
+  readonly kind = 'file'
+  readonly name: string
+  readonly latency = 0.06
+  private readonly files = new Map<string, string[]>()
+  private readonly running = new Set<{ child: ChildProcess; group?: string }>()
+  private readonly pending = new Set<unknown>()
+  private readonly directory: string
+  private readonly clock: Clock
+  private readonly timers: Timers
+  private readonly startedAt: number
+  private readonly maxProcesses: number
+  private readonly spawnProcess: typeof spawn
+
+  constructor(
+    private readonly player: FilePlayer,
+    options: Omit<FileOutputOptions, 'player'> = {}
+  ) {
+    this.name = player.name
+    this.directory =
+      options.directory ??
+      path.join(os.tmpdir(), `tdrums-${process.pid.toString(36)}`)
+    this.clock = options.clock ?? realClock
+    this.timers = options.timers ?? realTimers
+    this.maxProcesses = options.maxProcesses ?? 24
+    this.spawnProcess = options.spawnProcess ?? spawn
+    this.startedAt = this.clock()
+    fs.mkdirSync(this.directory, { recursive: true })
+  }
+
+  now(): number {
+    return this.clock() - this.startedAt
+  }
+
+  load(id: string, sound: Float32Array): void {
+    const hash = crypto
+      .createHash('sha1')
+      .update(new Uint8Array(sound.buffer, sound.byteOffset, sound.byteLength))
+      .digest('hex')
+      .slice(0, 10)
+    const safeId = id.replaceAll(/[^\w\-]/gv, '_')
+    const layers = VELOCITY_LAYERS.map((gain, layer) => {
+      const file = path.join(this.directory, `${safeId}-${hash}-${layer}.wav`)
+      if (!fs.existsSync(file)) {
+        const scaled = sound.map((value) => value * gain)
+        fs.writeFileSync(file, encodeWav(scaled, SAMPLE_RATE))
+      }
+
+      return file
+    })
+    this.files.set(id, layers)
+  }
+
+  play(id: string, time: number, options: PlayOptions = {}): void {
+    const layers = this.files.get(id)
+    if (!layers) {
+      return
+    }
+
+    const gain = options.gain ?? 1
+    let layer = 0
+    for (const [index, level] of VELOCITY_LAYERS.entries()) {
+      if (Math.abs(level - gain) < Math.abs(VELOCITY_LAYERS[layer]! - gain)) {
+        layer = index
+      }
+    }
+
+    const start = () => {
+      if (options.chokeGroup !== undefined) {
+        this.chokeNow(options.chokeGroup)
+      }
+
+      this.start(layers[layer]!, options.chokeGroup)
+    }
+
+    const delay = (time - this.now()) * 1000
+    if (delay <= 2) {
+      start()
+      return
+    }
+
+    const handle = this.timers.set(() => {
+      this.pending.delete(handle)
+      start()
+    }, delay)
+    this.pending.add(handle)
+  }
+
+  choke(group: string, time: number): void {
+    const delay = (time - this.now()) * 1000
+    if (delay <= 2) {
+      this.chokeNow(group)
+      return
+    }
+
+    const handle = this.timers.set(() => {
+      this.pending.delete(handle)
+      this.chokeNow(group)
+    }, delay)
+    this.pending.add(handle)
+  }
+
+  stopAll(): void {
+    for (const handle of this.pending) {
+      this.timers.clear(handle)
+    }
+
+    this.pending.clear()
+    for (const entry of this.running) {
+      entry.child.kill()
+    }
+
+    this.running.clear()
+  }
+
+  close(): void {
+    this.stopAll()
+    fs.rmSync(this.directory, { recursive: true, force: true })
+  }
+
+  private chokeNow(group: string): void {
+    for (const entry of this.running) {
+      if (entry.group !== group) {
+        continue
+      }
+
+      entry.child.kill()
+      this.running.delete(entry)
+    }
+  }
+
+  private start(file: string, group: string | undefined): void {
+    if (this.running.size >= this.maxProcesses) {
+      const oldest = this.running.values().next().value
+      if (oldest) {
+        oldest.child.kill()
+        this.running.delete(oldest)
+      }
+    }
+
+    let child: ChildProcess
+    try {
+      child = this.spawnProcess(this.player.command, this.player.args(file), {
+        stdio: 'ignore',
+        windowsHide: true,
+      })
+    } catch {
+      return
+    }
+
+    const entry = { child, group }
+    this.running.add(entry)
+    child.once('error', () => {
+      this.running.delete(entry)
+    })
+    child.once('exit', () => {
+      this.running.delete(entry)
+    })
+  }
+}
+
+/**
+No sound, but a working clock, so patterns still run and draw.
+*/
+export class SilentOutput implements AudioOutput {
+  readonly kind = 'silent'
+  readonly name = 'off'
+  readonly latency = 0
+  private readonly startedAt: number
+
+  constructor(private readonly clock: Clock = realClock) {
+    this.startedAt = clock()
+  }
+
+  now(): number {
+    return this.clock() - this.startedAt
+  }
+
+  load(): void {
+    // Nothing to load.
+  }
+
+  play(): void {
+    // Silent.
+  }
+
+  choke(): void {
+    // Silent.
+  }
+
+  stopAll(): void {
+    // Silent.
+  }
+
+  close(): void {
+    // Nothing to close.
+  }
+}
+
+export type OpenOutputOptions = {
+  /**
+  Which output to use: a player name such as "pacat" or "afplay", or "none".
+  */
+  prefer?: string
+  /**
+  A custom stream command (raw s16le audio on stdin).
+  */
+  streamCommand?: string
+  /**
+  A custom file player command.
+  */
+  fileCommand?: string
+  /**
+  Override the estimated output latency, in seconds.
+  */
+  latency?: number
+  platform?: NodeJS.Platform
+}
+
+export type OpenedOutput = {
+  output: AudioOutput
+  /**
+  Why better outputs were skipped, if any were tried and failed.
+  */
+  problems: string[]
+}
+
+/**
+Find the best way to make sound on this machine: a stream player if one is
+installed and starts, then a file player, then silence.
+*/
+export const openOutput = async (
+  options: OpenOutputOptions = {}
+): Promise<OpenedOutput> => {
+  const problems: string[] = []
+  const { prefer, platform } = options
+  if (prefer === 'none' || prefer === 'off') {
+    return { output: new SilentOutput(), problems }
+  }
+
+  const streamCandidates: StreamPlayer[] = []
+  const custom =
+    options.streamCommand === undefined
+      ? undefined
+      : parseStreamPlayer(options.streamCommand)
+  if (custom) {
+    streamCandidates.push(custom)
+  } else if (options.fileCommand === undefined) {
+    streamCandidates.push(
+      ...streamPlayers(platform).filter(
+        (player) => prefer === undefined || player.name === prefer
+      )
+    )
+  }
+
+  for (const player of streamCandidates) {
+    if (!isOnPath(player.command)) {
+      if (player === custom) {
+        problems.push(`Couldn't find ${player.command}`)
+      }
+
+      continue
+    }
+
+    // eslint-disable-next-line no-await-in-loop -- try players one at a time
+    const result = await startStreamPlayer(player, options.latency)
+    if (typeof result === 'string') {
+      problems.push(result)
+      continue
+    }
+
+    return { output: result, problems }
+  }
+
+  const fileCandidates: FilePlayer[] = []
+  const customFile =
+    options.fileCommand === undefined
+      ? undefined
+      : parseFilePlayer(options.fileCommand)
+  if (customFile) {
+    fileCandidates.push(customFile)
+  } else if (options.streamCommand === undefined) {
+    fileCandidates.push(
+      ...filePlayers(platform).filter(
+        (player) => prefer === undefined || player.name === prefer
+      )
+    )
+  }
+
+  const filePlayer = fileCandidates.find((player) => isOnPath(player.command))
+  if (customFile && !filePlayer) {
+    problems.push(`Couldn't find ${customFile.command}`)
+  }
+
+  if (filePlayer) {
+    return { output: new FileOutput(filePlayer), problems }
+  }
+
+  if (prefer !== undefined) {
+    problems.push(`${prefer} isn't installed or isn't a known player`)
+  }
+
+  return { output: new SilentOutput(), problems }
+}
+
+/**
+Start a stream player and give it a moment: one with no audio device
+usually quits straight away.
+*/
+const startStreamPlayer = async (
+  player: StreamPlayer,
+  latency?: number
+): Promise<StreamOutput | string> =>
+  new Promise((resolve) => {
+    let child: ChildProcess
+    try {
+      child = spawn(player.command, player.args(SAMPLE_RATE, CHANNELS), {
+        stdio: ['pipe', 'ignore', 'pipe'],
+        windowsHide: true,
+      })
+    } catch (error) {
+      resolve(`${player.name}: ${String(error)}`)
+      return
+    }
+
+    let errorText = ''
+    child.stderr?.setEncoding('utf8')
+    child.stderr?.on('data', (chunk: string) => {
+      errorText += chunk
+    })
+
+    let settled = false
+    const fail = (reason: string) => {
+      if (settled) {
+        return
+      }
+
+      settled = true
+      clearTimeout(timer)
+      output.close()
+      resolve(`${player.name}: ${reason}`)
+    }
+
+    // Start streaming silence at once so the player has data to open with.
+    const output = new StreamOutput({
+      name: player.name,
+      sink: processSink(child),
+      sinkLatency: latency ?? player.latency,
+    })
+
+    child.once('error', (error) => {
+      fail(error.message)
+    })
+    child.once('exit', (code) => {
+      const reason = errorText.trim().split('\n', 1)[0]
+      fail(
+        reason === undefined || reason === ''
+          ? `quit with code ${String(code)}`
+          : reason
+      )
+    })
+
+    const timer = setTimeout(() => {
+      settled = true
+      child.stderr?.removeAllListeners('data')
+      child.stderr?.resume()
+      child.once('exit', () => {
+        output.onProblem?.(`${player.name} stopped, so there's no sound`)
+      })
+      process.once('exit', () => {
+        child.kill()
+      })
+      resolve(output)
+    }, 300)
+  })

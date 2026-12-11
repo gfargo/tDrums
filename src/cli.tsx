@@ -1,0 +1,258 @@
+#!/usr/bin/env node
+import fs from 'node:fs'
+import path from 'node:path'
+import process from 'node:process'
+import { render } from 'ink'
+import meow from 'meow'
+import React from 'react'
+import { openOutput } from './audio/output.js'
+import {
+  defaultBankPath,
+  loadBank,
+  PATTERN_SLOTS,
+  saveBank,
+  type Bank,
+} from './bank.js'
+import { createWorkerKitLoader } from './drums/kit-loader.js'
+import { findKit, KITS } from './drums/kits.js'
+import {
+  kitSounds,
+  loadSampleDirectory,
+  type SoundSet,
+} from './drums/sounds.js'
+import { patternToMidi, patternToWav } from './export.js'
+import { DrumMachine } from './machine.js'
+import { clampTempo } from './sequencer/transport.js'
+import App from './ui/app.js'
+import { VIEWS } from './ui/controls.js'
+
+/* eslint-disable unicorn/no-incorrect-template-string-interpolation -- the help shows literal {file} and {rate} placeholders */
+const cli = meow(
+  `
+  Usage
+    $ tdrums                          Play
+    $ tdrums export [file]            Write the current pattern to a .wav or .mid file
+
+  Options
+    --kit, -k        Kit to start with: ${KITS.map((kit) => kit.name).join(', ')}
+    --tempo, -t      Tempo in BPM
+    --pattern, -p    Pattern to start on, 1-${PATTERN_SLOTS}
+    --view           Screen to start on: pads, steps or sounds
+    --samples        A folder of your own WAV files (kick.wav, snare.wav, hat.wav, ...)
+    --bank           Where patterns are saved (default: ${defaultBankPath()})
+    --output         Sound output to use: pacat, aplay, sox, ffplay, afplay, ..., or none
+    --stream         Custom command that plays raw audio from stdin,
+                     e.g. "pacat --raw --rate={rate} --channels={channels}"
+    --player         Custom command that plays a .wav file, e.g. "mpv {file}"
+    --latency        Output latency in seconds, to line up recorded hits
+    --loops          With export: how many times to play the pattern (default 1)
+
+  Sound
+    tDrums mixes its own audio and streams it to a player on your PATH:
+    pacat or aplay on Linux, SoX (play) or ffplay anywhere. Without one it
+    plays each hit through afplay (macOS), pw-play/paplay (Linux) or
+    PowerShell (Windows), with looser timing. Install SoX for the best sound:
+    brew install sox, apt install sox, or winget install sox.
+
+  Hit and release
+    Holding pads for note repeat needs a terminal that reports key releases
+    (kitty keyboard protocol): kitty, Ghostty, WezTerm, iTerm2, Alacritty,
+    foot, Windows Terminal 1.25+ or VS Code. Elsewhere releases are estimated.
+`,
+  {
+    importMeta: import.meta,
+    flags: {
+      kit: { type: 'string', shortFlag: 'k' },
+      tempo: { type: 'number', shortFlag: 't' },
+      pattern: { type: 'number', shortFlag: 'p' },
+      view: { type: 'string' },
+      samples: { type: 'string' },
+      bank: { type: 'string' },
+      output: { type: 'string' },
+      stream: { type: 'string' },
+      player: { type: 'string' },
+      latency: { type: 'number' },
+      loops: { type: 'number', default: 1 },
+    },
+  }
+)
+/* eslint-enable unicorn/no-incorrect-template-string-interpolation -- end of help text */
+
+const fail = (message: string): never => {
+  console.error(message)
+  process.exit(1)
+}
+
+const bankFile = path.resolve(cli.flags.bank ?? defaultBankPath())
+const loaded = loadBank(bankFile)
+let { bank } = loaded
+if (cli.flags.kit !== undefined) {
+  const kit = findKit(cli.flags.kit)
+  if (!kit) {
+    fail(
+      `Unknown kit "${cli.flags.kit}". Kits: ${KITS.map((each) => each.name).join(', ')}`
+    )
+  }
+
+  bank = { ...bank, kit: kit!.name }
+}
+
+if (cli.flags.tempo !== undefined) {
+  bank = { ...bank, tempo: clampTempo(cli.flags.tempo) }
+}
+
+if (cli.flags.pattern !== undefined) {
+  bank = {
+    ...bank,
+    current: Math.max(0, Math.min(PATTERN_SLOTS - 1, cli.flags.pattern - 1)),
+  }
+}
+
+const notices: string[] = []
+if (loaded.problem !== undefined) {
+  notices.push(loaded.problem)
+}
+
+let samples: SoundSet | undefined
+if (cli.flags.samples !== undefined) {
+  const result = loadSampleDirectory(
+    path.resolve(cli.flags.samples),
+    findKit(bank.kit) ?? KITS[0]
+  )
+  samples = result.set
+  notices.push(...result.problems)
+  if (result.found.length === 0) {
+    notices.push(
+      `No matching WAV files in ${cli.flags.samples}; see the readme`
+    )
+  }
+}
+
+const kitFor = (current: Bank): SoundSet =>
+  samples ?? kitSounds(findKit(current.kit) ?? KITS[0]!)
+
+const timestamp = () =>
+  new Date()
+    .toISOString()
+    .replaceAll(/[\-:]/gv, '')
+    .replace('T', '-')
+    .slice(0, 15)
+
+const writeExport = (file: string, current: Bank, sounds = kitFor(current)) => {
+  const data = file.toLowerCase().endsWith('.mid')
+    ? patternToMidi(current, current.current, cli.flags.loops)
+    : patternToWav(current, sounds, current.current, cli.flags.loops)
+  fs.writeFileSync(file, data)
+}
+
+if (cli.input[0] === 'export') {
+  const file = path.resolve(
+    cli.input[1] ?? `tdrums-pattern-${bank.current + 1}-${timestamp()}.wav`
+  )
+  try {
+    writeExport(file, bank)
+  } catch (error) {
+    fail(`Couldn't write ${file}: ${(error as Error).message}`)
+  }
+
+  console.log(`Wrote pattern ${bank.current + 1} to ${file}`)
+  process.exit(0)
+} else if (cli.input.length > 0) {
+  fail(`Unknown command "${cli.input[0]}". Run tdrums --help.`)
+}
+
+const initialView = VIEWS.find((view) => view === cli.flags.view) ?? 'pads'
+
+const { output, problems } = await openOutput({
+  prefer: cli.flags.output,
+  streamCommand: cli.flags.stream,
+  fileCommand: cli.flags.player,
+  latency: cli.flags.latency,
+})
+if (output.kind !== 'stream' && problems.length > 0) {
+  notices.push(`Sound: ${problems.join('; ')}`)
+}
+
+let saveTimer: NodeJS.Timeout | undefined
+let latestBank = bank
+const save = () => {
+  clearTimeout(saveTimer)
+  saveTimer = undefined
+  try {
+    saveBank(bankFile, latestBank)
+  } catch (error) {
+    notices.push(`Couldn't save patterns: ${(error as Error).message}`)
+  }
+}
+
+const kitLoader = createWorkerKitLoader()
+const machine = new DrumMachine({
+  output,
+  bank,
+  samples,
+  kitLoader,
+  onBankChange(next) {
+    latestBank = next
+    clearTimeout(saveTimer)
+    saveTimer = setTimeout(save, 800)
+  },
+})
+latestBank = machine.bank
+
+output.onProblem = (message) => {
+  machine.showMessage(message, 30)
+}
+
+const onExport = () => {
+  const current = machine.bank
+  const base = `tdrums-pattern-${current.current + 1}-${timestamp()}`
+  try {
+    writeExport(path.resolve(`${base}.wav`), current, machine.soundSet)
+    writeExport(path.resolve(`${base}.mid`), current)
+    return `Saved ${base}.wav and .mid in ${process.cwd()}`
+  } catch (error) {
+    return `Export failed: ${(error as Error).message}`
+  }
+}
+
+// Ink asks the terminal about key-release support as soon as it starts, before
+// its input hook switches the terminal to raw mode. Switching early keeps the
+// terminal's answer from being echoed onto the screen.
+if (process.stdin.isTTY) {
+  process.stdin.setRawMode(true)
+}
+
+const app = render(
+  <App
+    machine={machine}
+    outputName={output.name}
+    outputKind={output.kind}
+    initialView={initialView}
+    notice={notices.length > 0 ? notices.join('\n') : undefined}
+    onExport={onExport}
+  />,
+  {
+    alternateScreen: true,
+    kittyKeyboard: {
+      mode: 'auto',
+      // Letters only report releases when every key is sent as an escape code.
+      flags: [
+        'disambiguateEscapeCodes',
+        'reportEventTypes',
+        'reportAllKeysAsEscapeCodes',
+      ],
+    },
+  }
+)
+
+if (!samples) {
+  // Make the other kits ready in the background so switching is instant.
+  kitLoader.warm(KITS)
+}
+
+await app.waitUntilExit()
+kitLoader.close()
+machine.dispose()
+output.close()
+save()
+process.exit(0)

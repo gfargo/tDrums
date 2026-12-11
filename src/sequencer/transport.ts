@@ -1,0 +1,155 @@
+import { type Clock, type Timers, realTimers } from '../audio/output.js'
+import { STEPS_PER_BEAT } from './pattern.js'
+
+export type TransportOptions = {
+  clock: Clock
+  /**
+  Called for every step shortly before it is due, with the time it should
+  sound. Schedule audio for exactly that time.
+  */
+  onStep: (index: number, time: number) => void
+  timers?: Timers
+  tempo?: number
+  swing?: number
+  /**
+  How far ahead steps are scheduled, in seconds.
+  */
+  lookahead?: number
+  /**
+  How often the scheduler wakes up, in milliseconds.
+  */
+  interval?: number
+}
+
+export const MIN_TEMPO = 30
+export const MAX_TEMPO = 300
+
+export const clampTempo = (bpm: number): number =>
+  Number.isFinite(bpm)
+    ? Math.round(Math.max(MIN_TEMPO, Math.min(MAX_TEMPO, bpm)) * 10) / 10
+    : 100
+
+export const clampSwing = (swing: number): number =>
+  Number.isFinite(swing) ? Math.round(Math.max(50, Math.min(75, swing))) : 50
+
+/**
+A look-ahead step clock. A timer wakes up every few milliseconds and hands
+out every step due within the next `lookahead` seconds, each with its exact
+time, so the audio output can place it precisely even if the timer itself
+is late.
+*/
+export class Transport {
+  tempo: number
+  /**
+  50 is straight time; 66 is a triplet shuffle; 75 is the most.
+  */
+  swing: number
+  private readonly options: Required<Omit<TransportOptions, 'tempo' | 'swing'>>
+  private playing = false
+  private nextIndex = 0
+  /**
+  Time of the next step before swing.
+  */
+  private nextTime = 0
+  private interval: unknown
+  private readonly history = new Map<number, number>()
+
+  constructor(options: TransportOptions) {
+    this.options = {
+      clock: options.clock,
+      onStep: options.onStep,
+      timers: options.timers ?? realTimers,
+      lookahead: options.lookahead ?? 0.1,
+      interval: options.interval ?? 20,
+    }
+    this.tempo = clampTempo(options.tempo ?? 100)
+    this.swing = clampSwing(options.swing ?? 50)
+  }
+
+  get isPlaying(): boolean {
+    return this.playing
+  }
+
+  get stepDuration(): number {
+    return 60 / this.tempo / STEPS_PER_BEAT
+  }
+
+  /**
+  How late an off-beat step is played, in seconds.
+  */
+  swingOffset(index: number): number {
+    return index % 2 === 1
+      ? ((this.swing / 100) * 2 - 1) * this.stepDuration
+      : 0
+  }
+
+  start(at = this.options.clock() + 0.05): void {
+    if (this.playing) {
+      return
+    }
+
+    this.playing = true
+    this.nextIndex = 0
+    this.nextTime = at
+    this.history.clear()
+    this.tick()
+    this.interval = this.options.timers.repeat(() => {
+      this.tick()
+    }, this.options.interval)
+  }
+
+  stop(): void {
+    if (!this.playing) {
+      return
+    }
+
+    this.playing = false
+    this.options.timers.clearRepeat(this.interval)
+  }
+
+  /**
+  Schedule every step that falls inside the look-ahead window.
+  */
+  tick(): void {
+    if (!this.playing) {
+      return
+    }
+
+    const horizon = this.options.clock() + this.options.lookahead
+    while (this.nextTime < horizon) {
+      const index = this.nextIndex
+      const time = this.nextTime + this.swingOffset(index)
+      this.history.set(index, time)
+      this.history.delete(index - 256)
+      this.nextIndex++
+      // Read the tempo per step, so a change applies from the next one.
+      this.nextTime += this.stepDuration
+      this.options.onStep(index, time)
+    }
+  }
+
+  /**
+  The step nearest to `time`, among those scheduled recently and the next
+  one to come. `scheduled` tells whether it has been handed out yet.
+  */
+  nearestStep(
+    time: number
+  ): { index: number; time: number; scheduled: boolean } | undefined {
+    if (!this.playing) {
+      return undefined
+    }
+
+    let best = {
+      index: this.nextIndex,
+      time: this.nextTime + this.swingOffset(this.nextIndex),
+      scheduled: false,
+    }
+    for (const [index, stepTime] of this.history) {
+      if (Math.abs(stepTime - time) < Math.abs(best.time - time)) {
+        best = { index, time: stepTime, scheduled: true }
+      }
+    }
+
+    return best
+  }
+}

@@ -1,0 +1,287 @@
+import test from 'ava'
+import { createBank, type Bank } from '../bank.js'
+import { PADS } from '../drums/pads.js'
+import { DrumMachine } from '../machine.js'
+import {
+  createPattern,
+  getStep,
+  patternFromText,
+} from '../sequencer/pattern.js'
+import { FakeTime, RecordingOutput } from './helpers.js'
+
+const KICK = PADS.findIndex((pad) => pad.id === 'kick')
+const SNARE = PADS.findIndex((pad) => pad.id === 'snare')
+
+/**
+120 BPM, so a sixteenth step is 125 ms.
+*/
+const setup = (change: (bank: Bank) => Bank = (bank) => bank, latency = 0) => {
+  const time = new FakeTime()
+  const output = new RecordingOutput(time.clock, latency)
+  const saved: Bank[] = []
+  const bank = change({ ...createBank(), tempo: 120 })
+  const machine = new DrumMachine({
+    output,
+    bank,
+    timers: time.timers,
+    lookahead: 0.1,
+    onBankChange(next) {
+      saved.push(next)
+    },
+  })
+  return { time, output, machine, saved }
+}
+
+const withPattern =
+  (rows: Partial<Record<number, string>>) => (bank: Bank) => ({
+    ...bank,
+    current: 0,
+    patterns: bank.patterns.with(0, patternFromText(PADS.length, rows, 8)),
+  })
+
+test('loads a sound for every pad and the metronome', (t) => {
+  const { output, machine } = setup()
+  for (const pad of PADS) {
+    t.true(output.sounds.has(pad.id))
+  }
+
+  t.true(output.sounds.has('click-high'))
+  t.is(machine.getState().kitName, 'Circuit')
+})
+
+test('a pad plays at once, accented when asked', (t) => {
+  const { output, machine, time } = setup()
+  time.advance(1)
+  machine.padDown(SNARE)
+  machine.padDown(KICK, true)
+  t.deepEqual(output.ids(), ['snare', 'kick'])
+  t.is(output.played[0]!.time, 1)
+  t.true(output.played[1]!.options.gain! > output.played[0]!.options.gain!)
+  t.true(machine.getState().active.has(KICK))
+  time.advance(0.2)
+  t.false(machine.getState().active.has(KICK))
+})
+
+test('the sequencer plays the pattern in time and loops', (t) => {
+  const { output, machine, time } = setup(
+    withPattern({ [KICK]: 'x...x...', [SNARE]: '..x.....' })
+  )
+  machine.play()
+  time.advance(2)
+  const kicks = output.played.filter((hit) => hit.id === 'kick')
+  const start = kicks[0]!.time
+  // Kick every 4 steps (0.5 s), snare on step 2 of each 8-step loop.
+  t.true(Math.abs(kicks[1]!.time - start - 0.5) < 1e-9)
+  const snares = output.played.filter((hit) => hit.id === 'snare')
+  t.true(Math.abs(snares[0]!.time - start - 0.25) < 1e-9)
+  t.true(Math.abs(snares[1]!.time - start - 1.25) < 1e-9)
+  t.true(machine.getState().playing)
+  t.not(machine.getState().step, undefined)
+  machine.stop()
+  const count = output.played.length
+  time.advance(1)
+  t.is(output.played.length, count)
+  t.is(machine.getState().step, undefined)
+})
+
+test('muted pads are silent in the pattern', (t) => {
+  const { output, machine, time } = setup(withPattern({ [KICK]: 'xxxxxxxx' }))
+  machine.toggleMute(KICK)
+  machine.play()
+  time.advance(1)
+  t.false(output.ids().includes('kick'))
+})
+
+test('the metronome clicks on each beat', (t) => {
+  const { output, machine, time } = setup(withPattern({}))
+  machine.toggleMetronome()
+  machine.play()
+  time.advance(1.05)
+  t.deepEqual(output.ids().slice(0, 3), [
+    'click-high',
+    'click-low',
+    'click-high',
+  ])
+})
+
+test('recording quantizes hits to the nearest step', (t) => {
+  const { machine, time } = setup(withPattern({}))
+  machine.toggleRecord()
+  t.true(machine.getState().playing)
+  t.true(machine.getState().recording)
+  // The loop starts 30 ms after play; step 2 is at 0.28 s.
+  time.advance(0.27)
+  machine.padDown(SNARE)
+  t.is(getStep(machine.currentPattern, SNARE, 2), 2)
+  time.advance(0.2)
+  machine.padDown(KICK, true)
+  // 0.47 s is nearest step 4 (0.53 s), which hasn't been scheduled yet.
+  t.is(getStep(machine.currentPattern, KICK, 4), 3)
+})
+
+test('a hit recorded just before its step is not played twice', (t) => {
+  const { output, machine, time } = setup(withPattern({}))
+  machine.toggleRecord()
+  time.advance(0.47)
+  machine.padDown(KICK)
+  time.advance(0.2)
+  t.is(output.ids().filter((id) => id === 'kick').length, 1)
+  // It plays again on the next loop.
+  time.advance(1)
+  t.is(output.ids().filter((id) => id === 'kick').length, 2)
+})
+
+test('recording allows for output latency', (t) => {
+  const { machine, time } = setup(withPattern({}), 0.1)
+  machine.toggleRecord()
+  // Heard step 2 (0.28 s) at 0.38 s; the player hits along with it.
+  time.advance(0.38)
+  machine.padDown(SNARE)
+  t.is(getStep(machine.currentPattern, SNARE, 2), 2)
+})
+
+test('one undo removes a whole recording take', (t) => {
+  const { machine, time } = setup(withPattern({}))
+  machine.toggleRecord()
+  time.advance(0.03)
+  machine.padDown(KICK)
+  time.advance(0.25)
+  machine.padDown(SNARE)
+  machine.toggleRecord()
+  t.is(getStep(machine.currentPattern, KICK, 0), 2)
+  machine.undo()
+  t.is(getStep(machine.currentPattern, KICK, 0), 0)
+  t.is(getStep(machine.currentPattern, SNARE, 2), 0)
+  machine.redo()
+  t.is(getStep(machine.currentPattern, SNARE, 2), 2)
+})
+
+test('step edits can be undone and redone', (t) => {
+  const { machine } = setup(withPattern({}))
+  machine.toggleStep(KICK, 3)
+  machine.cycleStep(KICK, 3)
+  t.is(getStep(machine.currentPattern, KICK, 3), 3)
+  t.true(machine.getState().canUndo)
+  machine.undo()
+  t.is(getStep(machine.currentPattern, KICK, 3), 2)
+  machine.undo()
+  t.is(getStep(machine.currentPattern, KICK, 3), 0)
+  t.false(machine.getState().canUndo)
+  machine.redo()
+  t.is(getStep(machine.currentPattern, KICK, 3), 2)
+})
+
+test('switching pattern while playing waits for the end of the loop', (t) => {
+  const { output, machine, time } = setup((bank) => ({
+    ...bank,
+    current: 0,
+    patterns: bank.patterns
+      .with(0, patternFromText(PADS.length, { [KICK]: 'x.......' }, 8))
+      .with(1, patternFromText(PADS.length, { [SNARE]: 'x.......' }, 8)),
+  }))
+  machine.play()
+  time.advance(0.3)
+  machine.selectPattern(1)
+  t.is(machine.getState().queued, 1)
+  t.is(machine.getState().playingPattern, 0)
+  t.false(output.ids().includes('snare'))
+  time.advance(1)
+  t.true(output.ids().includes('snare'))
+  t.is(machine.getState().queued, undefined)
+  t.is(machine.getState().playingPattern, 1)
+})
+
+test('note repeat rolls a held pad on every step', (t) => {
+  const { output, machine, time } = setup(withPattern({}))
+  machine.toggleNoteRepeat()
+  machine.play()
+  time.advance(0.05)
+  machine.padDown(SNARE)
+  time.advance(0.5)
+  machine.padUp(SNARE)
+  const rolled = output.ids().filter((id) => id === 'snare').length
+  t.true(rolled >= 4)
+  time.advance(0.5)
+  t.is(output.ids().filter((id) => id === 'snare').length, rolled)
+})
+
+test('tempo, swing and tap tempo stay in range', (t) => {
+  const { machine, time } = setup()
+  machine.nudgeTempo(500)
+  t.is(machine.bank.tempo, 300)
+  machine.setTempo(90)
+  for (let tap = 0; tap < 4; tap++) {
+    machine.tapTempo()
+    time.advance(0.5)
+  }
+
+  t.is(machine.bank.tempo, 120)
+  machine.cycleSwing()
+  t.is(machine.bank.swing, 54)
+  machine.setSwing(70)
+  machine.cycleSwing()
+  t.is(machine.bank.swing, 50)
+})
+
+test('pattern length steps through the choices', (t) => {
+  const { machine } = setup((bank) => ({
+    ...bank,
+    patterns: bank.patterns.with(0, createPattern(PADS.length, 16)),
+    current: 0,
+  }))
+  machine.cycleLength(1)
+  t.is(machine.currentPattern.length, 24)
+  machine.cycleLength(-1)
+  machine.cycleLength(-1)
+  t.is(machine.currentPattern.length, 12)
+})
+
+test('copying a pattern fills another slot', (t) => {
+  const { machine } = setup(withPattern({ [KICK]: 'x' }))
+  machine.copyPatternTo(5)
+  t.is(getStep(machine.bank.patterns[5]!, KICK, 0), 2)
+})
+
+test('changing kits reloads the sounds', async (t) => {
+  const { output, machine } = setup()
+  const before = output.sounds.get('kick')
+  machine.cycleKit(1)
+  t.is(machine.getState().kitName, 'Studio')
+  t.is(machine.bank.kit, 'Studio')
+  t.is(machine.getState().message, 'Loading the Studio kit…')
+  // Kits that aren't ready yet load in the background.
+  await new Promise((resolve) => {
+    setImmediate(resolve)
+  })
+  t.not(output.sounds.get('kick'), before)
+  t.is(machine.getState().message, undefined)
+})
+
+test('pad settings are kept in range and reshape the sound', (t) => {
+  const { output, machine } = setup()
+  const before = output.sounds.get('snare')!
+  machine.setPad(SNARE, { tune: 40, level: 9 })
+  t.is(machine.bank.pads.snare.tune, 12)
+  t.is(machine.bank.pads.snare.level, 1.5)
+  t.true(output.sounds.get('snare')!.length < before.length)
+})
+
+test('bank changes are reported for saving', (t) => {
+  const { machine, saved } = setup()
+  machine.setTempo(111)
+  t.is(saved.at(-1)?.tempo, 111)
+})
+
+test('messages disappear after a while', (t) => {
+  const { machine, time } = setup()
+  machine.showMessage('hello', 1)
+  t.is(machine.getState().message, 'hello')
+  time.advance(1.1)
+  t.is(machine.getState().message, undefined)
+})
+
+test('panic silences everything', (t) => {
+  const { output, machine } = setup()
+  machine.panic()
+  t.is(output.stopped, 1)
+})

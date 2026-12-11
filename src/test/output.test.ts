@@ -1,0 +1,144 @@
+import { EventEmitter } from 'node:events'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import type { spawn } from 'node:child_process'
+import test from 'ava'
+import { FileOutput, openOutput, SilentOutput } from '../audio/output.js'
+import { decodeWav } from '../audio/wav.js'
+import { FakeTime } from './helpers.js'
+
+const fakeSpawn = () => {
+  const started: Array<{ command: string; args: string[]; killed: boolean }> =
+    []
+  const children: EventEmitter[] = []
+  const spawnProcess = ((command: string, commandArguments: string[]) => {
+    const record = { command, args: commandArguments, killed: false }
+    started.push(record)
+    const child = Object.assign(new EventEmitter(), {
+      kill() {
+        record.killed = true
+        child.emit('exit', null)
+        return true
+      },
+    })
+    children.push(child)
+    return child
+  }) as unknown as typeof spawn
+  return { started, children, spawnProcess }
+}
+
+const temporaryDirectory = () =>
+  fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-output-'))
+
+test('the file output writes velocity layers and plays them on time', (t) => {
+  const time = new FakeTime()
+  const fake = fakeSpawn()
+  const directory = temporaryDirectory()
+  const output = new FileOutput(
+    { name: 'player', command: 'player', args: (file) => ['-q', file] },
+    {
+      directory,
+      clock: time.clock,
+      timers: time.timers,
+      spawnProcess: fake.spawnProcess,
+    }
+  )
+  output.load('kick', new Float32Array(100).fill(0.5))
+  const files = fs.readdirSync(directory)
+  t.is(files.length, 4)
+  const loudest = files.find((file) => file.endsWith('-3.wav'))!
+  const decoded = decodeWav(fs.readFileSync(path.join(directory, loudest)))
+  t.true(Math.abs(decoded.data[0]! - 0.5) < 0.01)
+
+  output.play('kick', 0.5, { gain: 0.35 })
+  t.is(fake.started.length, 0)
+  time.advance(0.5)
+  t.is(fake.started.length, 1)
+  t.is(fake.started[0]!.args[0], '-q')
+  t.true(fake.started[0]!.args[1]!.endsWith('-0.wav'))
+
+  output.play('unknown', 0)
+  t.is(fake.started.length, 1)
+  output.close()
+  t.false(fs.existsSync(directory))
+})
+
+test('the file output chokes open hats', (t) => {
+  const time = new FakeTime()
+  const fake = fakeSpawn()
+  const output = new FileOutput(
+    { name: 'player', command: 'player', args: (file) => [file] },
+    {
+      directory: temporaryDirectory(),
+      clock: time.clock,
+      timers: time.timers,
+      spawnProcess: fake.spawnProcess,
+    }
+  )
+  output.load('openHat', new Float32Array(10))
+  output.load('closedHat', new Float32Array(10))
+  output.play('openHat', 0, { chokeGroup: 'hat' })
+  output.play('closedHat', 0, { chokeGroup: 'hat' })
+  t.true(fake.started[0]!.killed)
+  t.false(fake.started[1]!.killed)
+  output.close()
+})
+
+test('the file output limits how many players run at once', (t) => {
+  const time = new FakeTime()
+  const fake = fakeSpawn()
+  const output = new FileOutput(
+    { name: 'player', command: 'player', args: (file) => [file] },
+    {
+      directory: temporaryDirectory(),
+      clock: time.clock,
+      timers: time.timers,
+      spawnProcess: fake.spawnProcess,
+      maxProcesses: 2,
+    }
+  )
+  output.load('snare', new Float32Array(10))
+  for (let index = 0; index < 3; index++) {
+    output.play('snare', 0)
+  }
+
+  t.true(fake.started[0]!.killed)
+  output.close()
+})
+
+test('the silent output keeps time', (t) => {
+  let now = 10
+  const output = new SilentOutput(() => now)
+  now = 12.5
+  t.is(output.now(), 2.5)
+  t.is(output.kind, 'silent')
+})
+
+test('asking for no sound gives the silent output', async (t) => {
+  const { output } = await openOutput({ prefer: 'none' })
+  t.is(output.kind, 'silent')
+})
+
+test('a stream player that quits at once is reported', async (t) => {
+  const { output, problems } = await openOutput({ streamCommand: 'false' })
+  t.is(output.kind, 'silent')
+  t.is(problems.length, 1)
+  t.regex(problems[0]!, /false/v)
+})
+
+test('a stream player that keeps running is used', async (t) => {
+  const { output, problems } = await openOutput({ streamCommand: 'sleep 5' })
+  t.is(output.kind, 'stream')
+  t.is(output.name, 'sleep')
+  t.deepEqual(problems, [])
+  output.close()
+})
+
+test('a missing player falls back to no sound', async (t) => {
+  const { output, problems } = await openOutput({
+    fileCommand: 'tdrums-no-such-player {file}',
+  })
+  t.is(output.kind, 'silent')
+  t.deepEqual(problems, ["Couldn't find tdrums-no-such-player"])
+})

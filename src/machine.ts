@@ -1,0 +1,754 @@
+import { realTimers, type AudioOutput, type Timers } from './audio/output.js'
+import { PATTERN_SLOTS, type Bank } from './bank.js'
+import { findKit, KITS } from './drums/kits.js'
+import { PADS } from './drums/pads.js'
+import { inlineKitLoader, type KitLoader } from './drums/kit-loader.js'
+import {
+  cachedKitSounds,
+  kitSounds,
+  metronomeSounds,
+  shapeSound,
+  type PadSettings,
+  type SoundSet,
+} from './drums/sounds.js'
+import { hitsAt, padHit } from './hits.js'
+import {
+  clearPattern,
+  clearTrack,
+  cycleStep,
+  extendPattern,
+  getStep,
+  LENGTHS,
+  setStep,
+  STEPS_PER_BEAT,
+  toggleStep,
+  type Level,
+  type Pattern,
+} from './sequencer/pattern.js'
+import { clampSwing, clampTempo, Transport } from './sequencer/transport.js'
+
+export type MachineState = {
+  readonly bank: Bank
+  readonly playing: boolean
+  readonly recording: boolean
+  readonly metronome: boolean
+  readonly noteRepeat: boolean
+  /**
+  The step being heard right now, or undefined when stopped.
+  */
+  readonly step: number | undefined
+  /**
+  The pattern being heard (it can lag `bank.current` by up to a bar).
+  */
+  readonly playingPattern: number
+  /**
+  A pattern waiting to start at the end of the current loop.
+  */
+  readonly queued: number | undefined
+  /**
+  Tracks sounding right now, for lighting pads.
+  */
+  readonly active: ReadonlySet<number>
+  readonly kitName: string
+  readonly canUndo: boolean
+  readonly canRedo: boolean
+  /**
+  A short status message, such as where an export went.
+  */
+  readonly message: string | undefined
+}
+
+export type MachineOptions = {
+  output: AudioOutput
+  bank: Bank
+  timers?: Timers
+  /**
+  Sounds to use instead of the bank's kit (from `--samples`).
+  */
+  samples?: SoundSet
+  onBankChange?: (bank: Bank) => void
+  /**
+  Where kits other than the first come from. Defaults to synthesizing on the
+  spot; the app passes a worker-thread loader so playback never stalls.
+  */
+  kitLoader?: KitLoader
+  /**
+  Seconds to look ahead when scheduling steps.
+  */
+  lookahead?: number
+}
+
+export const SWING_STEPS = [50, 54, 58, 62, 66, 70] as const
+const FLASH_SECONDS = 0.09
+const UNDO_LIMIT = 100
+
+/**
+The drum machine without a screen: pads, sequencer, recording, tempo, kits
+and undo. The Ink app drives it and draws its state; tests drive it directly.
+*/
+export class DrumMachine {
+  private state: MachineState
+  private readonly listeners = new Set<() => void>()
+  private readonly output: AudioOutput
+  private readonly timers: Timers
+  private readonly transport: Transport
+  private readonly samples: SoundSet | undefined
+  private readonly kitLoader: KitLoader
+  private sounds: SoundSet
+  private readonly onBankChange: (bank: Bank) => void
+  private readonly undoStack: Bank[] = []
+  private redoStack: Bank[] = []
+  private readonly flashTimers = new Map<number, unknown>()
+  private readonly pendingTimers = new Set<unknown>()
+  private readonly held = new Map<number, Level>()
+  private readonly skipOnce = new Set<string>()
+  private readonly stepPatterns = new Map<
+    number,
+    { pattern: number; step: number }
+  >()
+
+  private position = 0
+  private schedulingPattern = 0
+  private takeStarted = false
+  private taps: number[] = []
+  private messageTimer: unknown
+  private disposed = false
+
+  constructor(options: MachineOptions) {
+    this.output = options.output
+    this.timers = options.timers ?? realTimers
+    this.samples = options.samples
+    this.kitLoader = options.kitLoader ?? inlineKitLoader
+    this.onBankChange = options.onBankChange ?? (() => undefined)
+    const { bank } = options
+    const kit = findKit(bank.kit) ?? KITS[0]!
+    this.sounds = this.samples ?? kitSounds(kit)
+    const kitName = this.sounds.name
+    this.state = {
+      bank: { ...bank, kit: kit.name },
+      playing: false,
+      recording: false,
+      metronome: false,
+      noteRepeat: false,
+      step: undefined,
+      playingPattern: bank.current,
+      queued: undefined,
+      active: new Set(),
+      kitName,
+      canUndo: false,
+      canRedo: false,
+      message: undefined,
+    }
+    this.transport = new Transport({
+      clock: () => this.output.now(),
+      timers: this.timers,
+      tempo: bank.tempo,
+      swing: bank.swing,
+      lookahead: options.lookahead,
+      onStep: (index, time) => {
+        this.scheduleStep(index, time)
+      },
+    })
+    const clicks = metronomeSounds()
+    this.output.load('click-high', clicks.high)
+    this.output.load('click-low', clicks.low)
+    this.loadSounds()
+  }
+
+  getState = (): MachineState => this.state
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+
+  get bank(): Bank {
+    return this.state.bank
+  }
+
+  get currentPattern(): Pattern {
+    return this.bank.patterns[this.bank.current]!
+  }
+
+  get outputLatency(): number {
+    return this.output.latency
+  }
+
+  // Pads -------------------------------------------------------------------
+
+  /**
+  A pad was struck. Plays it now, records it if recording, and starts a
+  roll if note repeat is on.
+  */
+  padDown(track: number, accent = false): void {
+    if (PADS[track] === undefined) {
+      return
+    }
+
+    const level: Level = accent ? 3 : 2
+    this.held.set(track, level)
+    const now = this.output.now()
+    this.playHit(padHit(this.bank, track, level), now)
+    this.flash([track], now)
+    if (this.state.recording && this.state.playing) {
+      this.recordHit(track, level, now)
+    }
+  }
+
+  padUp(track: number): void {
+    this.held.delete(track)
+  }
+
+  releaseAllPads(): void {
+    this.held.clear()
+  }
+
+  /**
+  Audition a pad without recording it.
+  */
+  preview(track: number, level: Level = 2): void {
+    const now = this.output.now()
+    this.playHit(padHit(this.bank, track, level), now)
+    this.flash([track], now)
+  }
+
+  // Transport --------------------------------------------------------------
+
+  play(): void {
+    if (this.state.playing) {
+      return
+    }
+
+    this.position = 0
+    this.schedulingPattern = this.state.queued ?? this.bank.current
+    this.stepPatterns.clear()
+    this.skipOnce.clear()
+    this.set({
+      playing: true,
+      playingPattern: this.schedulingPattern,
+      queued: undefined,
+      bank: { ...this.bank, current: this.schedulingPattern },
+    })
+    this.transport.start(this.output.now() + 0.03)
+  }
+
+  stop(): void {
+    if (!this.state.playing) {
+      return
+    }
+
+    this.transport.stop()
+    this.clearPending()
+    this.set({ playing: false, step: undefined, queued: undefined })
+  }
+
+  togglePlay(): void {
+    if (this.state.playing) {
+      this.stop()
+    } else {
+      this.play()
+    }
+  }
+
+  /**
+  Silence everything that is ringing.
+  */
+  panic(): void {
+    this.output.stopAll()
+    this.held.clear()
+  }
+
+  toggleRecord(): void {
+    const recording = !this.state.recording
+    this.takeStarted = false
+    this.set({ recording })
+    if (recording && !this.state.playing) {
+      this.play()
+    }
+  }
+
+  toggleMetronome(): void {
+    this.set({ metronome: !this.state.metronome })
+  }
+
+  toggleNoteRepeat(): void {
+    this.set({ noteRepeat: !this.state.noteRepeat })
+  }
+
+  setTempo(bpm: number): void {
+    const tempo = clampTempo(bpm)
+    this.transport.tempo = tempo
+    this.updateBank({ ...this.bank, tempo }, false)
+  }
+
+  nudgeTempo(delta: number): void {
+    this.setTempo(Math.round(this.bank.tempo) + delta)
+  }
+
+  /**
+  Set the tempo from the last few taps.
+  */
+  tapTempo(): void {
+    const now = this.output.now()
+    this.taps = [...this.taps.filter((tap) => now - tap < 2), now].slice(-5)
+    if (this.taps.length < 2) {
+      this.showMessage('Tap again to set the tempo')
+      return
+    }
+
+    const gaps = this.taps.slice(1).map((tap, index) => tap - this.taps[index]!)
+    const average = gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length
+    this.setTempo(Math.round(60 / average))
+  }
+
+  setSwing(swing: number): void {
+    const value = clampSwing(swing)
+    this.transport.swing = value
+    this.updateBank({ ...this.bank, swing: value }, false)
+  }
+
+  cycleSwing(): void {
+    const index = SWING_STEPS.findIndex((swing) => swing > this.bank.swing)
+    this.setSwing(index === -1 ? SWING_STEPS[0] : SWING_STEPS[index]!)
+  }
+
+  // Patterns ---------------------------------------------------------------
+
+  /**
+  Switch pattern: at once when stopped, at the end of the loop when playing.
+  */
+  selectPattern(index: number): void {
+    if (index < 0 || index >= PATTERN_SLOTS) {
+      return
+    }
+
+    if (this.state.playing) {
+      this.set({
+        queued: index === this.schedulingPattern ? undefined : index,
+        bank: { ...this.bank, current: index },
+      })
+      return
+    }
+
+    this.set({ playingPattern: index, bank: { ...this.bank, current: index } })
+    this.onBankChange(this.bank)
+  }
+
+  copyPatternTo(index: number): void {
+    if (index < 0 || index >= PATTERN_SLOTS || index === this.bank.current) {
+      return
+    }
+
+    const patterns = this.bank.patterns.with(index, this.currentPattern)
+    this.updateBank({ ...this.bank, patterns })
+    this.showMessage(`Copied pattern ${this.bank.current + 1} to ${index + 1}`)
+  }
+
+  editPattern(change: (pattern: Pattern) => Pattern): void {
+    const next = change(this.currentPattern)
+    if (next === this.currentPattern) {
+      return
+    }
+
+    const patterns = this.bank.patterns.with(this.bank.current, next)
+    this.updateBank({ ...this.bank, patterns })
+  }
+
+  toggleStep(track: number, step: number): void {
+    this.editPattern((pattern) => toggleStep(pattern, track, step))
+    const level = getStep(this.currentPattern, track, step)
+    if (level > 0 && !this.state.playing) {
+      this.preview(track, level)
+    }
+  }
+
+  cycleStep(track: number, step: number): void {
+    this.editPattern((pattern) => cycleStep(pattern, track, step))
+    const level = getStep(this.currentPattern, track, step)
+    if (level > 0 && !this.state.playing) {
+      this.preview(track, level)
+    }
+  }
+
+  clearPattern(): void {
+    this.editPattern(clearPattern)
+  }
+
+  clearTrack(track: number): void {
+    this.editPattern((pattern) => clearTrack(pattern, track))
+  }
+
+  /**
+  Step through the pattern lengths. Lengthening repeats what's there.
+  */
+  cycleLength(direction: 1 | -1 = 1): void {
+    const { length } = this.currentPattern
+    const lengths = direction === 1 ? LENGTHS : LENGTHS.toReversed()
+    const next =
+      lengths.find((candidate) =>
+        direction === 1 ? candidate > length : candidate < length
+      ) ?? lengths[0]
+    this.editPattern((pattern) => extendPattern(pattern, next))
+  }
+
+  // Sounds -----------------------------------------------------------------
+
+  cycleKit(direction: 1 | -1): void {
+    if (this.samples) {
+      this.showMessage(
+        'Using your samples; restart without --samples to pick a kit'
+      )
+      return
+    }
+
+    const index = KITS.findIndex((kit) => kit.name === this.bank.kit)
+    const kit = KITS[(index + direction + KITS.length) % KITS.length]!
+    this.updateBank({ ...this.bank, kit: kit.name }, false)
+    this.set({ kitName: kit.name })
+    const cached = cachedKitSounds(kit.name)
+    if (cached) {
+      this.switchSounds(cached)
+      return
+    }
+
+    this.showMessage(`Loading the ${kit.name} kit…`)
+    void this.kitLoader.load(kit).then((set) => {
+      if (this.disposed || this.bank.kit !== set.name) {
+        return
+      }
+
+      this.switchSounds(set)
+      if (this.state.message?.startsWith('Loading')) {
+        this.set({ message: undefined })
+      }
+    })
+  }
+
+  private switchSounds(set: SoundSet): void {
+    this.sounds = set
+    this.loadSounds()
+  }
+
+  setPad(track: number, change: Partial<PadSettings>): void {
+    const pad = PADS[track]
+    if (!pad) {
+      return
+    }
+
+    const current = this.bank.pads[pad.id]
+    const next: PadSettings = {
+      level: clampNumber(change.level ?? current.level, 0, 1.5),
+      pan: clampNumber(change.pan ?? current.pan, -1, 1),
+      tune: Math.round(clampNumber(change.tune ?? current.tune, -12, 12)),
+      decay: clampNumber(change.decay ?? current.decay, 0.1, 1),
+      mute: change.mute ?? current.mute,
+    }
+    this.updateBank({
+      ...this.bank,
+      pads: { ...this.bank.pads, [pad.id]: next },
+    })
+    if (next.tune !== current.tune || next.decay !== current.decay) {
+      this.loadSound(track)
+    }
+  }
+
+  toggleMute(track: number): void {
+    const pad = PADS[track]
+    if (pad) {
+      this.setPad(track, { mute: !this.bank.pads[pad.id].mute })
+    }
+  }
+
+  get soundSet(): SoundSet {
+    return this.sounds
+  }
+
+  // Undo -------------------------------------------------------------------
+
+  undo(): void {
+    const previous = this.undoStack.pop()
+    if (!previous) {
+      this.showMessage('Nothing to undo')
+      return
+    }
+
+    this.redoStack.push(this.bank)
+    this.restore(previous)
+  }
+
+  redo(): void {
+    const next = this.redoStack.pop()
+    if (!next) {
+      this.showMessage('Nothing to redo')
+      return
+    }
+
+    this.undoStack.push(this.bank)
+    this.restore(next)
+  }
+
+  showMessage(message: string, seconds = 3): void {
+    this.timers.clear(this.messageTimer)
+    this.set({ message })
+    this.messageTimer = this.timers.set(() => {
+      this.set({ message: undefined })
+    }, seconds * 1000)
+  }
+
+  dispose(): void {
+    this.disposed = true
+    this.transport.stop()
+    this.clearPending()
+    this.timers.clear(this.messageTimer)
+    for (const timer of this.flashTimers.values()) {
+      this.timers.clear(timer)
+    }
+
+    this.output.stopAll()
+  }
+
+  // Internals --------------------------------------------------------------
+
+  private scheduleStep(index: number, time: number): void {
+    let { length } = this.bank.patterns[this.schedulingPattern]!
+    if (this.position >= length) {
+      this.position = 0
+    }
+
+    if (this.position === 0 && this.state.queued !== undefined) {
+      this.schedulingPattern = this.state.queued
+      this.set({ queued: undefined })
+      length = this.bank.patterns[this.schedulingPattern]!.length
+    }
+
+    const step = this.position
+    const patternIndex = this.schedulingPattern
+    this.stepPatterns.set(index, { pattern: patternIndex, step })
+    this.stepPatterns.delete(index - 256)
+    this.position = (step + 1) % length
+
+    // Note repeat: held pads roll on every step, and record if recording.
+    const rolls: number[] = []
+    if (this.state.noteRepeat) {
+      for (const [track, level] of this.held) {
+        if (this.state.recording) {
+          this.writeRecorded(patternIndex, track, step, level)
+        }
+
+        rolls.push(track)
+      }
+    }
+
+    const hits = hitsAt(this.bank, patternIndex, step).filter(
+      (hit) => !this.skipOnce.delete(skipKey(patternIndex, hit.track, step))
+    )
+    for (const track of rolls) {
+      if (hits.every((hit) => hit.track !== track)) {
+        hits.push(padHit(this.bank, track, this.held.get(track) ?? 2))
+      }
+    }
+
+    for (const hit of hits) {
+      this.playHit(hit, time)
+    }
+
+    if (this.state.metronome && step % STEPS_PER_BEAT === 0) {
+      this.output.play(step === 0 ? 'click-high' : 'click-low', time, {
+        gain: 0.5,
+      })
+    }
+
+    // Move the playhead and light the pads when the step is actually heard.
+    const delay = (time - this.output.now() + this.output.latency) * 1000
+    const handle = this.timers.set(
+      () => {
+        this.pendingTimers.delete(handle)
+        if (!this.state.playing) {
+          return
+        }
+
+        this.set({ step, playingPattern: patternIndex })
+      },
+      Math.max(0, delay)
+    )
+    this.pendingTimers.add(handle)
+    if (hits.length > 0) {
+      this.flash(
+        hits.map((hit) => hit.track),
+        time
+      )
+    }
+  }
+
+  private recordHit(track: number, level: Level, now: number): void {
+    // The player heard the beat `latency` after it was scheduled, and played
+    // along with what they heard.
+    const nearest = this.transport.nearestStep(now - this.output.latency)
+    if (!nearest) {
+      return
+    }
+
+    let target = this.stepPatterns.get(nearest.index)
+    if (!nearest.scheduled) {
+      // The next step hasn't been scheduled yet: it's this pattern's next
+      // position, and it must not play the hit a second time.
+      const pattern =
+        this.state.queued !== undefined && this.position === 0
+          ? this.state.queued
+          : this.schedulingPattern
+      target = { pattern, step: this.position }
+      this.skipOnce.add(skipKey(pattern, track, this.position))
+    }
+
+    if (target) {
+      this.writeRecorded(target.pattern, track, target.step, level)
+    }
+  }
+
+  private writeRecorded(
+    patternIndex: number,
+    track: number,
+    step: number,
+    level: Level
+  ): void {
+    const pattern = this.bank.patterns[patternIndex]!
+    if (getStep(pattern, track, step) >= level) {
+      return
+    }
+
+    if (!this.takeStarted) {
+      // One undo step per recording take.
+      this.takeStarted = true
+      this.pushUndo()
+    }
+
+    const patterns = this.bank.patterns.with(
+      patternIndex,
+      setStep(pattern, track, step, level)
+    )
+    this.updateBank({ ...this.bank, patterns }, false)
+  }
+
+  private playHit(hit: ReturnType<typeof padHit>, time: number): void {
+    this.output.play(PADS[hit.track]!.id, time, {
+      gain: hit.gain,
+      pan: hit.pan,
+      chokeGroup: hit.chokeGroup,
+    })
+  }
+
+  private flash(tracks: number[], time: number): void {
+    const delay = Math.max(
+      0,
+      (time - this.output.now() + this.output.latency) * 1000
+    )
+    const light = () => {
+      const active = new Set(this.state.active)
+      for (const track of tracks) {
+        active.add(track)
+        this.timers.clear(this.flashTimers.get(track))
+        this.flashTimers.set(
+          track,
+          this.timers.set(() => {
+            this.flashTimers.delete(track)
+            const next = new Set(this.state.active)
+            next.delete(track)
+            this.set({ active: next })
+          }, FLASH_SECONDS * 1000)
+        )
+      }
+
+      this.set({ active })
+    }
+
+    if (delay < 5) {
+      light()
+      return
+    }
+
+    const handle = this.timers.set(() => {
+      this.pendingTimers.delete(handle)
+      light()
+    }, delay)
+    this.pendingTimers.add(handle)
+  }
+
+  private loadSounds(): void {
+    for (const track of PADS.keys()) {
+      this.loadSound(track)
+    }
+  }
+
+  private loadSound(track: number): void {
+    const pad = PADS[track]!
+    this.output.load(
+      pad.id,
+      shapeSound(this.soundSet.sounds[pad.id], this.bank.pads[pad.id])
+    )
+  }
+
+  private pushUndo(): void {
+    this.undoStack.push(this.bank)
+    if (this.undoStack.length > UNDO_LIMIT) {
+      this.undoStack.shift()
+    }
+
+    this.redoStack = []
+  }
+
+  private updateBank(bank: Bank, undoable = true): void {
+    if (undoable) {
+      this.pushUndo()
+    }
+
+    this.set({ bank })
+    this.onBankChange(bank)
+  }
+
+  /**
+  Bring back patterns and pad settings, but keep tempo, kit and the
+  pattern being played.
+  */
+  private restore(snapshot: Bank): void {
+    const bank = {
+      ...this.bank,
+      patterns: snapshot.patterns,
+      pads: snapshot.pads,
+    }
+    this.set({ bank })
+    this.onBankChange(bank)
+    this.loadSounds()
+  }
+
+  private clearPending(): void {
+    for (const handle of this.pendingTimers) {
+      this.timers.clear(handle)
+    }
+
+    this.pendingTimers.clear()
+  }
+
+  private set(change: Partial<MachineState>): void {
+    if (this.disposed) {
+      return
+    }
+
+    this.state = {
+      ...this.state,
+      ...change,
+      canUndo: this.undoStack.length > 0,
+      canRedo: this.redoStack.length > 0,
+    }
+    for (const listener of this.listeners) {
+      listener()
+    }
+  }
+}
+
+const skipKey = (pattern: number, track: number, step: number) =>
+  `${pattern}:${track}:${step}`
+
+const clampNumber = (value: number, min: number, max: number) =>
+  Math.max(min, Math.min(max, value))
