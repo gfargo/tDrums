@@ -118,17 +118,22 @@ export default function Sounds({
             <Text bold={isSelected} dimColor={padSettings.mute}>
               {` ${pad.name.padEnd(9).slice(0, 9)}${padSettings.mute ? 'M' : ' '} `}
             </Text>
-            {SOUND_PARAMETERS.map((name) => (
-              <Text
-                key={name}
-                inverse={isSelected && name === parameter}
-                dimColor={!isSelected}
-              >
-                {parameterText(name, padSettings).padEnd(
-                  name === 'pan' ? 14 : 15
-                ) + ' '}
-              </Text>
-            ))}
+            {SOUND_PARAMETERS.map((name) => {
+              const isCurrent = isSelected && name === parameter
+              return (
+                <Text
+                  key={name}
+                  bold={isCurrent}
+                  color={isCurrent ? 'whiteBright' : undefined}
+                  backgroundColor={isCurrent ? 'gray' : undefined}
+                  dimColor={!isSelected}
+                >
+                  {parameterText(name, padSettings).padEnd(
+                    name === 'pan' ? 14 : 15
+                  ) + ' '}
+                </Text>
+              )
+            })}
           </Box>
         )
       })}

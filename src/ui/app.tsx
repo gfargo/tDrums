@@ -269,10 +269,14 @@ function Help() {
   return (
     <Box flexDirection="column">
       {lines.map(([keys, text]) => (
-        <Text key={keys}>
-          <Text bold>{keys.padEnd(28)}</Text>
-          <Text dimColor>{text}</Text>
-        </Text>
+        <Box key={keys}>
+          <Box width={28} flexShrink={0}>
+            <Text bold>{keys}</Text>
+          </Box>
+          <Box flexShrink={1}>
+            <Text dimColor>{text}</Text>
+          </Box>
+        </Box>
       ))}
     </Box>
   )
