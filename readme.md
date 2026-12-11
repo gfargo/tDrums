@@ -4,6 +4,8 @@ A drum machine for your terminal, built with TypeScript, React and [Ink](https:/
 
 Play twelve pads on your keyboard, program patterns on a step grid, record loops as you play, and shape each sound. Every sound is synthesized by tDrums itself, so there are no samples to download.
 
+![tDrums playing a pattern on the step grid](media/tdrums-steps.gif)
+
 ## Install
 
 tDrums needs Node.js 22 or newer.
