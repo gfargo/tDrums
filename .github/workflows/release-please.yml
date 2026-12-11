@@ -3,7 +3,7 @@ name: release-please
 on:
   push:
     branches: [main]
-  # Run by hand to publish the version on main again, if a publish failed.
+  # Run by hand to stage the version on main again, if staging failed.
   workflow_dispatch:
 
 permissions:
@@ -65,9 +65,10 @@ jobs:
       - name: Test
         run: NODE_AUTH_TOKEN= yarn test
 
-      - name: Publish to npm
-        # npm tries trusted publishing (OIDC) first. NPM_TOKEN is only a
-        # fallback for when no trusted publisher is set up on npm yet.
-        run: npm publish --provenance --access public
+      - name: Stage on npm
+        # The version goes live once a maintainer approves it with 2FA under
+        # Staged Packages on npmjs.com. npm tries trusted publishing (OIDC)
+        # first; NPM_TOKEN is only a fallback.
+        run: npm stage publish --provenance --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
