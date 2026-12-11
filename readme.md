@@ -22,9 +22,9 @@ Play twelve pads on your keyboard, program patterns on a step grid, record loops
 tDrums needs Node.js 22 or newer.
 
 ```bash
-npx tdrums
+npx @gfargo/tdrums
 # or
-npm install --global tdrums
+npm install --global @gfargo/tdrums
 tdrums
 ```
 

@@ -1,5 +1,5 @@
 {
-  "name": "tdrums",
+  "name": "@gfargo/tdrums",
   "version": "0.1.0",
   "description": "A drum machine for your terminal: play a kit on your keyboard, sequence patterns and record loops. Built with React and Ink.",
   "license": "MIT",
@@ -13,6 +13,9 @@
   },
   "engines": {
     "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "prestart": "yarn build",
