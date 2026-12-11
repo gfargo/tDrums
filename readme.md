@@ -187,6 +187,10 @@ The parts that don't touch the screen are kept separate so they can be reused by
 - `src/sequencer` holds patterns, the lookahead transport with swing, and MIDI export.
 - `src/machine.ts` is the drum machine itself, with no UI: the Ink app in `src/ui` only renders its state and sends it keys.
 
+## Releasing
+
+Releases are made by [release-please](https://github.com/googleapis/release-please) from [Conventional Commits](https://www.conventionalcommits.org/) on `main`. It keeps a release pull request open that bumps the version and updates `changelog.md`. Merging that pull request tags the release and publishes it to npm from GitHub Actions, with provenance.
+
 ## License
 
 MIT © gfargo
