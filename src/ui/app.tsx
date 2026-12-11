@@ -195,6 +195,7 @@ export default function App({
           active={state.active}
           kitName={state.kitName}
           compact={inner < SOUNDS_WIDTH}
+          short={height < 19}
         />
       )
       break
@@ -214,50 +215,56 @@ export default function App({
 
   return (
     <Box flexDirection="column" paddingX={1} height={height}>
-      <Text wrap="truncate-end">
-        <Text bold color="redBright">
-          tDrums
-        </Text>
-        <Text>{'  '}</Text>
-        <Text color={state.playing ? 'green' : undefined} bold={state.playing}>
-          {state.playing ? '▶ playing' : '■ stopped'}
-        </Text>
-        <Text>
-          {'  '}
-          <Text bold>{bank.tempo}</Text> BPM
-        </Text>
-        {state.recording ? (
-          <Text bold color="red">
-            {'  ● REC'}
+      {/* Only the main area may shrink; a shrunk line would draw over the next. */}
+      <Box flexShrink={0}>
+        <Text wrap="truncate-end">
+          <Text bold color="redBright">
+            tDrums
           </Text>
-        ) : null}
-        {state.metronome ? <Text color="yellow">{'  click'}</Text> : null}
-        {state.noteRepeat ? <Text color="magenta">{'  repeat'}</Text> : null}
-        {bank.swing === 50 && inner < 70 ? null : (
-          <Text dimColor={bank.swing === 50}>
-            {'  '}swing {bank.swing}%
+          <Text>{'  '}</Text>
+          <Text
+            color={state.playing ? 'green' : undefined}
+            bold={state.playing}
+          >
+            {state.playing ? '▶ playing' : '■ stopped'}
           </Text>
-        )}
-        <Text>
-          {'  '}kit {state.kitName}
-        </Text>
-        {mode === 'estimated' ? (
-          <Text dimColor>{'  releases estimated'}</Text>
-        ) : null}
-        {inner < 76 ? null : (
-          <Text dimColor>
+          <Text>
             {'  '}
-            {soundText}
+            <Text bold>{bank.tempo}</Text> BPM
           </Text>
-        )}
-      </Text>
+          {state.recording ? (
+            <Text bold color="red">
+              {'  ● REC'}
+            </Text>
+          ) : null}
+          {state.metronome ? <Text color="yellow">{'  click'}</Text> : null}
+          {state.noteRepeat ? <Text color="magenta">{'  repeat'}</Text> : null}
+          {bank.swing === 50 && inner < 70 ? null : (
+            <Text dimColor={bank.swing === 50}>
+              {'  '}swing {bank.swing}%
+            </Text>
+          )}
+          <Text>
+            {'  '}kit {state.kitName}
+          </Text>
+          {mode === 'estimated' ? (
+            <Text dimColor>{'  releases estimated'}</Text>
+          ) : null}
+          {inner < 76 ? null : (
+            <Text dimColor>
+              {'  '}
+              {soundText}
+            </Text>
+          )}
+        </Text>
+      </Box>
       {showHelp ? (
         <Box flexDirection="column" flexGrow={1} overflow="hidden">
           <Help width={inner} height={height - 3} modeText={modeText[mode]} />
         </Box>
       ) : (
         <>
-          <Box marginTop={compact ? 0 : 1}>
+          <Box marginTop={compact ? 0 : 1} flexShrink={0}>
             <Text wrap="truncate-end">
               <Text dimColor>Pattern </Text>
               {bank.patterns.map((slot, index) => {
@@ -286,7 +293,7 @@ export default function App({
               </Text>
             </Text>
           </Box>
-          <Box gap={2} marginY={compact ? 0 : 1}>
+          <Box gap={2} marginY={compact ? 0 : 1} flexShrink={0}>
             {VIEWS.map((name) => (
               <Text
                 key={name}
@@ -299,19 +306,23 @@ export default function App({
             ))}
           </Box>
           <Box flexDirection="column" flexGrow={1} overflow="hidden">
-            {main}
+            <Box flexDirection="column" flexShrink={0}>
+              {main}
+            </Box>
           </Box>
         </>
       )}
-      <Text
-        wrap="truncate-end"
-        color={message === undefined ? undefined : 'yellow'}
-      >
-        {message ?? ' '}
-      </Text>
-      <Text dimColor wrap="truncate-end">
-        {footer}
-      </Text>
+      <Box flexDirection="column" flexShrink={0}>
+        <Text
+          wrap="truncate-end"
+          color={message === undefined ? undefined : 'yellow'}
+        >
+          {message ?? ' '}
+        </Text>
+        <Text dimColor wrap="truncate-end">
+          {footer}
+        </Text>
+      </Box>
     </Box>
   )
 }

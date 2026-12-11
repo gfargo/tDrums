@@ -77,6 +77,10 @@ export type SoundsProps = {
   Show only the selected setting, for narrow windows.
   */
   readonly compact?: boolean
+  /**
+  Leave out the line under the table, for short windows.
+  */
+  readonly short?: boolean
 }
 
 /**
@@ -94,6 +98,7 @@ export default function Sounds({
   active,
   kitName,
   compact = false,
+  short = false,
 }: SoundsProps) {
   const shown = compact ? [parameter] : SOUND_PARAMETERS
   return (
@@ -150,11 +155,13 @@ export default function Sounds({
           </Box>
         )
       })}
-      <Text dimColor wrap="truncate-end">
-        {compact
-          ? `Kit: ${kitName}. ← → picks the setting.`
-          : `Kit: ${kitName}. Changes are saved with your patterns.`}
-      </Text>
+      {short ? null : (
+        <Text dimColor wrap="truncate-end">
+          {compact
+            ? `Kit: ${kitName}. ← → picks the setting.`
+            : `Kit: ${kitName}. Changes are saved with your patterns.`}
+        </Text>
+      )}
     </Box>
   )
 }
