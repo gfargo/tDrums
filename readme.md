@@ -9,7 +9,7 @@ A drum machine for your terminal, built with TypeScript, React and [Ink](https:/
 
 Play twelve pads on your keyboard, program patterns on a step grid, record loops as you play, and shape each sound. Every sound is synthesized by tDrums itself, so there are no samples to download.
 
-![tDrums playing a two-bar trap pattern on the step grid](media/tdrums-steps.gif)
+![tDrums playing a two-bar trap pattern on the step grid, then adding snare hits](media/tdrums-steps.gif)
 
 - **Twelve pads** on the left of your keyboard, with accents, hi-hat choke and note repeat
 - **A step sequencer** with eight saved patterns, 8 to 64 steps, ghost notes, swing and tap tempo
@@ -43,7 +43,7 @@ The pads sit on the left of your keyboard, laid out like a pad controller:
 
 Hold `Shift` while you hit a pad for an accent.
 
-![Kick, hat and crash lighting up on the Pads screen](media/tdrums-pads.gif)
+![The Pads screen lighting up as a pattern plays and pads are hit on top](media/tdrums-pads.gif)
 
 | Keys                        | What they do                                                 |
 | --------------------------- | ------------------------------------------------------------ |
@@ -87,7 +87,7 @@ Set `NO_COLOR` to draw without colors. Hits, the cursor and the chosen setting t
 
 Press `?` at any time for the full list of keys:
 
-![The tDrums help screen](media/tdrums-help.png)
+![The tDrums help screen, with the keys grouped into Play, Pattern and Screens](media/tdrums-help.png)
 
 ### Kits
 
