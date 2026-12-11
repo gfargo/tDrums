@@ -1,10 +1,21 @@
 # tDrums 🥁
 
+[![Node.js 22+](https://img.shields.io/badge/node-%3E%3D22-339933?logo=node.js&logoColor=white)](https://nodejs.org)
+[![Built with Ink](https://img.shields.io/badge/built%20with-Ink-7c3aed)](https://github.com/vadimdemedes/ink)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 A drum machine for your terminal, built with TypeScript, React and [Ink](https://github.com/vadimdemedes/ink).
 
 Play twelve pads on your keyboard, program patterns on a step grid, record loops as you play, and shape each sound. Every sound is synthesized by tDrums itself, so there are no samples to download.
 
-![tDrums playing a pattern on the step grid](media/tdrums-steps.gif)
+![tDrums playing a two-bar trap pattern on the step grid](media/tdrums-steps.gif)
+
+- **Twelve pads** on the left of your keyboard, with accents, hi-hat choke and note repeat
+- **A step sequencer** with eight saved patterns, 8 to 64 steps, ghost notes, swing and tap tempo
+- **Loop recording** that lines your hits up with what you heard, and undoes a whole take at once
+- **Four synthesized kits**, or your own WAV samples matched to pads by name
+- **Tight timing** from a built-in mixer that streams to one audio player
+- **WAV and MIDI export**, from inside the app or the command line
 
 ## Install
 
@@ -30,6 +41,8 @@ The pads sit on the left of your keyboard, laid out like a pad controller:
 ```
 
 Hold `Shift` while you hit a pad for an accent.
+
+![Kick, hat and crash lighting up on the Pads screen](media/tdrums-pads.gif)
 
 | Keys                             | What they do                                                 |
 | -------------------------------- | ------------------------------------------------------------ |
@@ -57,6 +70,18 @@ Hold `Shift` while you hit a pad for an accent.
 - **Pads** shows the twelve pads lighting up as they play, with a strip of the current pattern under them.
 - **Steps** is the step sequencer: one row per pad, one column per sixteenth note. Steps can be off, ghost notes, normal or accented.
 - **Sounds** lets you change each pad's level, pan, tune and decay. `←` `→` pick the setting and `,` `.` change it.
+
+| Pads                                                          | Steps                                                           |
+| ------------------------------------------------------------- | --------------------------------------------------------------- |
+| ![The Pads screen with three pads lit](media/tdrums-pads.png) | ![The Steps screen with a trap pattern](media/tdrums-steps.png) |
+
+| Recording                                                        | Sounds                                                                 |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| ![Recording a loop on the Dusty kit](media/tdrums-recording.png) | ![The Sounds screen with the kick tuned down](media/tdrums-sounds.png) |
+
+Press `?` at any time for the full list of keys:
+
+![The tDrums help screen](media/tdrums-help.png)
 
 ### Kits
 
