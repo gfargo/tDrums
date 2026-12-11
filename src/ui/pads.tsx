@@ -1,7 +1,8 @@
-import { Box, Text } from 'ink'
 import React from 'react'
 import { PAD_ROWS, PADS, padIndex, type PadId } from '../drums/pads.js'
 import type { PadSettings } from '../drums/sounds.js'
+import { noColor } from '../terminal.js'
+import { Box, Text } from './ink.js'
 import { FAMILY_BRIGHT, FAMILY_COLOR } from './theme.js'
 
 export type PadsProps = {
@@ -16,6 +17,34 @@ export type PadsProps = {
 }
 
 /**
+Middle-length names, for pads too narrow for the full one.
+*/
+const MEDIUM_NAME: Partial<Record<PadId, string>> = {
+  openHat: 'Open',
+  lowTom: 'LoTom',
+  midTom: 'MdTom',
+  highTom: 'HiTom',
+  cowbell: 'Bell',
+}
+
+/**
+The longest name for a pad that fits in `room` columns, with an `M` after it
+when the pad is muted and there is no second line to say so. Exported for
+tests.
+*/
+export const padLabel = (id: PadId, room: number, muted: boolean): string => {
+  const pad = PADS[padIndex(id)]!
+  const suffix = muted ? ' M' : ''
+  for (const name of [pad.name, MEDIUM_NAME[id], pad.short]) {
+    if (name !== undefined && name.length + suffix.length <= room) {
+      return name + suffix
+    }
+  }
+
+  return pad.short.slice(0, Math.max(1, room))
+}
+
+/**
 The 4 x 3 block of pads, laid out like the keys that play them.
 */
 export default function Pads({
@@ -25,6 +54,8 @@ export default function Pads({
   width = 14,
   compact = false,
 }: PadsProps) {
+  // Inside the border and padding, after the key letter and a space.
+  const room = width - 4 - 2
   return (
     <Box flexDirection="column">
       {PAD_ROWS.map((row, rowIndex) => (
@@ -47,16 +78,21 @@ export default function Pads({
                 paddingX={1}
               >
                 <Box justifyContent="space-between">
-                  <Text bold color={lit ? 'black' : color}>
+                  <Text
+                    bold
+                    inverse={lit && noColor}
+                    color={lit ? 'black' : color}
+                  >
                     {pad.key.toUpperCase()}
                   </Text>
                   <Text
                     bold={lit}
+                    inverse={lit && noColor}
                     color={lit ? 'black' : undefined}
                     dimColor={mute && !lit}
-                    strikethrough={mute}
+                    wrap="truncate-end"
                   >
-                    {width < 12 ? pad.short : pad.name}
+                    {padLabel(id, room, mute && compact)}
                   </Text>
                 </Box>
                 {compact ? null : (

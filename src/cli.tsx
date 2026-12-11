@@ -25,6 +25,7 @@ import { DrumMachine } from './machine.js'
 import { clampTempo } from './sequencer/transport.js'
 import App from './ui/app.js'
 import { VIEWS } from './ui/controls.js'
+import { HELP_SECTIONS } from './ui/help.js'
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- the help shows literal {file} and {rate} placeholders */
 const cli = meow(
@@ -58,6 +59,16 @@ const cli = meow(
     Holding pads for note repeat needs a terminal that reports key releases
     (kitty keyboard protocol): kitty, Ghostty, WezTerm, iTerm2, Alacritty,
     foot, Windows Terminal 1.25+ or VS Code. Elsewhere releases are estimated.
+
+  Colors
+    Set NO_COLOR to draw without colors. Hits, the cursor and the chosen
+    setting then show in reverse video instead.
+${HELP_SECTIONS.map(
+  ([title, keys]) =>
+    `\n  Keys: ${title.toLowerCase()}\n${keys
+      .map(([key, what]) => `    ${key.padEnd(17)}${what}`)
+      .join('\n')}`
+).join('\n')}
 `,
   {
     importMeta: import.meta,

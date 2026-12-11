@@ -31,6 +31,11 @@ export type ControlsOptions = {
   Write the current pattern to WAV and MIDI files; returns a message.
   */
   readonly onExport?: () => string
+  /**
+  Hand the terminal back to the shell (Ctrl+Z). Playback and recording stop
+  first.
+  */
+  readonly onSuspend?: () => void
 }
 
 // Held keys that should keep going.
@@ -47,12 +52,19 @@ export class Controls {
   private readonly listeners = new Set<() => void>()
   private readonly machine: DrumMachine
   private readonly onExport: (() => string) | undefined
+  private readonly onSuspend: (() => void) | undefined
   private readonly tracker: KeyTracker
   private readonly accents = new Map<string, boolean>()
 
-  constructor({ machine, initialView = 'pads', onExport }: ControlsOptions) {
+  constructor({
+    machine,
+    initialView = 'pads',
+    onExport,
+    onSuspend,
+  }: ControlsOptions) {
     this.machine = machine
     this.onExport = onExport
+    this.onSuspend = onSuspend
     this.state = {
       view: initialView,
       cursor: { track: 0, step: 0 },
@@ -188,9 +200,7 @@ export class Controls {
   private command(press: KeyPress): void {
     if (press.ctrl) {
       if (press.char === 'z') {
-        this.machine.undo()
-      } else if (press.char === 'y') {
-        this.machine.redo()
+        this.suspend()
       }
 
       return
@@ -282,6 +292,25 @@ export class Controls {
     if (view === 'pads') {
       this.set({ view: 'steps' })
     }
+  }
+
+  /**
+  Ctrl+Z: stop everything so nothing plays (or catches up) while the program
+  is stopped, then let the shell have the terminal.
+  */
+  private suspend(): void {
+    if (this.onSuspend === undefined) {
+      return
+    }
+
+    const { machine } = this
+    if (machine.getState().recording) {
+      machine.toggleRecord()
+    }
+
+    machine.stop()
+    machine.panic()
+    this.onSuspend()
   }
 
   private characterCommand(press: KeyPress): void {

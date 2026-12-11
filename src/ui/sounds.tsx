@@ -1,7 +1,8 @@
-import { Box, Text } from 'ink'
 import React from 'react'
 import { PADS, type PadId } from '../drums/pads.js'
 import type { PadSettings } from '../drums/sounds.js'
+import { noColor } from '../terminal.js'
+import { Box, Text } from './ink.js'
 import { FAMILY_BRIGHT, FAMILY_COLOR } from './theme.js'
 
 export const SOUND_PARAMETERS = ['level', 'pan', 'tune', 'decay'] as const
@@ -72,7 +73,20 @@ export type SoundsProps = {
   readonly parameter: SoundParameter
   readonly active: ReadonlySet<number>
   readonly kitName: string
+  /**
+  Show only the selected setting, for narrow windows.
+  */
+  readonly compact?: boolean
+  /**
+  Leave out the line under the table, for short windows.
+  */
+  readonly short?: boolean
 }
+
+/**
+Columns the table needs with every setting shown.
+*/
+export const SOUNDS_WIDTH = 76
 
 /**
 Per-pad sound settings: level, pan, tune and decay.
@@ -83,12 +97,15 @@ export default function Sounds({
   parameter,
   active,
   kitName,
+  compact = false,
+  short = false,
 }: SoundsProps) {
+  const shown = compact ? [parameter] : SOUND_PARAMETERS
   return (
     <Box flexDirection="column">
       <Box>
         <Text dimColor>{'  Pad        '}</Text>
-        {SOUND_PARAMETERS.map((name) => (
+        {shown.map((name) => (
           <Text
             key={name}
             bold={name === parameter}
@@ -118,12 +135,13 @@ export default function Sounds({
             <Text bold={isSelected} dimColor={padSettings.mute}>
               {` ${pad.name.padEnd(9).slice(0, 9)}${padSettings.mute ? 'M' : ' '} `}
             </Text>
-            {SOUND_PARAMETERS.map((name) => {
+            {shown.map((name) => {
               const isCurrent = isSelected && name === parameter
               return (
                 <Text
                   key={name}
                   bold={isCurrent}
+                  inverse={isCurrent && noColor}
                   color={isCurrent ? 'whiteBright' : undefined}
                   backgroundColor={isCurrent ? 'gray' : undefined}
                   dimColor={!isSelected}
@@ -137,9 +155,13 @@ export default function Sounds({
           </Box>
         )
       })}
-      <Text dimColor>
-        Kit: {kitName}. Changes are saved with your patterns.
-      </Text>
+      {short ? null : (
+        <Text dimColor wrap="truncate-end">
+          {compact
+            ? `Kit: ${kitName}. ← → picks the setting.`
+            : `Kit: ${kitName}. Changes are saved with your patterns.`}
+        </Text>
+      )}
     </Box>
   )
 }
