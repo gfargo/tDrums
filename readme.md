@@ -45,26 +45,27 @@ Hold `Shift` while you hit a pad for an accent.
 
 ![Kick, hat and crash lighting up on the Pads screen](media/tdrums-pads.gif)
 
-| Keys                             | What they do                                                 |
-| -------------------------------- | ------------------------------------------------------------ |
-| `Space`                          | Play or stop the pattern                                     |
-| `Enter`                          | Record what you play into the pattern, quantized to the grid |
-| `1`–`8` / `Shift+1`–`8`          | Switch pattern at the end of the bar / copy this pattern     |
-| `-` `=` (`Shift`: ±5) / `T`      | Tempo down, up / tap tempo                                   |
-| `G`                              | Swing                                                        |
-| `B`                              | Metronome click                                              |
-| `N`                              | Note repeat: hold a pad while playing to roll it             |
-| `[` `]`                          | Previous / next kit                                          |
-| `Tab` / `Shift+Tab`              | Switch between the Pads, Steps and Sounds screens            |
-| Arrows                           | Move the cursor (`Shift`: four steps at a time)              |
-| `.` / `,`                        | Switch a step on or off / cycle accent and ghost notes       |
-| `L` / `Shift+L`                  | Longer / shorter pattern (8 to 64 steps)                     |
-| `M` / `Backspace`                | Mute the row / clear the row (the whole pattern in Pads)     |
-| `U` / `Y` or `Ctrl+Z` / `Ctrl+Y` | Undo / redo                                                  |
-| `O`                              | Export the pattern as WAV and MIDI                           |
-| `?`                              | Show or hide the help                                        |
-| `Esc`                            | Silence everything                                           |
-| `Ctrl+C`                         | Quit (your patterns are saved)                               |
+| Keys                        | What they do                                                 |
+| --------------------------- | ------------------------------------------------------------ |
+| `Space`                     | Play or stop the pattern                                     |
+| `Enter`                     | Record what you play into the pattern, quantized to the grid |
+| `1`–`8` / `Shift+1`–`8`     | Switch pattern at the end of the bar / copy this pattern     |
+| `-` `=` (`Shift`: ±5) / `T` | Tempo down, up / tap tempo                                   |
+| `G`                         | Swing                                                        |
+| `B`                         | Metronome click                                              |
+| `N`                         | Note repeat: hold a pad while playing to roll it             |
+| `[` `]`                     | Previous / next kit                                          |
+| `Tab` / `Shift+Tab`         | Switch between the Pads, Steps and Sounds screens            |
+| Arrows                      | Move the cursor (`Shift`: four steps at a time)              |
+| `.` / `,`                   | Switch a step on or off / cycle accent and ghost notes       |
+| `L` / `Shift+L`             | Longer / shorter pattern (8 to 64 steps)                     |
+| `M` / `Backspace`           | Mute the row / clear the row (the whole pattern in Pads)     |
+| `U` / `Y`                   | Undo / redo                                                  |
+| `O`                         | Export the pattern as WAV and MIDI                           |
+| `?`                         | Show or hide the help                                        |
+| `Esc`                       | Silence everything, or close the help                        |
+| `Ctrl+Z`                    | Suspend to the shell (`fg` brings it back)                   |
+| `Ctrl+C`                    | Quit (your patterns are saved)                               |
 
 ### Screens
 
@@ -79,6 +80,10 @@ Hold `Shift` while you hit a pad for an accent.
 | Recording                                                        | Sounds                                                                 |
 | ---------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | ![Recording a loop on the Dusty kit](media/tdrums-recording.png) | ![The Sounds screen with the kick tuned down](media/tdrums-sounds.png) |
+
+The line at the bottom always shows the keys for the screen you're on, and `?` swaps the screen for the full list. In narrow windows the step grid draws one column per step and Sounds shows one setting at a time. tDrums needs at least 44×18; anything smaller shows a note asking for more room while the beat keeps going.
+
+Set `NO_COLOR` to draw without colors. Hits, the cursor and the chosen setting then show in reverse video instead.
 
 Press `?` at any time for the full list of keys:
 
@@ -151,7 +156,7 @@ Terminals that report key releases:
 - Windows Terminal 1.25 or newer
 - VS Code's terminal 1.109 or newer
 
-Everywhere else (macOS Terminal, GNOME Terminal, and inside tmux for now) every pad still plays when you hit it; tDrums only estimates releases from your keyboard's auto-repeat, so note repeat is less exact. The status line shows which mode you're in.
+Everywhere else (macOS Terminal, GNOME Terminal, and inside tmux for now) every pad still plays when you hit it; tDrums only estimates releases from your keyboard's auto-repeat, so note repeat is less exact. The header says "releases estimated" when that's the case, and the help (`?`) shows which mode you're in.
 
 ## Sound
 

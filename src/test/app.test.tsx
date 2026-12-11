@@ -6,6 +6,8 @@ import { PADS } from '../drums/pads.js'
 import { DrumMachine } from '../machine.js'
 import { getStep } from '../sequencer/pattern.js'
 import App from '../ui/app.js'
+import Grid, { gridWidth } from '../ui/grid.js'
+import { padLabel } from '../ui/pads.js'
 import { Controls } from '../ui/controls.js'
 import type { KeyPress } from '../input/keys.js'
 import { FakeTime, RecordingOutput } from './helpers.js'
@@ -63,7 +65,8 @@ test('renders the pads, header and hints', (t) => {
   t.true(frame.includes('kit Circuit'))
   t.true(frame.includes('Kick'))
   t.true(frame.includes('Cowbell'))
-  t.true(frame.includes('Key release: waiting for the first key'))
+  t.true(frame.includes('? help'))
+  t.false(frame.includes('releases estimated'))
   unmount()
 })
 
@@ -73,7 +76,7 @@ test('pads play on key press and report releases in kitty terminals', async (t) 
   stdin.write('\u{1B}[122u') // Z down
   await delay(20)
   t.deepEqual(output.ids(), ['kick'])
-  t.true(lastFrame()?.includes('reported by your terminal'))
+  t.false(lastFrame()?.includes('releases estimated'))
   stdin.write('\u{1B}[122;1:2u') // Z repeat
   stdin.write('\u{1B}[122;1:3u') // Z up
   await delay(20)
@@ -91,7 +94,7 @@ test('legacy terminals still play pads', async (t) => {
   stdin.write('x')
   await delay(20)
   t.deepEqual(output.ids(), ['snare'])
-  t.true(lastFrame()?.includes('estimated'))
+  t.true(lastFrame()?.includes('releases estimated'))
   unmount()
 })
 
@@ -100,16 +103,17 @@ test('Tab switches screens and help opens with ?', async (t) => {
   await delay(20)
   stdin.write('\t')
   await delay(20)
-  t.true(lastFrame()?.includes('step on/off'))
+  t.true(lastFrame()?.includes('. step  , accent'))
   stdin.write('\t')
   await delay(20)
   t.true(lastFrame()?.includes('decay'))
   stdin.write('?')
   await delay(20)
-  t.true(lastFrame()?.includes('export the pattern as WAV and MIDI'))
+  t.true(lastFrame()?.includes('export WAV and MIDI'))
+  t.true(lastFrame()?.includes('Key release:'))
   stdin.write('\u{1B}')
   await delay(60)
-  t.false(lastFrame()?.includes('export the pattern as WAV and MIDI'))
+  t.false(lastFrame()?.includes('export WAV and MIDI'))
   unmount()
 })
 
@@ -190,12 +194,30 @@ test('space plays, enter records, undo keys work', (t) => {
       row.every((level) => level === 0)
     )
   )
-  controls.handle(press('z', { ctrl: true }))
+  controls.handle(press('u'))
   t.false(
     machine.currentPattern.tracks.every((row) =>
       row.every((level) => level === 0)
     )
   )
+})
+
+test('Ctrl+Z stops playing and recording, then suspends', (t) => {
+  const { machine } = makeMachine()
+  let suspended = 0
+  const controls = new Controls({
+    machine,
+    onSuspend() {
+      t.false(machine.getState().playing)
+      t.false(machine.getState().recording)
+      suspended++
+    },
+  })
+  controls.handle(named('return'))
+  t.true(machine.getState().recording)
+  controls.handle(press('.'))
+  controls.handle(press('z', { ctrl: true }))
+  t.is(suspended, 1)
 })
 
 test('O exports through the callback', (t) => {
@@ -211,4 +233,34 @@ test('O exports through the callback', (t) => {
   controls.handle(press('o'))
   t.is(calls, 1)
   t.is(machine.getState().message, 'Saved it')
+})
+
+test('pad names shorten to fit, and say when the pad is muted', (t) => {
+  t.is(padLabel('cowbell', 10, false), 'Cowbell')
+  t.is(padLabel('cowbell', 5, false), 'Bell')
+  t.is(padLabel('cowbell', 6, true), 'Bell M')
+  t.is(padLabel('cowbell', 5, true), 'CB M')
+  t.is(padLabel('highTom', 5, false), 'HiTom')
+  t.is(padLabel('kick', 3, true), 'KK')
+})
+
+test('the grid draws one column per step when narrow', (t) => {
+  const { machine } = makeMachine()
+  const props = {
+    pattern: machine.currentPattern,
+    cursor: undefined,
+    playhead: undefined,
+    active: new Set<number>(),
+    settings: machine.bank.pads,
+    firstStep: 0,
+    steps: 16,
+  }
+  const wide = render(<Grid {...props} />)
+  const narrow = render(<Grid {...props} narrow />)
+  const widest = (frame = '') =>
+    Math.max(...frame.split('\n').map((line) => line.trimEnd().length))
+  t.is(widest(wide.lastFrame()), gridWidth(16, false))
+  t.is(widest(narrow.lastFrame()), gridWidth(16, true))
+  wide.unmount()
+  narrow.unmount()
 })

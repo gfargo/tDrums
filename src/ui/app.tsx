@@ -1,12 +1,15 @@
-import { Box, Text, useInput, useWindowSize } from 'ink'
+import { useApp, useInput, useWindowSize } from 'ink'
 import React, { useEffect, useMemo, useSyncExternalStore } from 'react'
 import type { InputMode } from '../input/key-tracker.js'
 import type { DrumMachine } from '../machine.js'
 import { isEmpty, STEPS_PER_BEAT } from '../sequencer/pattern.js'
+import { suspendToShell } from '../terminal.js'
 import { Controls, VIEWS, type View } from './controls.js'
-import Grid from './grid.js'
+import Grid, { gridWidth } from './grid.js'
+import Help from './help.js'
+import { Box, Text } from './ink.js'
 import Pads from './pads.js'
-import Sounds from './sounds.js'
+import Sounds, { SOUNDS_WIDTH } from './sounds.js'
 
 export type { View } from './controls.js'
 
@@ -15,6 +18,12 @@ const VIEW_LABEL: Record<View, string> = {
   steps: 'Steps',
   sounds: 'Sounds',
 }
+
+/**
+The smallest window the layout fits in.
+*/
+export const MIN_COLUMNS = 44
+export const MIN_ROWS = 18
 
 export type AppProps = {
   readonly machine: DrumMachine
@@ -43,8 +52,17 @@ export default function App({
   notice,
 }: AppProps) {
   const state = useSyncExternalStore(machine.subscribe, machine.getState)
+  const { suspendTerminal } = useApp()
   const controls = useMemo(
-    () => new Controls({ machine, initialView, onExport }),
+    () =>
+      new Controls({
+        machine,
+        initialView,
+        onExport,
+        onSuspend() {
+          void suspendToShell(suspendTerminal)
+        },
+      }),
     // The first view and the export callback only matter at start.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [machine]
@@ -66,9 +84,26 @@ export default function App({
     controls.handleInput(input, key)
   })
 
+  const width = columns > 0 ? columns : 80
+  const height = rows > 0 ? rows : 24
+  if (width < MIN_COLUMNS || height < MIN_ROWS) {
+    return (
+      <Box flexDirection="column">
+        <Text bold>tDrums needs a bigger window</Text>
+        <Text>
+          It's {width}×{height}; make it at least {MIN_COLUMNS}×{MIN_ROWS}.
+        </Text>
+        <Text dimColor>The beat keeps playing. Ctrl+C quits.</Text>
+      </Box>
+    )
+  }
+
   const { bank } = state
   const pattern = bank.patterns[bank.current]!
-  const stepsPerPage = columns >= 112 ? 32 : 16
+  // Inside the padding on each side.
+  const inner = width - 2
+  const stepsPerPage = gridWidth(32, false) <= inner ? 32 : 16
+  const narrowGrid = gridWidth(stepsPerPage, false) > inner
   const cursorStep = Math.min(cursor.step, pattern.length - 1)
   const page = Math.floor(
     (view !== 'steps' && state.playing && state.step !== undefined
@@ -76,9 +111,8 @@ export default function App({
       : cursorStep) / stepsPerPage
   )
 
-  const compact = rows > 0 && rows < 30
-  const width = columns > 0 ? columns : 80
-  const padWidth = Math.max(9, Math.min(16, Math.floor((width - 6) / 4) - 1))
+  const compact = height < 30
+  const padWidth = Math.max(9, Math.min(16, Math.floor((inner - 4) / 4) - 1))
   const playhead =
     state.playing && state.playingPattern === bank.current
       ? state.step
@@ -91,71 +125,10 @@ export default function App({
     soundText = `sound: ${outputName} (loose timing)`
   }
 
-  return (
-    <Box flexDirection="column" paddingX={1}>
-      <Box gap={2}>
-        <Text bold color="redBright">
-          tDrums
-        </Text>
-        <Text color={state.playing ? 'green' : undefined} bold={state.playing}>
-          {state.playing ? '▶ playing' : '■ stopped'}
-        </Text>
-        <Text>
-          <Text bold>{bank.tempo}</Text> BPM
-        </Text>
-        <Text dimColor={bank.swing === 50}>swing {bank.swing}%</Text>
-        {state.recording ? (
-          <Text bold color="red">
-            ● REC
-          </Text>
-        ) : null}
-        {state.metronome ? <Text color="yellow">click</Text> : null}
-        {state.noteRepeat ? <Text color="magenta">repeat</Text> : null}
-        <Text wrap="truncate-end">kit {state.kitName}</Text>
-        <Box flexShrink={1} flexGrow={1}>
-          <Text dimColor wrap="truncate-end">
-            {soundText}
-          </Text>
-        </Box>
-      </Box>
-      <Box gap={1} marginTop={compact ? 0 : 1}>
-        <Text dimColor>Pattern</Text>
-        {bank.patterns.map((slot, index) => {
-          const isCurrent = index === bank.current
-          const isPlaying = state.playing && index === state.playingPattern
-          return (
-            <Text
-              key={index}
-              inverse={isCurrent}
-              bold={isCurrent || isPlaying || !isEmpty(slot)}
-              dimColor={!isCurrent && isEmpty(slot)}
-              color={isPlaying && !isCurrent ? 'green' : undefined}
-            >
-              {` ${index + 1} `}
-            </Text>
-          )
-        })}
-        <Text dimColor>
-          {pattern.length} steps
-          {state.queued === undefined
-            ? ''
-            : `, ${state.playingPattern + 1} plays to the end first`}
-        </Text>
-      </Box>
-      <Box gap={2} marginY={compact ? 0 : 1}>
-        {VIEWS.map((name) => (
-          <Text
-            key={name}
-            bold={name === view}
-            underline={name === view}
-            dimColor={name !== view}
-          >
-            {VIEW_LABEL[name]}
-          </Text>
-        ))}
-        <Text dimColor>(Tab)</Text>
-      </Box>
-      {view === 'pads' ? (
+  let main: React.ReactNode
+  switch (view) {
+    case 'pads': {
+      main = (
         <Box flexDirection="column">
           <Pads
             active={state.active}
@@ -193,8 +166,12 @@ export default function App({
             )}
           </Box>
         </Box>
-      ) : null}
-      {view === 'steps' ? (
+      )
+      break
+    }
+
+    case 'steps': {
+      main = (
         <Grid
           pattern={pattern}
           cursor={{ track: cursor.track, step: cursorStep }}
@@ -203,81 +180,150 @@ export default function App({
           settings={bank.pads}
           firstStep={Math.floor(cursorStep / stepsPerPage) * stepsPerPage}
           steps={stepsPerPage}
+          narrow={narrowGrid}
         />
-      ) : null}
-      {view === 'sounds' ? (
+      )
+      break
+    }
+
+    case 'sounds': {
+      main = (
         <Sounds
           settings={bank.pads}
           selected={cursor.track}
           parameter={parameter}
           active={state.active}
           kitName={state.kitName}
+          compact={inner < SOUNDS_WIDTH}
         />
-      ) : null}
-      <Box marginTop={1} flexDirection="column">
-        {state.message === undefined ? (
-          <Text dimColor>Key release: {modeText[mode]}</Text>
-        ) : (
-          <Text color="yellow">{state.message}</Text>
-        )}
-        {notice === undefined ? null : <Text color="yellow">{notice}</Text>}
-        {showHelp ? <Help /> : <Hints view={view} />}
-      </Box>
-    </Box>
-  )
-}
-
-function Hints({ view }: { readonly view: View }) {
-  const common = 'Space play · Enter record · 1-8 pattern · -/= tempo · ? help'
-  const hint: Record<View, string> = {
-    pads: 'Q W E R / A S D F / Z X C V play pads, Shift for accents',
-    steps:
-      '↑↓←→ move · . step on/off · , accent/ghost · L length · M mute · ⌫ clear row',
-    sounds:
-      '↑↓ pad · ←→ setting · , . change (Shift for bigger steps) · M mute',
+      )
+      break
+    }
   }
+
+  const message = state.message ?? notice
+  const quitHint = '  Ctrl+C quit'
+  let footer = '? or Esc closes help'
+  if (!showHelp) {
+    footer = FOOTER[view].length <= inner ? FOOTER[view] : NARROW_FOOTER[view]
+  }
+
+  if (!showHelp && footer.length + quitHint.length <= inner) {
+    footer += quitHint
+  }
+
   return (
-    <Box flexDirection="column">
-      <Text dimColor>{hint[view]}</Text>
-      <Text dimColor>{common}</Text>
+    <Box flexDirection="column" paddingX={1} height={height}>
+      <Text wrap="truncate-end">
+        <Text bold color="redBright">
+          tDrums
+        </Text>
+        <Text>{'  '}</Text>
+        <Text color={state.playing ? 'green' : undefined} bold={state.playing}>
+          {state.playing ? '▶ playing' : '■ stopped'}
+        </Text>
+        <Text>
+          {'  '}
+          <Text bold>{bank.tempo}</Text> BPM
+        </Text>
+        {state.recording ? (
+          <Text bold color="red">
+            {'  ● REC'}
+          </Text>
+        ) : null}
+        {state.metronome ? <Text color="yellow">{'  click'}</Text> : null}
+        {state.noteRepeat ? <Text color="magenta">{'  repeat'}</Text> : null}
+        {bank.swing === 50 && inner < 70 ? null : (
+          <Text dimColor={bank.swing === 50}>
+            {'  '}swing {bank.swing}%
+          </Text>
+        )}
+        <Text>
+          {'  '}kit {state.kitName}
+        </Text>
+        {mode === 'estimated' ? (
+          <Text dimColor>{'  releases estimated'}</Text>
+        ) : null}
+        {inner < 76 ? null : (
+          <Text dimColor>
+            {'  '}
+            {soundText}
+          </Text>
+        )}
+      </Text>
+      {showHelp ? (
+        <Box flexDirection="column" flexGrow={1} overflow="hidden">
+          <Help width={inner} height={height - 3} modeText={modeText[mode]} />
+        </Box>
+      ) : (
+        <>
+          <Box marginTop={compact ? 0 : 1}>
+            <Text wrap="truncate-end">
+              <Text dimColor>Pattern </Text>
+              {bank.patterns.map((slot, index) => {
+                const isCurrent = index === bank.current
+                const isPlaying =
+                  state.playing && index === state.playingPattern
+                return (
+                  <Text
+                    key={index}
+                    inverse={isCurrent}
+                    bold={isCurrent || isPlaying || !isEmpty(slot)}
+                    dimColor={!isCurrent && isEmpty(slot)}
+                    color={isPlaying && !isCurrent ? 'green' : undefined}
+                    underline={isPlaying && !isCurrent}
+                  >
+                    {` ${index + 1} `}
+                  </Text>
+                )
+              })}
+              <Text dimColor>
+                {' '}
+                {pattern.length} steps
+                {state.queued === undefined
+                  ? ''
+                  : `, ${state.playingPattern + 1} plays to the end first`}
+              </Text>
+            </Text>
+          </Box>
+          <Box gap={2} marginY={compact ? 0 : 1}>
+            {VIEWS.map((name) => (
+              <Text
+                key={name}
+                bold={name === view}
+                underline={name === view}
+                dimColor={name !== view}
+              >
+                {VIEW_LABEL[name]}
+              </Text>
+            ))}
+          </Box>
+          <Box flexDirection="column" flexGrow={1} overflow="hidden">
+            {main}
+          </Box>
+        </>
+      )}
+      <Text
+        wrap="truncate-end"
+        color={message === undefined ? undefined : 'yellow'}
+      >
+        {message ?? ' '}
+      </Text>
+      <Text dimColor wrap="truncate-end">
+        {footer}
+      </Text>
     </Box>
   )
 }
 
-function Help() {
-  const lines: Array<[string, string]> = [
-    ['Q W E R  A S D F  Z X C V', 'play the pads (hold Shift for an accent)'],
-    ['Space / Enter', 'play or stop / record what you play into the pattern'],
-    [
-      '1-8 / Shift+1-8',
-      'switch pattern (at the end of the bar) / copy this pattern there',
-    ],
-    ['- = (Shift: ±5) / T', 'tempo down, up / tap tempo'],
-    ['G / B / N', 'swing / metronome click / note repeat (hold a pad to roll)'],
-    ['[ ]', 'previous / next kit'],
-    ['Tab', 'switch between Pads, Steps and Sounds'],
-    [
-      'Arrows . ,',
-      'move, switch a step on or off, cycle accent and ghost notes',
-    ],
-    ['L / Shift+L', 'longer / shorter pattern'],
-    ['M / Backspace', 'mute the row / clear the row (whole pattern in Pads)'],
-    ['U / Y (or Ctrl+Z / Ctrl+Y)', 'undo / redo'],
-    ['O', 'export the pattern as WAV and MIDI'],
-    ['Esc / Ctrl+C', 'silence everything / quit (patterns are saved)'],
-  ]
-  return (
-    <Box flexDirection="column">
-      {lines.map(([keys, text]) => (
-        <Box key={keys}>
-          <Box width={28} flexShrink={0}>
-            <Text bold>{keys}</Text>
-          </Box>
-          <Box flexShrink={1}>
-            <Text dimColor>{text}</Text>
-          </Box>
-        </Box>
-      ))}
-    </Box>
-  )
+const FOOTER: Record<View, string> = {
+  pads: 'QWER ASDF ZXCV pads  Space play  Enter rec  Tab view  ? help',
+  steps: '↑↓←→ move  . step  , accent  M mute  Tab view  ? help',
+  sounds: '↑↓ pad  ←→ setting  , . change  M mute  Tab view  ? help',
+}
+
+const NARROW_FOOTER: Record<View, string> = {
+  pads: 'Space play  Enter rec  Tab view  ? help',
+  steps: '. step  , accent  M mute  Tab  ? help',
+  sounds: '←→ setting  , . change  Tab  ? help',
 }
