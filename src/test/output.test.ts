@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { spawn } from 'node:child_process'
 import test from 'ava'
+import { isOnPath } from '@gfargo/tsoundkit/players'
 import { decodeWav } from '@gfargo/tsoundkit/wav'
 import {
   FileOutput,
@@ -146,6 +147,30 @@ test('a missing player falls back to no sound', async (t) => {
   })
   t.is(output.kind, 'silent')
   t.deepEqual(problems, ["Couldn't find tdrums-no-such-player"])
+})
+
+test("an output tDrums doesn't know is named with the ones it does", async (t) => {
+  const { output, problems } = await openOutput({
+    prefer: 'tdrums-no-such-player',
+    platform: 'linux',
+  })
+  t.is(output.kind, 'silent')
+  t.deepEqual(problems, [
+    "tdrums-no-such-player isn't a player tDrums knows. Try pacat, aplay, sox, ffplay, pw-play, paplay, none.",
+  ])
+})
+
+// Skipped where PowerShell is installed, as on Windows.
+const withoutPowerShell = isOnPath('powershell') ? test.skip : test
+
+withoutPowerShell("an output that isn't installed says so", async (t) => {
+  const { output, problems } = await openOutput({
+    prefer: 'PowerShell',
+    platform: 'win32',
+  })
+  t.is(output.kind, 'silent')
+  t.is(problems.length, 1)
+  t.regex(problems[0]!, /^PowerShell isn't installed\. /v)
 })
 
 test('WAV folders left by crashed runs are cleared, and nothing else', (t) => {

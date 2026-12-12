@@ -1,4 +1,4 @@
-import { type Clock, type Timers, realTimers } from '../audio/output.js'
+import { type Clock, type Timers, realTimers } from '@gfargo/tsoundkit/stream'
 import { STEPS_PER_BEAT } from './pattern.js'
 
 export type TransportOptions = {
