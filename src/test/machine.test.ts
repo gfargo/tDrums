@@ -156,6 +156,38 @@ test('one undo removes a whole recording take', (t) => {
   t.is(getStep(machine.currentPattern, SNARE, 2), 2)
 })
 
+test('hits recorded after an undo get their own undo step', (t) => {
+  const { machine, time } = setup(withPattern({}))
+  machine.toggleRecord()
+  time.advance(0.03)
+  machine.padDown(KICK)
+  machine.undo()
+  t.is(getStep(machine.currentPattern, KICK, 0), 0)
+  // Still recording: this snare starts a new take.
+  time.advance(0.25)
+  machine.padDown(SNARE)
+  t.is(getStep(machine.currentPattern, SNARE, 2), 2)
+  t.false(machine.getState().canRedo)
+  machine.undo()
+  t.is(getStep(machine.currentPattern, SNARE, 2), 0)
+  machine.redo()
+  t.is(getStep(machine.currentPattern, SNARE, 2), 2)
+})
+
+test('stopping ends a recording take', (t) => {
+  const { machine, time } = setup(withPattern({}))
+  machine.toggleRecord()
+  time.advance(0.03)
+  machine.padDown(KICK)
+  machine.stop()
+  machine.play()
+  time.advance(0.28)
+  machine.padDown(SNARE)
+  machine.undo()
+  t.is(getStep(machine.currentPattern, SNARE, 2), 0)
+  t.is(getStep(machine.currentPattern, KICK, 0), 2)
+})
+
 test('step edits can be undone and redone', (t) => {
   const { machine } = setup(withPattern({}))
   machine.toggleStep(KICK, 3)

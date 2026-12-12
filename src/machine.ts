@@ -222,6 +222,7 @@ export class DrumMachine {
     }
 
     this.position = 0
+    this.takeStarted = false
     this.schedulingPattern = this.state.queued ?? this.bank.current
     this.stepPatterns.clear()
     this.skipOnce.clear()
@@ -241,6 +242,8 @@ export class DrumMachine {
 
     this.transport.stop()
     this.clearPending()
+    // The next hits recorded start a new take with its own undo step.
+    this.takeStarted = false
     this.set({ playing: false, step: undefined, queued: undefined })
   }
 
@@ -475,6 +478,8 @@ export class DrumMachine {
     }
 
     this.redoStack.push(this.bank)
+    // Hits recorded after this start a new take, with its own undo step.
+    this.takeStarted = false
     this.restore(previous)
   }
 
@@ -486,6 +491,7 @@ export class DrumMachine {
     }
 
     this.undoStack.push(this.bank)
+    this.takeStarted = false
     this.restore(next)
   }
 
