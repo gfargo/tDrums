@@ -332,6 +332,7 @@ export class DrumMachine {
         queued: index === this.schedulingPattern ? undefined : index,
         bank: { ...this.bank, current: index },
       })
+      this.onBankChange(this.bank)
       return
     }
 

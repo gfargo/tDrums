@@ -223,6 +223,14 @@ test('switching pattern while playing waits for the end of the loop', (t) => {
   t.is(machine.getState().playingPattern, 1)
 })
 
+test('switching pattern while playing is saved', (t) => {
+  const { machine, time, saved } = setup()
+  machine.play()
+  time.advance(0.2)
+  machine.selectPattern(2)
+  t.is(saved.at(-1)?.current, 2)
+})
+
 test('note repeat rolls a held pad on every step', (t) => {
   const { output, machine, time } = setup(withPattern({}))
   machine.toggleNoteRepeat()
