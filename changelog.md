@@ -1,5 +1,51 @@
 # Changelog
 
+## [0.3.0](https://github.com/gfargo/tDrums/compare/v0.2.0...v0.3.0) (2026-12-12)
+
+
+### 🌟 New Features
+
+* count in a bar before recording and show armed vs recording ([6d94e07](https://github.com/gfargo/tDrums/commit/6d94e072324ff0a76ad17a3057fa7a5a2e19c86e))
+* count in a bar of clicks before recording from a stop ([27e7e37](https://github.com/gfargo/tDrums/commit/27e7e37c14dd51a8d3e5d6f308af705dbbd664bc))
+* show REC dim while armed and red with the take's bar while recording ([5dfa5eb](https://github.com/gfargo/tDrums/commit/5dfa5eb00c3252b2b769e7bffee4f11578c9fe4f))
+
+
+### 🐞 Bug Fixes
+
+* clear the start-up notice after a few seconds or at the first key ([9b5cded](https://github.com/gfargo/tDrums/commit/9b5cded161c07a0e54b4634730316e0021b6d630))
+* clear the WAV folders that crashed runs left in the temp folder ([eabbd5d](https://github.com/gfargo/tDrums/commit/eabbd5d1b4363ce2637cca6e50564d8e2cc5d8d6))
+* eight bugs in recording, saving, export and flags ([9b9fb9e](https://github.com/gfargo/tDrums/commit/9b9fb9e4e38f109afd7fbea43214635807a2cc2b))
+* fade out instead of cutting the player off on quit ([057e1a4](https://github.com/gfargo/tDrums/commit/057e1a442c0bbbd84dbd324b8c4a4482fdcc7b05))
+* give a new sound player time to open its device before calling it stuck ([0ae1778](https://github.com/gfargo/tDrums/commit/0ae1778675bcf7a46432ed35b23b94a019630b32))
+* give each recording take its own undo step after undo, redo or stop ([35ced4c](https://github.com/gfargo/tDrums/commit/35ced4c483c931b8780f5cfabd79b67a9addb466))
+* give the terminal back instead of hanging when Ctrl+Z can't suspend ([b820efd](https://github.com/gfargo/tDrums/commit/b820efdfe590e27f353fde977788e7d4749f84d6))
+* keep the stream only a little ahead of SoX and ffplay ([2956e40](https://github.com/gfargo/tDrums/commit/2956e405f5d51f40c4df66d461b4967e7108c66d))
+* keep the stream only a little ahead of SoX and ffplay ([3cf03f3](https://github.com/gfargo/tDrums/commit/3cf03f3415a8228300ae8dff203085d3181a43b2))
+* limit peaks, steady pad timing and cache tuned sounds ([fcfeada](https://github.com/gfargo/tDrums/commit/fcfeada422cb07de92dadde1ae856877853782e1))
+* limit the mix instead of clipping it, and keep pad timing steady ([c463780](https://github.com/gfargo/tDrums/commit/c46378047a803d1ea3499a5be0e9961bf5b694ca))
+* list the Shift keys in help, refuse an unknown --view, and correct the readme ([fb417b8](https://github.com/gfargo/tDrums/commit/fb417b831df8ada9fec950365976d0b5663d4614))
+* make exported MIDI clips last the whole pattern ([159b52a](https://github.com/gfargo/tDrums/commit/159b52a7def24461b71916a0d5844423ddaf35f3))
+* play a pad again after its key release was lost ([98ea19b](https://github.com/gfargo/tDrums/commit/98ea19b7075af914ebdd216244fae2e9bd948daf))
+* polish exports, help, start-up and kit loading ([cd46827](https://github.com/gfargo/tDrums/commit/cd468270e8c9fcb87278f3f9d48a7034bc14db5c))
+* read quoted words in --stream and --player commands ([86ae2e1](https://github.com/gfargo/tDrums/commit/86ae2e18254a54ef84d32fd24e7cf7ccec6dbdf7))
+* refuse to overwrite exports or write WAV data under another file type ([549dc56](https://github.com/gfargo/tDrums/commit/549dc561361ff642d1ae17ddcd42057983908b10))
+* reject bad --pattern, --loops, --tempo and --latency values instead of crashing ([353a267](https://github.com/gfargo/tDrums/commit/353a267fa27ef83ede9b3ccfbf2b7521efc12308))
+* remember a pattern picked while playing ([adbbec3](https://github.com/gfargo/tDrums/commit/adbbec314ef0f7b8dce29ef78edd886cc61f2540))
+* run React in production mode and say so when there's no terminal ([ae54480](https://github.com/gfargo/tDrums/commit/ae544802a7817aa8eb07b4b6844f1b234f1b3608))
+* save patterns when the terminal window closes ([de5df66](https://github.com/gfargo/tDrums/commit/de5df663e353eb4eae447557cefdb47ed1c139bb))
+* show when patterns can't be saved instead of losing them silently ([1acc2c1](https://github.com/gfargo/tDrums/commit/1acc2c179866ba10c087e6a5a6918c2a2db839b0))
+* skip missed steps after a stall instead of playing them all at once ([222094e](https://github.com/gfargo/tDrums/commit/222094e8fdb24ed4e12500a4338d8344adafd4fb))
+* switch to another sound player when the current one quits or stops reading ([1153786](https://github.com/gfargo/tDrums/commit/11537862a5e769ceb4b7e86185d05244e4cb5e13))
+* switch to another sound player when the current one quits or stops reading ([f2b4d51](https://github.com/gfargo/tDrums/commit/f2b4d5143d4347ace5ead6b0b50d86524e90db2e))
+* tune long sounds a slice at a time so the player never runs dry ([ff66eba](https://github.com/gfargo/tDrums/commit/ff66ebacf8a588dd70781299fa9cdca38e41ac8d))
+* when the kit worker stops, make kits one at a time instead of stalling the audio ([ef0476f](https://github.com/gfargo/tDrums/commit/ef0476f76f33edc30c2200bd7917cae0f5fe325f))
+
+
+### 📦 Code Refactoring
+
+* use @gfargo/tsoundkit for sound players, WAV, DSP, key tracking and terminal handling ([a8168b7](https://github.com/gfargo/tDrums/commit/a8168b7e3876b6cd60dba95f33804552c7f5a047))
+* use the shared @gfargo/tsoundkit package ([58010dc](https://github.com/gfargo/tDrums/commit/58010dc6ef26a764a0079596c1768bf744600234))
+
 ## [0.2.0](https://github.com/gfargo/tDrums/compare/v0.1.1...v0.2.0) (2026-12-11)
 
 
