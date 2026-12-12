@@ -236,6 +236,14 @@ output.onProblem = (message) => {
   machine.showMessage(message, 30)
 }
 
+output.onPlayerChange = (name, message) => {
+  machine.setOutputName(name)
+  if (name !== undefined) {
+    // A failure comes through onProblem as well.
+    machine.showMessage(message, 6)
+  }
+}
+
 showSaveProblem = (message) => {
   machine.showMessage(message, 30)
 }
