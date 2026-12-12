@@ -202,6 +202,26 @@ test('a tempo change from another app is taken without sending it back', (t) => 
   t.deepEqual(link.sent, [])
 })
 
+test('a tempo change here goes to the other apps, once', (t) => {
+  const leader = setup()
+  leader.machine.nudgeTempo(5)
+  t.deepEqual(leader.link.sent, [125])
+  t.is(leader.link.grid.tempo, 125)
+  t.is(leader.machine.bank.tempo, 125)
+
+  const follower = setup({ role: 'follower' })
+  follower.machine.setTempo(100)
+  follower.time.advance(0.2)
+  follower.machine.tapTempo()
+  follower.time.advance(0.5)
+  follower.machine.tapTempo()
+  t.deepEqual(follower.link.sent, [100, 120])
+  // The leader's answer is this app's own change: nothing is sent again.
+  follower.link.changeTempo(120, SYNC_APP)
+  t.deepEqual(follower.link.sent, [100, 120])
+  t.is(follower.machine.bank.tempo, 120)
+})
+
 test('the status says who leads and who is linked, and quitting closes the link', (t) => {
   const { machine, link } = setup()
   t.is(machine.getState().sync, 'Sync: leading, no other apps yet')

@@ -425,6 +425,8 @@ export class DrumMachine {
     const tempo = clampTempo(bpm)
     this.transport.tempo = tempo
     this.updateBank({ ...this.bank, tempo }, false)
+    // The other apps follow, and the link answers with the new grid.
+    this.link?.setTempo(tempo)
   }
 
   nudgeTempo(delta: number): void {
