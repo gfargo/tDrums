@@ -134,7 +134,10 @@ test('loud hits stay under full scale without being clipped', (t) => {
   time.advance(0.3)
   const peak = Math.max(...pcmOf(fake.chunks).map((value) => Math.abs(value)))
   t.true(peak <= 0.9, String(peak))
-  t.true(peak > 0.85, String(peak))
+  // The limiter also keeps the wave between samples under its ceiling, and
+  // the hard edges of these blocks overshoot there, so the samples sit a
+  // little lower than the ceiling.
+  t.true(peak > 0.8, String(peak))
   output.close()
 })
 
