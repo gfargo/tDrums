@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.5.0](https://github.com/gfargo/tDrums/compare/v0.4.0...v0.5.0) (2026-12-12)
+
+
+### 🌟 New Features
+
+* show each pad's row of the pattern on the Pads screen ([3829ec7](https://github.com/gfargo/tDrums/commit/3829ec75c73b0650db54166989ab9dd1085cc0bd))
+* show which page of a long pattern is on screen ([f928d2d](https://github.com/gfargo/tDrums/commit/f928d2d2e1b06bf092ba6550de4ba4a379ed65ae))
+
+
+### 🐞 Bug Fixes
+
+* **deps:** use tSoundKit 0.3.2 for true-peak limiting and alias-free drive ([5a036db](https://github.com/gfargo/tDrums/commit/5a036dbd7846b2b2cc69577fce5de7bbe884dc09))
+* **deps:** use tSoundKit 0.3.2 for true-peak limiting and alias-free drive ([e49b8f2](https://github.com/gfargo/tDrums/commit/e49b8f2cab708cd99c513e7a00b38267dbc6d79f))
+* make 100% level read as full on the Sounds screen ([58d97d8](https://github.com/gfargo/tDrums/commit/58d97d8559f689b68281eaa1186a696e3e7373a4))
+* UI polish from the design review ([a97235d](https://github.com/gfargo/tDrums/commit/a97235d25eb549c3737ee637ddd11666725e0fa3))
+
 ## [0.4.0](https://github.com/gfargo/tDrums/compare/v0.3.1...v0.4.0) (2026-12-12)
 
 
