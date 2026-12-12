@@ -304,5 +304,17 @@ const shutDown = (): boolean => {
   return false
 }
 
+// Closing the terminal window or a kill sends these. Ink restores the terminal
+// on its own; save the patterns before the process ends.
+for (const [signal, code] of [
+  ['SIGHUP', 129],
+  ['SIGTERM', 143],
+] as const) {
+  process.once(signal, () => {
+    app.unmount()
+    process.exit(shutDown() ? code : 1)
+  })
+}
+
 await app.waitUntilExit()
 process.exit(shutDown() ? 0 : 1)
