@@ -1,3 +1,4 @@
+import { Limiter } from '@gfargo/tsoundkit/dsp'
 import { encodeWav } from '@gfargo/tsoundkit/wav'
 import type { Bank } from './bank.js'
 import { CHANNELS, Mixer } from './audio/mixer.js'
@@ -51,7 +52,11 @@ export const renderPattern = (
 
   const loopEnd = Math.round(steps * transport.stepDuration * SYNTH_RATE)
   const frames = Math.max(loopEnd, Math.ceil(tail))
-  return mixer.render(frames)
+  // Limit as playback does, and drop the limiter's look-ahead from the start
+  // so the first hit is still on frame 0.
+  const limiter = new Limiter({ sampleRate: SYNTH_RATE, channels: CHANNELS })
+  const delay = limiter.latency * CHANNELS
+  return limiter.process(mixer.render(frames + limiter.latency)).slice(delay)
 }
 
 export const patternToWav = (
