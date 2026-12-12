@@ -138,26 +138,26 @@ export default function App({
   const stepsPerPage = gridWidth(32, false) <= inner ? 32 : 16
   const narrowGrid = gridWidth(stepsPerPage, false) > inner
   const cursorStep = Math.min(cursor.step, pattern.length - 1)
-  const page = Math.floor(
-    (view !== 'steps' && state.playing && state.step !== undefined
-      ? state.step
-      : cursorStep) / stepsPerPage
-  )
-  const firstStep = page * stepsPerPage
-  const queuedText =
-    state.queued === undefined
-      ? ''
-      : `, ${state.playingPattern + 1} plays to the end first`
+  const compact = height < 30
+  const padLayout = padsLayout({
+    inner,
+    compact,
+    length: pattern.length,
+    stepsPerPage,
+  })
+  // The Pads screen pages by what fits in a pad.
+  const pageSize = view === 'pads' ? padLayout.steps : stepsPerPage
+  const page = Math.floor(focusStep(view, state, cursorStep) / pageSize)
+  const firstStep = page * pageSize
+  const queuedText = queuedNote(state)
   const stepsText = stepsLabel({
     length: pattern.length,
     firstStep,
-    steps: view === 'sounds' ? pattern.length : stepsPerPage,
+    steps: view === 'sounds' ? pattern.length : pageSize,
     room: inner - patternLineWidth(bank.patterns.length) - queuedText.length,
   })
   const rangeInHeader = stepsText.startsWith('steps')
 
-  const compact = height < 30
-  const padWidth = Math.max(9, Math.min(16, Math.floor((inner - 4) / 4) - 1))
   const playhead =
     state.playing && state.playingPattern === bank.current
       ? state.step
@@ -180,13 +180,18 @@ export default function App({
             active={state.active}
             selected={cursor.track}
             settings={bank.pads}
-            width={padWidth}
+            width={padLayout.width}
             compact={compact}
+            rows={
+              padLayout.rows
+                ? { pattern, firstStep, steps: pageSize, playhead }
+                : undefined
+            }
           />
           <StepLine
             pattern={pattern}
             firstStep={firstStep}
-            steps={stepsPerPage}
+            steps={pageSize}
             playhead={playhead}
             width={inner}
             showRange={!rangeInHeader}
@@ -359,6 +364,59 @@ const NARROW_FOOTER: Record<View, string> = {
   steps: '. step  , accent  M mute  Tab  ? help',
   sounds: '←→ setting  , . change  Tab  ? help',
 }
+
+/**
+How wide the pads are, and whether each shows its row of the pattern. A
+row needs one column a step and a space between beats; pads widen for it
+when the window has room, and tall windows only (short ones have no line to
+spare). With rows shown, the screen pages by what fits: a page of the Steps
+screen if possible, otherwise 16 steps. Exported for tests.
+*/
+export const padsLayout = ({
+  inner,
+  compact,
+  length,
+  stepsPerPage,
+}: {
+  readonly inner: number
+  readonly compact: boolean
+  readonly length: number
+  readonly stepsPerPage: number
+}): { width: number; rows: boolean; steps: number } => {
+  const width = Math.max(9, Math.min(16, Math.floor((inner - 4) / 4) - 1))
+  // Four pads and the gaps between them.
+  const widest = Math.max(width, Math.floor((inner - 3) / 4))
+  if (!compact) {
+    for (const steps of new Set([stepsPerPage, 16])) {
+      const shown = Math.min(length, steps)
+      // The border and padding, then the steps and beat gaps.
+      const needed = 4 + shown + Math.ceil(shown / STEPS_PER_BEAT) - 1
+      if (needed <= widest) {
+        return { width: Math.max(width, needed), rows: true, steps }
+      }
+    }
+  }
+
+  return { width, rows: false, steps: stepsPerPage }
+}
+
+/**
+The step whose page is on screen: the cursor's on the Steps screen, the
+playhead's elsewhere while playing.
+*/
+const focusStep = (view: View, state: MachineState, cursorStep: number) =>
+  view !== 'steps' && state.playing && state.step !== undefined
+    ? state.step
+    : cursorStep
+
+/**
+After the length on the pattern line, while a switch waits for the loop to
+end.
+*/
+const queuedNote = (state: MachineState) =>
+  state.queued === undefined
+    ? ''
+    : `, ${state.playingPattern + 1} plays to the end first`
 
 // "Pattern ", three columns a slot and a space.
 const patternLineWidth = (slots: number) => 'Pattern '.length + slots * 3 + 1

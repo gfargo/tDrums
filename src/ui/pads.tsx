@@ -3,7 +3,19 @@ import { noColor } from '@gfargo/tsoundkit/terminal'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
 import { PAD_ROWS, PADS, padIndex, type PadId } from '../drums/pads.js'
 import type { PadSettings } from '../drums/sounds.js'
+import { getStep, STEPS_PER_BEAT, type Pattern } from '../sequencer/pattern.js'
+import { NARROW_GLYPH } from './grid.js'
 import { FAMILY_BRIGHT, FAMILY_COLOR } from './theme.js'
+
+/**
+The part of the pattern each pad shows its row of.
+*/
+export type PadRows = {
+  readonly pattern: Pattern
+  readonly firstStep: number
+  readonly steps: number
+  readonly playhead: number | undefined
+}
 
 export type PadsProps = {
   readonly active: ReadonlySet<number>
@@ -14,6 +26,78 @@ export type PadsProps = {
   */
   readonly width?: number
   readonly compact?: boolean
+  /**
+  Show each pad's row of the pattern on its second line. Leave out when the
+  pads are too narrow or short for it.
+  */
+  readonly rows?: PadRows
+}
+
+/**
+Text for a pad's row: one column a step, a space between beats. Exported
+for tests.
+*/
+export const padRowText = (
+  pattern: Pattern,
+  track: number,
+  firstStep: number,
+  steps: number
+): string => {
+  const last = Math.min(pattern.length, firstStep + steps)
+  let text = ''
+  for (let step = firstStep; step < last; step++) {
+    if (step > firstStep && step % STEPS_PER_BEAT === 0) {
+      text += ' '
+    }
+
+    text += NARROW_GLYPH[getStep(pattern, track, step)]
+  }
+
+  return text
+}
+
+type PadRowProps = {
+  readonly rows: PadRows
+  readonly track: number
+  readonly lit: boolean
+  readonly muted: boolean
+}
+
+/**
+A pad's row of the pattern, with the playhead's step in reverse video.
+*/
+const PadRow = ({ rows, track, lit, muted }: PadRowProps) => {
+  const { pattern, firstStep, steps, playhead } = rows
+  const { family } = PADS[track]!
+  const last = Math.min(pattern.length, firstStep + steps)
+  return (
+    <Text wrap="truncate-end">
+      {Array.from({ length: last - firstStep }, (_, offset) => {
+        const step = firstStep + offset
+        const level = getStep(pattern, track, step)
+        let color: string | undefined
+        if (lit) {
+          color = 'black'
+        } else if (level > 0) {
+          color = level === 3 ? FAMILY_BRIGHT[family] : FAMILY_COLOR[family]
+        }
+
+        return (
+          <Text key={step}>
+            {offset > 0 && step % STEPS_PER_BEAT === 0 ? ' ' : ''}
+            <Text
+              color={color}
+              bold={level === 3 || step === playhead}
+              dimColor={!lit && (level === 0 || muted)}
+              inverse={step === playhead}
+            >
+              {NARROW_GLYPH[level]}
+            </Text>
+          </Text>
+        )
+      })}
+    </Text>
+  )
 }
 
 /**
@@ -53,6 +137,7 @@ export default function Pads({
   settings,
   width = 14,
   compact = false,
+  rows,
 }: PadsProps) {
   // Inside the border and padding, after the key letter and a space.
   const room = width - 4 - 2
@@ -92,13 +177,19 @@ export default function Pads({
                     dimColor={mute && !lit}
                     wrap="truncate-end"
                   >
-                    {padLabel(id, room, mute && compact)}
+                    {padLabel(
+                      id,
+                      room,
+                      mute && (compact || rows !== undefined)
+                    )}
                   </Text>
                 </Box>
-                {compact ? null : (
+                {compact ? null : rows === undefined ? (
                   <Text color={lit ? 'black' : 'gray'}>
                     {mute ? 'muted' : ' '}
                   </Text>
+                ) : (
+                  <PadRow rows={rows} track={track} lit={lit} muted={mute} />
                 )}
               </Box>
             )

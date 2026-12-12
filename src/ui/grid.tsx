@@ -13,7 +13,12 @@ import { FAMILY_BRIGHT, FAMILY_COLOR } from './theme.js'
 
 const GLYPH: Record<Level, string> = { 0: '··', 1: '░░', 2: '▓▓', 3: '██' }
 // One column per step, for narrow windows.
-const NARROW_GLYPH: Record<Level, string> = { 0: '·', 1: '░', 2: '▓', 3: '█' }
+export const NARROW_GLYPH: Record<Level, string> = {
+  0: '·',
+  1: '░',
+  2: '▓',
+  3: '█',
+}
 const NARROW_CURSOR_GLYPH: Record<Level, string> = {
   0: '·',
   1: '▫',
