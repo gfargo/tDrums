@@ -1,6 +1,6 @@
 {
   "name": "@gfargo/tdrums",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "A drum machine for your terminal: play a kit on your keyboard, sequence patterns and record loops. Built with React and Ink.",
   "license": "MIT",
   "repository": "github:gfargo/tDrums",

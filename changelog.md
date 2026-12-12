@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.1](https://github.com/gfargo/tDrums/compare/v0.2.0...v0.2.1) (2026-12-12)
+
+
+### 🐞 Bug Fixes
+
+* keep the stream only a little ahead of SoX and ffplay ([2956e40](https://github.com/gfargo/tDrums/commit/2956e405f5d51f40c4df66d461b4967e7108c66d))
+* keep the stream only a little ahead of SoX and ffplay ([3cf03f3](https://github.com/gfargo/tDrums/commit/3cf03f3415a8228300ae8dff203085d3181a43b2))
+
 ## [0.2.0](https://github.com/gfargo/tDrums/compare/v0.1.1...v0.2.0) (2026-12-11)
 
 
