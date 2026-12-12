@@ -28,13 +28,15 @@ const variableLength = (value: number): number[] => {
 
 /**
 Write a type-0 Standard MIDI File with one track of notes on `channel`
-(0-based; 9 is the General MIDI drum channel).
+(0-based; 9 is the General MIDI drum channel). `length` is where the track
+ends, in ticks, so a loop keeps its full length; the track never ends before
+its last note-off.
 */
 export const encodeMidi = (
   notes: readonly MidiNote[],
   tempo: number,
   channel = 9,
-  name = 'tDrums'
+  { name = 'tDrums', length = 0 }: { name?: string; length?: number } = {}
 ): Uint8Array => {
   type Event = { tick: number; bytes: number[]; order: number }
   const events: Event[] = []
@@ -80,7 +82,7 @@ export const encodeMidi = (
   events.sort((a, b) =>
     a.tick === b.tick ? a.order - b.order : a.tick - b.tick
   )
-  const end = events.at(-1)?.tick ?? 0
+  const end = Math.max(length, events.at(-1)?.tick ?? 0)
   events.push({ tick: end, order: 3, bytes: [0xff, 0x2f, 0x00] })
 
   const data: number[] = []

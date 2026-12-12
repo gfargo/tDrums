@@ -92,5 +92,8 @@ export const patternToMidi = (
     }
   }
 
-  return encodeMidi(notes, bank.tempo, 9, `tDrums pattern ${patternIndex + 1}`)
+  return encodeMidi(notes, bank.tempo, 9, {
+    name: `tDrums pattern ${patternIndex + 1}`,
+    length: pattern.length * loops * stepTicks,
+  })
 }

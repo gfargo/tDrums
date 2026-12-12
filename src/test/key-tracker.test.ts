@@ -106,3 +106,20 @@ test('releaseAll lets go of every key', (t) => {
   tracker.releaseAll()
   t.deepEqual(events, ['down a', 'down s', 'up a', 'up s'])
 })
+
+test('a press for a key that still looks held strikes it again', (t) => {
+  const { tracker, events } = setup()
+  tracker.handle('a', 'press')
+  // The release was lost (focus moved away).
+  tracker.handle('a', 'press')
+  tracker.handle('a', 'release')
+  t.deepEqual(events, ['down a', 'up a', 'down a', 'up a'])
+})
+
+test('releaseAll lets the next press play', (t) => {
+  const { tracker, events } = setup()
+  tracker.handle('a', 'press')
+  tracker.releaseAll()
+  tracker.handle('a', 'press')
+  t.deepEqual(events, ['down a', 'up a', 'down a'])
+})

@@ -239,6 +239,7 @@ export class Controls {
         if (this.state.showHelp) {
           this.set({ showHelp: false })
         } else {
+          this.tracker.releaseAll()
           machine.panic()
         }
 
@@ -309,6 +310,8 @@ export class Controls {
     }
 
     machine.stop()
+    // Keys held now won't report a release while the program is stopped.
+    this.tracker.releaseAll()
     machine.panic()
     this.onSuspend()
   }

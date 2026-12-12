@@ -22,6 +22,7 @@ import {
 } from './drums/sounds.js'
 import { patternToMidi, patternToWav } from './export.js'
 import { DrumMachine } from './machine.js'
+import { checkSeconds, checkWholeNumber } from './options.js'
 import { clampTempo } from './sequencer/transport.js'
 import App from './ui/app.js'
 import { VIEWS } from './ui/controls.js'
@@ -94,6 +95,18 @@ const fail = (message: string): never => {
   process.exit(1)
 }
 
+const flagProblem =
+  checkWholeNumber('pattern', cli.flags.pattern, 1, PATTERN_SLOTS) ??
+  checkWholeNumber('loops', cli.flags.loops, 1) ??
+  checkSeconds('latency', cli.flags.latency)
+if (flagProblem !== undefined) {
+  fail(flagProblem)
+}
+
+if (cli.flags.tempo !== undefined && !Number.isFinite(cli.flags.tempo)) {
+  fail('--tempo needs a number of beats per minute')
+}
+
 const bankFile = path.resolve(cli.flags.bank ?? defaultBankPath())
 const loaded = loadBank(bankFile)
 let { bank } = loaded
@@ -115,7 +128,7 @@ if (cli.flags.tempo !== undefined) {
 if (cli.flags.pattern !== undefined) {
   bank = {
     ...bank,
-    current: Math.max(0, Math.min(PATTERN_SLOTS - 1, cli.flags.pattern - 1)),
+    current: cli.flags.pattern - 1,
   }
 }
 
@@ -186,13 +199,20 @@ if (output.kind !== 'stream' && problems.length > 0) {
 
 let saveTimer: NodeJS.Timeout | undefined
 let latestBank = bank
-const save = () => {
+let saveProblem: string | undefined
+// Replaced once the machine exists, to show the problem on screen.
+let showSaveProblem = (_message: string): void => undefined
+const save = (): boolean => {
   clearTimeout(saveTimer)
   saveTimer = undefined
   try {
     saveBank(bankFile, latestBank)
+    saveProblem = undefined
+    return true
   } catch (error) {
-    notices.push(`Couldn't save patterns: ${(error as Error).message}`)
+    saveProblem = `Couldn't save patterns to ${bankFile}: ${(error as Error).message}`
+    showSaveProblem(saveProblem)
+    return false
   }
 }
 
@@ -205,12 +225,18 @@ const machine = new DrumMachine({
   onBankChange(next) {
     latestBank = next
     clearTimeout(saveTimer)
-    saveTimer = setTimeout(save, 800)
+    saveTimer = setTimeout(() => {
+      save()
+    }, 800)
   },
 })
 latestBank = machine.bank
 
 output.onProblem = (message) => {
+  machine.showMessage(message, 30)
+}
+
+showSaveProblem = (message) => {
   machine.showMessage(message, 30)
 }
 
@@ -261,9 +287,34 @@ if (!samples) {
   kitLoader.warm(KITS)
 }
 
+const shutDown = (): boolean => {
+  kitLoader.close()
+  machine.dispose()
+  output.close()
+  if (save()) {
+    return true
+  }
+
+  try {
+    console.error(saveProblem)
+  } catch {
+    // The terminal may already be gone.
+  }
+
+  return false
+}
+
+// Closing the terminal window or a kill sends these. Ink restores the terminal
+// on its own; save the patterns before the process ends.
+for (const [signal, code] of [
+  ['SIGHUP', 129],
+  ['SIGTERM', 143],
+] as const) {
+  process.once(signal, () => {
+    app.unmount()
+    process.exit(shutDown() ? code : 1)
+  })
+}
+
 await app.waitUntilExit()
-kitLoader.close()
-machine.dispose()
-output.close()
-save()
-process.exit(0)
+process.exit(shutDown() ? 0 : 1)
