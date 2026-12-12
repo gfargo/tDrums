@@ -300,7 +300,7 @@ test('the start-up notice goes at the first key or after a while', async (t) => 
   second.unmount()
 })
 
-test('the header counts in before recording', async (t) => {
+test('the header shows the count-in, then the take bar', async (t) => {
   const { lastFrame, machine, time, unmount } = renderApp()
   machine.toggleRecord()
   await delay(20)
@@ -309,6 +309,11 @@ test('the header counts in before recording', async (t) => {
   time.advance(2.6)
   await delay(20)
   t.notRegex(lastFrame()!, /count-in/v)
+  t.regex(lastFrame()!, /● REC bar 1/v)
+  machine.stop()
+  await delay(20)
+  // Still armed: REC stays, with no bar.
   t.regex(lastFrame()!, /● REC/v)
+  t.notRegex(lastFrame()!, /bar 1/v)
   unmount()
 })

@@ -370,7 +370,8 @@ const NARROW_FOOTER: Record<View, string> = {
 }
 
 /**
-REC in the header, with the beats left while counting in.
+REC in the header: dim while armed, red with the take's bar while
+recording, and the beats left while counting in.
 */
 const RecordMark = ({ state }: { readonly state: MachineState }) => {
   if (!state.recording) {
@@ -380,9 +381,7 @@ const RecordMark = ({ state }: { readonly state: MachineState }) => {
   if (state.countingIn !== undefined) {
     return (
       <Text>
-        <Text bold color="red">
-          {'  ● REC'}
-        </Text>
+        <Text dimColor>{'  ● REC'}</Text>
         <Text bold color="yellow">
           {'  count-in '}
           {state.countingIn}
@@ -391,9 +390,14 @@ const RecordMark = ({ state }: { readonly state: MachineState }) => {
     )
   }
 
+  if (!state.playing) {
+    return <Text dimColor>{'  ● REC'}</Text>
+  }
+
   return (
     <Text bold color="red">
       {'  ● REC'}
+      {state.takeBar === undefined ? '' : ` bar ${state.takeBar}`}
     </Text>
   )
 }

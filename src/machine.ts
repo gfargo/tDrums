@@ -43,6 +43,11 @@ export type MachineState = {
   */
   readonly countingIn: number | undefined
   /**
+  The bar of the take being recorded, counting from 1, or undefined when
+  nothing is being recorded.
+  */
+  readonly takeBar: number | undefined
+  /**
   The step being heard right now, or undefined when stopped.
   */
   readonly step: number | undefined
@@ -134,6 +139,8 @@ export class DrumMachine {
   private takeStarted = false
   // Transport steps of clicks before the pattern, for this run.
   private countInSteps = 0
+  // The transport step a recording take was first heard on.
+  private takeStart: number | undefined
   // What the count-in key turns back on.
   private readonly countInWhenOn: number
   private taps: number[] = []
@@ -160,6 +167,7 @@ export class DrumMachine {
       noteRepeat: false,
       countIn,
       countingIn: undefined,
+      takeBar: undefined,
       step: undefined,
       playingPattern: bank.current,
       queued: undefined,
@@ -254,6 +262,7 @@ export class DrumMachine {
 
     this.position = 0
     this.takeStarted = false
+    this.takeStart = undefined
     // With REC armed, a bar of clicks first, so the take starts on the
     // downbeat.
     this.countInSteps = this.state.recording
@@ -266,6 +275,7 @@ export class DrumMachine {
       playing: true,
       countingIn:
         this.countInSteps > 0 ? this.countInSteps / STEPS_PER_BEAT : undefined,
+      takeBar: undefined,
       playingPattern: this.schedulingPattern,
       queued: undefined,
       bank: { ...this.bank, current: this.schedulingPattern },
@@ -282,12 +292,14 @@ export class DrumMachine {
     this.clearPending()
     // The next hits recorded start a new take with its own undo step.
     this.takeStarted = false
+    this.takeStart = undefined
     this.countInSteps = 0
     this.set({
       playing: false,
       step: undefined,
       queued: undefined,
       countingIn: undefined,
+      takeBar: undefined,
     })
   }
 
@@ -317,7 +329,8 @@ export class DrumMachine {
     }
 
     this.takeStarted = false
-    this.set({ recording })
+    this.takeStart = undefined
+    this.set({ recording, takeBar: undefined })
     if (recording && !this.state.playing) {
       this.play()
     }
@@ -650,10 +663,17 @@ export class DrumMachine {
           return
         }
 
+        let takeBar: number | undefined
+        if (this.state.recording) {
+          this.takeStart ??= index
+          takeBar = Math.floor((index - this.takeStart) / STEPS_PER_BAR) + 1
+        }
+
         this.set({
           step,
           playingPattern: patternIndex,
           countingIn: undefined,
+          takeBar,
         })
       },
       Math.max(0, delay)

@@ -340,6 +340,7 @@ test('recording from stopped counts in a bar, then records from the downbeat', (
   machine.toggleRecord()
   t.true(machine.getState().playing)
   t.is(machine.getState().countingIn, 4)
+  t.is(machine.getState().takeBar, undefined)
   // Beats at 0.03, 0.53, 1.03 and 1.53 s; the pattern starts at 2.03 s.
   time.advance(0.6)
   t.is(machine.getState().countingIn, 3)
@@ -360,7 +361,11 @@ test('recording from stopped counts in a bar, then records from the downbeat', (
   time.advance(0.1)
   t.is(machine.getState().countingIn, undefined)
   t.is(machine.getState().step, 0)
+  t.is(machine.getState().takeBar, 1)
   t.true(output.ids().includes('kick'))
+  // Eight steps of pattern later, the take is in its second bar.
+  time.advance(2)
+  t.is(machine.getState().takeBar, 2)
 })
 
 test('the count-in can be two bars, turned off, or called off', (t) => {

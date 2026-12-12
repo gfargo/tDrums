@@ -88,7 +88,7 @@ Set `NO_COLOR` to draw without colors. Hits, the cursor and the chosen setting t
 
 ### Recording
 
-Press `Enter` to arm recording. From a stop, tDrums counts you in with a bar of clicks first (the header shows the beats left) and starts recording on the downbeat; press `Enter` again during the count-in to call it off. `I` turns the count-in on or off, and `--count-in 2` makes it two bars.
+Press `Enter` to arm recording. From a stop, tDrums counts you in with a bar of clicks first (the header shows the beats left) and starts recording on the downbeat; press `Enter` again during the count-in to call it off. `I` turns the count-in on or off, and `--count-in 2` makes it two bars. While armed, the header shows a dim `● REC`; while recording it turns red and shows which bar of the take you're on.
 
 Press `?` at any time for the full list of keys:
 
