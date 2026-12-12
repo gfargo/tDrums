@@ -42,10 +42,15 @@ export class Mixer {
   private voices: Voice[] = []
   private readonly fadeFrames: number
 
+  /**
+  `masterGain` leaves a busy pattern on the louder kits a little headroom,
+  so the limiter after the mixer only catches the biggest hits instead of
+  holding the whole groove down.
+  */
   constructor(
     readonly sampleRate: number,
     private readonly maxVoices = 64,
-    private readonly masterGain = 0.9
+    private readonly masterGain = 0.7
   ) {
     // A few milliseconds of fade avoids a click when a sound is cut off.
     this.fadeFrames = Math.max(1, Math.round(sampleRate * 0.004))
@@ -117,7 +122,8 @@ export class Mixer {
   }
 
   /**
-  Mix the next `frames` frames into interleaved stereo.
+  Mix the next `frames` frames into interleaved stereo, at the master gain
+  and with no limiting: whatever plays or saves the mix limits it.
   */
   render(frames: number): Float32Array {
     const output = new Float32Array(frames * CHANNELS)
@@ -149,25 +155,10 @@ export class Mixer {
     )
 
     for (const [index, value] of output.entries()) {
-      output[index] = softClip(value * this.masterGain)
+      output[index] = value * this.masterGain
     }
 
     this.frame = to
     return output
   }
-}
-
-const KNEE = 0.7
-
-/**
-Leaves quiet audio alone and rounds off peaks instead of clipping them hard.
-*/
-export const softClip = (value: number): number => {
-  const magnitude = Math.abs(value)
-  if (magnitude <= KNEE) {
-    return value
-  }
-
-  const over = (magnitude - KNEE) / (1 - KNEE)
-  return Math.sign(value) * (KNEE + (1 - KNEE) * Math.tanh(over))
 }

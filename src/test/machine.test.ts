@@ -303,12 +303,29 @@ test('changing kits reloads the sounds', async (t) => {
 })
 
 test('pad settings are kept in range and reshape the sound', (t) => {
-  const { output, machine } = setup()
+  const { output, machine, time } = setup()
   const before = output.sounds.get('snare')!
   machine.setPad(SNARE, { tune: 40, level: 9 })
   t.is(machine.bank.pads.snare.tune, 12)
   t.is(machine.bank.pads.snare.level, 1.5)
+  time.advance(0.1)
   t.true(output.sounds.get('snare')!.length < before.length)
+})
+
+test('a long sound is tuned a slice at a time and plays as it was until then', (t) => {
+  const { output, machine, time } = setup()
+  const crash = PADS.findIndex((pad) => pad.id === 'crash')
+  const before = output.sounds.get('crash')!
+  t.true(before.length > 44_100, 'a long sound')
+  machine.setPad(crash, { tune: -12 })
+  // Nothing was tuned in one go: the pad still has its old sound.
+  t.is(output.sounds.get('crash'), before)
+  time.advance(1)
+  const after = output.sounds.get('crash')!
+  t.true(Math.abs(after.length - before.length * 2) <= 2, String(after.length))
+  // Tuning back to where it was is instant.
+  machine.setPad(crash, { tune: 0 })
+  t.is(output.sounds.get('crash')!.length, before.length)
 })
 
 test('bank changes are reported for saving', (t) => {

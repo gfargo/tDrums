@@ -1,7 +1,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fadeEdges, noise } from '@gfargo/tsoundkit/dsp'
-import { decodeWav, resample } from '@gfargo/tsoundkit/wav'
+import {
+  decodeWav,
+  resample,
+  resampledLength,
+  resampleInto,
+} from '@gfargo/tsoundkit/wav'
 import { KITS, type Kit } from './kits.js'
 import { PADS, type PadId } from './pads.js'
 import { SYNTH_RATE, synthesize } from './synth.js'
@@ -140,34 +145,166 @@ export const loadSampleDirectory = (
 }
 
 /**
-Apply a pad's tune and decay to its sound. Tuning resamples, like a sampler
-does, so it works the same on synthesized sounds and on the user's samples.
+A sound shifted by `tune` semitones. Tuning resamples, like a sampler does,
+so it works the same on synthesized sounds and on the user's samples.
+*/
+export const tuneSound = (sound: Float32Array, tune: number): Float32Array =>
+  tune === 0
+    ? sound
+    : resample(sound, SYNTH_RATE * 2 ** (tune / 12), SYNTH_RATE)
+
+/**
+Tuned sounds up to this many samples are made at once: a few milliseconds
+of work. Longer ones, like a cymbal, are made a slice at a time.
+*/
+const AT_ONCE = Math.round(SYNTH_RATE * 0.25)
+
+/**
+Samples made per slice: well under a millisecond of work, so the player is
+fed in between.
+*/
+const SLICE = 8192
+
+/**
+Lets a slice of work run later, after whatever is waiting (such as feeding
+the player).
+*/
+export type Later = (step: () => void) => void
+
+/**
+Remembers tuned sounds, so going back to a tune, or changing a tuned pad's
+decay, doesn't resample again. A long sound is tuned a slice at a time:
+done in one go, a cymbal takes tens of milliseconds on the same thread that
+feeds the player, which can run it dry.
+*/
+export class TunedSounds {
+  private readonly tuned = new WeakMap<
+    Float32Array,
+    Map<number, Float32Array>
+  >()
+
+  private readonly pending = new WeakMap<
+    Float32Array,
+    Map<number, Array<() => void>>
+  >()
+
+  /**
+  The tuned sound, made now if need be.
+  */
+  get(sound: Float32Array, tune: number): Float32Array {
+    const byTune = this.byTune(sound)
+    let result = byTune.get(tune)
+    if (!result) {
+      result = tuneSound(sound, tune)
+      byTune.set(tune, result)
+    }
+
+    return result
+  }
+
+  /**
+  The tuned sound if it is made or quick to make, otherwise undefined.
+  */
+  ready(sound: Float32Array, tune: number): Float32Array | undefined {
+    const made = this.byTune(sound).get(tune)
+    if (made) {
+      return made
+    }
+
+    return tune === 0 || tuneLength(sound, tune) <= AT_ONCE
+      ? this.get(sound, tune)
+      : undefined
+  }
+
+  /**
+  Make the tuned sound a slice at a time, then call `done`. Asking again
+  while it is being made waits for the same work.
+  */
+  make(sound: Float32Array, tune: number, later: Later, done: () => void) {
+    if (this.byTune(sound).has(tune)) {
+      done()
+      return
+    }
+
+    let waiting = this.pending.get(sound)
+    if (!waiting) {
+      waiting = new Map()
+      this.pending.set(sound, waiting)
+    }
+
+    const callbacks = waiting.get(tune)
+    if (callbacks) {
+      callbacks.push(done)
+      return
+    }
+
+    waiting.set(tune, [done])
+    const from = SYNTH_RATE * 2 ** (tune / 12)
+    const result = new Float32Array(tuneLength(sound, tune))
+    let start = 0
+    const step = () => {
+      const end = Math.min(result.length, start + SLICE)
+      resampleInto(sound, from, SYNTH_RATE, result, start, end)
+      start = end
+      if (start < result.length) {
+        later(step)
+        return
+      }
+
+      this.byTune(sound).set(tune, result)
+      const finished = waiting.get(tune) ?? []
+      waiting.delete(tune)
+      for (const callback of finished) {
+        callback()
+      }
+    }
+
+    later(step)
+  }
+
+  private byTune(sound: Float32Array): Map<number, Float32Array> {
+    let byTune = this.tuned.get(sound)
+    if (!byTune) {
+      byTune = new Map()
+      this.tuned.set(sound, byTune)
+    }
+
+    return byTune
+  }
+}
+
+const tuneLength = (sound: Float32Array, tune: number): number =>
+  tune === 0 || sound.length === 0
+    ? sound.length
+    : resampledLength(sound.length, SYNTH_RATE * 2 ** (tune / 12), SYNTH_RATE)
+
+/**
+Apply a pad's tune and decay to its sound.
 */
 export const shapeSound = (
   sound: Float32Array,
-  settings: Pick<PadSettings, 'tune' | 'decay'>
+  settings: Pick<PadSettings, 'tune' | 'decay'>,
+  tuned?: TunedSounds
 ): Float32Array => {
-  let shaped =
-    settings.tune === 0
-      ? sound
-      : resample(sound, SYNTH_RATE * 2 ** (settings.tune / 12), SYNTH_RATE)
+  const pitched = tuned
+    ? tuned.get(sound, settings.tune)
+    : tuneSound(sound, settings.tune)
   const decay = Math.max(0.05, Math.min(1, settings.decay))
-  if (decay < 1) {
-    const length = Math.max(64, Math.round(shaped.length * decay))
-    const cut = shaped.slice(0, length)
-    // Fade the last 40% out smoothly instead of chopping the tail.
-    const fadeStart = Math.floor(length * 0.6)
-    for (let index = fadeStart; index < length; index++) {
-      const progress = (index - fadeStart) / (length - fadeStart)
-      cut[index]! *= Math.cos((progress * Math.PI) / 2) ** 2
-    }
-
-    shaped = cut
-  } else if (shaped === sound) {
-    shaped = Float32Array.from(sound)
+  if (decay >= 1) {
+    // A copy, so nothing that holds the result can change the original.
+    return Float32Array.from(pitched)
   }
 
-  return shaped
+  const length = Math.max(64, Math.round(pitched.length * decay))
+  const cut = pitched.slice(0, length)
+  // Fade the last 40% out smoothly instead of chopping the tail.
+  const fadeStart = Math.floor(length * 0.6)
+  for (let index = fadeStart; index < length; index++) {
+    const progress = (index - fadeStart) / (length - fadeStart)
+    cut[index]! *= Math.cos((progress * Math.PI) / 2) ** 2
+  }
+
+  return cut
 }
 
 /**
