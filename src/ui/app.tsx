@@ -8,7 +8,7 @@ import React, {
 import type { InputMode } from '../input/key-tracker.js'
 import type { DrumMachine } from '../machine.js'
 import { isEmpty, STEPS_PER_BEAT } from '../sequencer/pattern.js'
-import { suspendToShell } from '../terminal.js'
+import { CannotSuspendError, suspendToShell } from '../terminal.js'
 import { Controls, VIEWS, type View } from './controls.js'
 import Grid, { gridWidth } from './grid.js'
 import Help from './help.js'
@@ -70,7 +70,13 @@ export default function App({
         initialView,
         onExport,
         onSuspend() {
-          void suspendToShell(suspendTerminal)
+          suspendToShell(suspendTerminal).catch((error: unknown) => {
+            machine.showMessage(
+              error instanceof CannotSuspendError
+                ? `${error.message}: this terminal has no job control`
+                : `Couldn't suspend: ${error instanceof Error ? error.message : String(error)}`
+            )
+          })
         },
       }),
     // The first view and the export callback only matter at start.
