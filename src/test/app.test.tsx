@@ -9,6 +9,7 @@ import { getStep } from '../sequencer/pattern.js'
 import App from '../ui/app.js'
 import Grid, { beatLabel, gridWidth, pageMarks, pageText } from '../ui/grid.js'
 import { padLabel } from '../ui/pads.js'
+import { parameterText, SOUNDS_WIDTH } from '../ui/sounds.js'
 import { Controls } from '../ui/controls.js'
 import { FakeTime, RecordingOutput } from './helpers.js'
 
@@ -404,4 +405,21 @@ test('the grid corner gives the range when the header has no room', (t) => {
   t.true(ranged.lastFrame()?.split('\n', 1)[0]?.startsWith('▸▫▪▫ 33–48 '))
   plain.unmount()
   ranged.unmount()
+})
+
+test('sound bars mark the normal level and the centre of tune', (t) => {
+  const pad = { level: 1, pan: 0, tune: 0, decay: 1, mute: false }
+  // 100% fills up to the tick; the dots are room to boost.
+  t.is(parameterText('level', pad), '██████│··· 100%')
+  t.is(parameterText('level', { ...pad, level: 0.95 }), '█████░│···  95%')
+  t.is(parameterText('level', { ...pad, level: 1.05 }), '██████│█·· 105%')
+  t.is(parameterText('level', { ...pad, level: 1.5 }), '██████│███ 150%')
+  t.is(parameterText('level', { ...pad, level: 0 }), '░░░░░░│···   0%')
+  t.is(parameterText('tune', pad), '░░░░│░░░░   0 st')
+  t.is(parameterText('tune', { ...pad, tune: 4 }), '░░░░│██░░  +4 st')
+  t.is(parameterText('tune', { ...pad, tune: -12 }), '████│░░░░ -12 st')
+  t.is(parameterText('decay', pad), '██████████ 100%')
+  t.is(parameterText('decay', { ...pad, decay: 0.5 }), '█████░░░░░  50%')
+  // Every setting still fits an 80-column window.
+  t.true(SOUNDS_WIDTH <= 78)
 })
