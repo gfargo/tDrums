@@ -1,4 +1,3 @@
-import { Buffer } from 'node:buffer'
 import { spawn, type ChildProcess } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -15,7 +14,8 @@ import {
   type FilePlayer,
   type StreamPlayer,
 } from '@gfargo/tsoundkit/players'
-import { encodeWav, toInt16 } from '@gfargo/tsoundkit/wav'
+import { Limiter } from '@gfargo/tsoundkit/dsp'
+import { encodeWav, Pcm16Encoder } from '@gfargo/tsoundkit/wav'
 import { CHANNELS, Mixer, type PlayOptions } from './mixer.js'
 
 export const SAMPLE_RATE = 44_100
@@ -155,6 +155,11 @@ export class StreamOutput implements AudioOutput {
   */
   onPlayerStuck?: () => void
   private readonly sounds = new Map<string, Float32Array>()
+  /**
+  Keeps loud hits under full scale without bending the sound.
+  */
+  private readonly limiter: Limiter
+  private readonly encoder = new Pcm16Encoder()
   private sink: Sink
   private playerName: string
   private readonly lead: number
@@ -200,8 +205,12 @@ export class StreamOutput implements AudioOutput {
     this.sampleRate = options.sampleRate ?? SAMPLE_RATE
     this.startupSeconds = options.startupSeconds ?? STARTUP_SECONDS
     this.playerStartedAt = this.clock()
-    this.latency = this.lead + (options.sinkLatency ?? 0.05)
     this.mixer = new Mixer(this.sampleRate)
+    this.limiter = new Limiter({ sampleRate: this.sampleRate })
+    this.latency =
+      this.lead +
+      this.limiter.latency / this.sampleRate +
+      (options.sinkLatency ?? 0.05)
     this.startedAt = this.clock()
     this.listenForDrain(this.sink)
     this.pump()
@@ -212,6 +221,14 @@ export class StreamOutput implements AudioOutput {
 
   get name(): string {
     return this.playerName
+  }
+
+  /**
+  How many frames the limiter holds audio back to see peaks coming: every
+  sound reaches the player this much after its frame is mixed.
+  */
+  get limiterDelay(): number {
+    return this.limiter.latency
   }
 
   get closed(): boolean {
@@ -258,12 +275,23 @@ export class StreamOutput implements AudioOutput {
   play(id: string, time: number, options?: PlayOptions): void {
     const sound = this.sounds.get(id)
     if (sound) {
-      this.mixer.play(sound, time * this.sampleRate, options)
+      this.mixer.play(sound, this.frameFor(time), options)
     }
   }
 
   choke(group: string, time: number): void {
-    this.mixer.choke(group, time * this.sampleRate)
+    this.mixer.choke(group, this.frameFor(time))
+  }
+
+  /**
+  The frame for a sound at `time`. A pad hit now, or anything else asked for
+  sooner than the lead, sounds one lead from now: the next frame still to be
+  mixed could be anywhere from no time to a whole pump interval sooner,
+  depending on when the hit came in between pumps, which made finger
+  drumming uneven.
+  */
+  private frameFor(time: number): number {
+    return Math.max(time, this.now() + this.lead) * this.sampleRate
   }
 
   stopAll(): void {
@@ -326,18 +354,11 @@ export class StreamOutput implements AudioOutput {
     this.write(this.mixer.render(frames))
   }
 
-  private write(audio: Float32Array): void {
-    if (this.stopped) {
-      // Nothing to play it, but the patterns still keep time.
-      return
-    }
-
-    const pcm = Buffer.alloc(audio.length * 2)
-    for (const [index, value] of audio.entries()) {
-      pcm.writeInt16LE(toInt16(value), index * 2)
-    }
-
-    if (this.sink.write(pcm)) {
+  private write(mix: Float32Array): void {
+    // Limited even with no player, so a new one picks up a current limiter.
+    this.limiter.process(mix)
+    // With no player, the patterns still keep time.
+    if (this.stopped || this.sink.write(this.encoder.encode(mix))) {
       return
     }
 

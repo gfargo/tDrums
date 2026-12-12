@@ -140,34 +140,69 @@ export const loadSampleDirectory = (
 }
 
 /**
-Apply a pad's tune and decay to its sound. Tuning resamples, like a sampler
-does, so it works the same on synthesized sounds and on the user's samples.
+A sound shifted by `tune` semitones. Tuning resamples, like a sampler does,
+so it works the same on synthesized sounds and on the user's samples.
+*/
+export const tuneSound = (sound: Float32Array, tune: number): Float32Array =>
+  tune === 0
+    ? sound
+    : resample(sound, SYNTH_RATE * 2 ** (tune / 12), SYNTH_RATE)
+
+/**
+Remembers tuned sounds, so going back to a tune, or changing a tuned pad's
+decay, doesn't resample again: on a long cymbal that takes tens of
+milliseconds, on the same thread that feeds the player.
+*/
+export class TunedSounds {
+  private readonly tuned = new WeakMap<
+    Float32Array,
+    Map<number, Float32Array>
+  >()
+
+  get(sound: Float32Array, tune: number): Float32Array {
+    let byTune = this.tuned.get(sound)
+    if (!byTune) {
+      byTune = new Map()
+      this.tuned.set(sound, byTune)
+    }
+
+    let result = byTune.get(tune)
+    if (!result) {
+      result = tuneSound(sound, tune)
+      byTune.set(tune, result)
+    }
+
+    return result
+  }
+}
+
+/**
+Apply a pad's tune and decay to its sound.
 */
 export const shapeSound = (
   sound: Float32Array,
-  settings: Pick<PadSettings, 'tune' | 'decay'>
+  settings: Pick<PadSettings, 'tune' | 'decay'>,
+  tuned?: TunedSounds
 ): Float32Array => {
-  let shaped =
-    settings.tune === 0
-      ? sound
-      : resample(sound, SYNTH_RATE * 2 ** (settings.tune / 12), SYNTH_RATE)
+  const pitched = tuned
+    ? tuned.get(sound, settings.tune)
+    : tuneSound(sound, settings.tune)
   const decay = Math.max(0.05, Math.min(1, settings.decay))
-  if (decay < 1) {
-    const length = Math.max(64, Math.round(shaped.length * decay))
-    const cut = shaped.slice(0, length)
-    // Fade the last 40% out smoothly instead of chopping the tail.
-    const fadeStart = Math.floor(length * 0.6)
-    for (let index = fadeStart; index < length; index++) {
-      const progress = (index - fadeStart) / (length - fadeStart)
-      cut[index]! *= Math.cos((progress * Math.PI) / 2) ** 2
-    }
-
-    shaped = cut
-  } else if (shaped === sound) {
-    shaped = Float32Array.from(sound)
+  if (decay >= 1) {
+    // A copy, so nothing that holds the result can change the original.
+    return Float32Array.from(pitched)
   }
 
-  return shaped
+  const length = Math.max(64, Math.round(pitched.length * decay))
+  const cut = pitched.slice(0, length)
+  // Fade the last 40% out smoothly instead of chopping the tail.
+  const fadeStart = Math.floor(length * 0.6)
+  for (let index = fadeStart; index < length; index++) {
+    const progress = (index - fadeStart) / (length - fadeStart)
+    cut[index]! *= Math.cos((progress * Math.PI) / 2) ** 2
+  }
+
+  return cut
 }
 
 /**

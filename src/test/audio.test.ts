@@ -1,5 +1,5 @@
 import test from 'ava'
-import { CHANNELS, Mixer, softClip } from '../audio/mixer.js'
+import { CHANNELS, Mixer } from '../audio/mixer.js'
 import {
   PLAY_HEADROOM,
   READ_HEADROOM,
@@ -53,13 +53,6 @@ test('the mixer drops the oldest voice when full', (t) => {
   t.true(mixer.activeVoices <= 3)
 })
 
-test('soft clipping keeps the output in range', (t) => {
-  t.is(softClip(0.5), 0.5)
-  t.true(softClip(3) < 1)
-  t.true(softClip(-3) > -1)
-  t.true(softClip(0.9) < 0.9)
-})
-
 const fakeSink = () => {
   const chunks: Uint8Array[] = []
   let full = false
@@ -86,6 +79,66 @@ const fakeSink = () => {
     drain: () => drain?.(),
   }
 }
+
+const pcmOf = (chunks: Uint8Array[]): number[] =>
+  chunks.flatMap((chunk) => {
+    const view = new DataView(chunk.buffer, chunk.byteOffset, chunk.byteLength)
+    return Array.from(
+      { length: chunk.length / 2 },
+      (_, index) => view.getInt16(index * 2, true) / 32_768
+    )
+  })
+
+test('loud hits stay under full scale without being clipped', (t) => {
+  const time = new FakeTime()
+  const fake = fakeSink()
+  const output = new StreamOutput({
+    name: 'test',
+    sink: fake.sink,
+    clock: time.clock,
+    timers: time.timers,
+  })
+  // Eight hits at once: about four times full scale before limiting.
+  output.load('boom', new Float32Array(4410).fill(0.5))
+  for (let hit = 0; hit < 8; hit++) {
+    output.play('boom', 0.1)
+  }
+
+  time.advance(0.3)
+  const peak = Math.max(...pcmOf(fake.chunks).map((value) => Math.abs(value)))
+  t.true(peak <= 0.9, String(peak))
+  t.true(peak > 0.85, String(peak))
+  output.close()
+})
+
+test('a pad hit at any moment between pumps sounds one lead later', (t) => {
+  const time = new FakeTime()
+  const fake = fakeSink()
+  const output = new StreamOutput({
+    name: 'test',
+    sink: fake.sink,
+    clock: time.clock,
+    timers: time.timers,
+    sampleRate: 1000,
+    lead: 0.04,
+  })
+  output.load('beep', ones(5))
+  const delays: number[] = []
+  time.advance(0.1)
+  for (let hit = 0; hit < 12; hit++) {
+    time.advance((hit % 5) * 0.001)
+    const hitAt = output.now()
+    const from = fake.frames()
+    output.play('beep', hitAt)
+    time.advance(0.08)
+    const left = pcmOf(fake.chunks).filter((_, index) => index % 2 === 0)
+    const start = left.findIndex((value, index) => index >= from && value !== 0)
+    delays.push(start / 1000 - hitAt)
+  }
+
+  t.true(Math.max(...delays) - Math.min(...delays) <= 0.0011, String(delays))
+  output.close()
+})
 
 test('the stream output keeps a small lead of audio', (t) => {
   const time = new FakeTime()
@@ -136,7 +189,8 @@ test('the stream output mixes scheduled sounds at the right frame', (t) => {
     }
   }
 
-  t.is(firstLoud, 100)
+  // Plus the frames the limiter looks ahead.
+  t.is(firstLoud, 100 + output.limiterDelay)
   output.close()
 })
 

@@ -8,6 +8,7 @@ import {
   kitSounds,
   metronomeSounds,
   shapeSound,
+  TunedSounds,
   type PadSettings,
   type SoundSet,
 } from './drums/sounds.js'
@@ -128,6 +129,7 @@ export class DrumMachine {
   private readonly flashTimers = new Map<number, unknown>()
   private readonly pendingTimers = new Set<unknown>()
   private readonly held = new Map<number, Level>()
+  private readonly tuned = new TunedSounds()
   private readonly skipOnce = new Set<string>()
   private readonly stepPatterns = new Map<
     number,
@@ -815,7 +817,11 @@ export class DrumMachine {
     const pad = PADS[track]!
     this.output.load(
       pad.id,
-      shapeSound(this.soundSet.sounds[pad.id], this.bank.pads[pad.id])
+      shapeSound(
+        this.soundSet.sounds[pad.id],
+        this.bank.pads[pad.id],
+        this.tuned
+      )
     )
   }
 
