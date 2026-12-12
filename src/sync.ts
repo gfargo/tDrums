@@ -1,4 +1,5 @@
 import {
+  barSeconds,
   nextBarAt,
   type SyncChange,
   type SyncGrid,
@@ -51,3 +52,18 @@ export const syncedStart = (
   leadIn: number,
   ready: number
 ): number => nextBarAt(grid, now, ready + leadIn) - leadIn
+
+/**
+Where a bar planned for `time` should start: on the grid's nearest bar
+line, or on its nearest beat when the grid's bars are another length than
+`beatsPerBar`. Times are on the grid's clock.
+*/
+export const alignBar = (
+  grid: SyncGrid,
+  time: number,
+  beatsPerBar: number
+): number => {
+  const spacing =
+    grid.beatsPerBar === beatsPerBar ? barSeconds(grid) : 60 / grid.tempo
+  return grid.anchor + Math.round((time - grid.anchor) / spacing) * spacing
+}

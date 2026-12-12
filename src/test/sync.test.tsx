@@ -1,12 +1,24 @@
 import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
-import { retempo, type SyncChange, type SyncGrid } from '@gfargo/tsoundkit/sync'
+import {
+  barSeconds,
+  retempo,
+  type SyncChange,
+  type SyncGrid,
+} from '@gfargo/tsoundkit/sync'
 import { createBank, type Bank } from '../bank.js'
 import { PADS } from '../drums/pads.js'
 import { DrumMachine } from '../machine.js'
 import { patternFromText } from '../sequencer/pattern.js'
-import { SYNC_APP, syncedStart, syncStatus, type BeatLink } from '../sync.js'
+import { Transport } from '../sequencer/transport.js'
+import {
+  alignBar,
+  SYNC_APP,
+  syncedStart,
+  syncStatus,
+  type BeatLink,
+} from '../sync.js'
 import App, { MIN_COLUMNS } from '../ui/app.js'
 import { FakeTime, RecordingOutput, type PlayedHit } from './helpers.js'
 
@@ -222,6 +234,68 @@ test('a tempo change here goes to the other apps, once', (t) => {
   t.is(follower.machine.bank.tempo, 120)
 })
 
+test('each bar moves onto the grid when the clocks drift apart', (t) => {
+  const { machine, output, link, time } = setup({
+    pattern: 'x...x...x...x...',
+  })
+  time.advance(1)
+  machine.play()
+  time.advance(1.5)
+  // The link's clock gains 12 ms on the output's during the first bar.
+  link.offset += 0.012
+  time.advance(5)
+  const all = kicks(output)
+  const bars = all.filter((_, index) => index % 4 === 0)
+  t.true(near(heard(bars[0]!, link) - 0.012, 7.3))
+  t.true(near(heard(bars[1]!, link), 9.3))
+  t.true(near(heard(bars[2]!, link), 11.3))
+  // Every beat is played once, in order: three bars less the last beat.
+  t.is(all.length, 11)
+  for (let index = 1; index < all.length; index++) {
+    t.true(all[index]!.time > all[index - 1]!.time)
+  }
+})
+
+test('after a tempo change part way through a bar, the next bar is on the grid', (t) => {
+  const { machine, output, link, time } = setup({
+    pattern: 'x...x...x...x...',
+  })
+  time.advance(1)
+  machine.play()
+  // Part way through the first bar (heard from 7.3), another app speeds up.
+  time.advance(1.25 + 0.7)
+  link.changeTempo(150, 'tpiano')
+  t.is(machine.bank.tempo, 150)
+  time.advance(4)
+  const bars = kicks(output).filter((_, index) => index % 4 === 0)
+  for (const bar of bars.slice(1)) {
+    const beats = ((heard(bar, link) - link.grid.anchor) * 150) / 60
+    t.true(near(beats / 4, Math.round(beats / 4)), String(beats))
+  }
+
+  t.true(near(heard(bars[2]!, link) - heard(bars[1]!, link), 1.6))
+})
+
+test('short and long patterns both keep to bar lines', (t) => {
+  for (const pattern of ['x.......', 'x'.padEnd(32, '.')]) {
+    const { machine, output, link, time } = setup({ pattern })
+    time.advance(1)
+    machine.play()
+    time.advance(1.5)
+    link.offset -= 0.008
+    time.advance(10)
+    const lines = kicks(output)
+      .map((hit) => heard(hit, link))
+      .filter((at) => at > 9)
+    t.true(lines.length >= 2)
+    for (const at of lines) {
+      // A loop of half a bar starts half way through a bar too.
+      const bars = (at - 5.3) / barSeconds(link.grid)
+      t.true(near(bars * 2, Math.round(bars * 2)), `${pattern}: ${at}`)
+    }
+  }
+})
+
 test('the status says who leads and who is linked, and quitting closes the link', (t) => {
   const { machine, link } = setup()
   t.is(machine.getState().sync, 'Sync: leading, no other apps yet')
@@ -290,4 +364,72 @@ test('a synced start leaves room to get ready and for the count-in', (t) => {
   const grid = { tempo: 120, beatsPerBar: 4, anchor: 1 }
   t.is(syncedStart(grid, 2.95, 0, 0.1), 5)
   t.is(syncedStart(grid, 2.5, 2, 0.1), 3)
+})
+
+test('bar lines snap to the nearest grid bar', (t) => {
+  const grid = { tempo: 120, beatsPerBar: 4, anchor: 1 }
+  t.is(alignBar(grid, 4.98, 4), 5)
+  t.is(alignBar(grid, 5.9, 4), 5)
+  t.is(alignBar(grid, 6.1, 4), 7)
+  // In 3/4 the bars of four beats sit on beats.
+  t.is(alignBar({ ...grid, beatsPerBar: 3 }, 5.7, 4), 5.5)
+})
+
+test('the transport lets bars after the first follow another clock', (t) => {
+  const time = new FakeTime()
+  const steps: Array<[number, number]> = []
+  const asked: number[] = []
+  const transport = new Transport({
+    clock: time.clock,
+    timers: time.timers,
+    tempo: 120,
+    lookahead: 0.1,
+    onStep(index, at) {
+      steps.push([index, at])
+    },
+    alignBar(at) {
+      asked.push(at)
+      return at + 0.01
+    },
+  })
+  transport.start(0)
+  time.advance(4.1)
+  t.deepEqual(
+    asked.map((at) => Math.round(at * 1000)),
+    [2000, 4010]
+  )
+  t.true(near(steps.find(([index]) => index === 16)![1], 2.01))
+  t.true(near(steps.find(([index]) => index === 17)![1], 2.135))
+  t.is(new Set(steps.map(([index]) => index)).size, steps.length)
+  transport.stop()
+})
+
+test('realigning moves the next step, never before the one ahead of it', (t) => {
+  const time = new FakeTime()
+  const steps: number[] = []
+  let shift = 0
+  const transport = new Transport({
+    clock: time.clock,
+    timers: time.timers,
+    tempo: 120,
+    lookahead: 0.1,
+    onStep(_index, at) {
+      steps.push(at)
+    },
+    alignBar: (at) => at + shift,
+  })
+  transport.start(0)
+  time.advance(0.5)
+  const before = steps.length
+  shift = 0.02
+  transport.realign()
+  time.advance(0.3)
+  t.true(near(steps[before]! - steps[before - 1]!, 0.145))
+  // Asked to go a whole step back, it keeps a quarter step after the last.
+  shift = -0.125
+  transport.realign()
+  time.advance(0.3)
+  const gaps = steps.slice(1).map((at, index) => at - steps[index]!)
+  t.true(gaps.every((gap) => gap >= 0.125 / 4 - 1e-9))
+  transport.stop()
 })

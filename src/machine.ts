@@ -29,7 +29,7 @@ import {
   type Pattern,
 } from './sequencer/pattern.js'
 import { clampSwing, clampTempo, Transport } from './sequencer/transport.js'
-import { syncedStart, syncStatus, type BeatLink } from './sync.js'
+import { alignBar, syncedStart, syncStatus, type BeatLink } from './sync.js'
 
 export type MachineState = {
   readonly bank: Bank
@@ -231,6 +231,7 @@ export class DrumMachine {
       onStep: (index, time) => {
         this.scheduleStep(index, time)
       },
+      alignBar: this.link ? (time) => this.alignToGrid(time) : undefined,
     })
     if (this.link) {
       this.followGrid()
@@ -807,8 +808,17 @@ export class DrumMachine {
   }
 
   /**
+  Move the next bar onto the grid's bar line, making up for clocks drifting
+  apart and for a tempo change part way through a bar.
+  */
+  private alignToGrid(time: number): number {
+    const shift = this.gridShift()
+    return alignBar(this.link!.grid, time + shift, BEATS_PER_BAR) - shift
+  }
+
+  /**
   Take the link's tempo when another app changed it (without sending it
-  back), and show who's linked.
+  back), keep to its beat, and show who's linked.
   */
   private followGrid(): void {
     const link = this.link!
@@ -821,6 +831,9 @@ export class DrumMachine {
       )
     }
 
+    // The beat stays where it was on the grid; steps already handed out
+    // went at the old tempo, so the next one moves to meet it.
+    this.transport.realign()
     const sync = syncStatus(link)
     if (sync !== this.state.sync) {
       this.set({ sync })
