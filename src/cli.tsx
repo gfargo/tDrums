@@ -9,6 +9,7 @@ import {
   MAX_UNDO_STEPS,
   undoBudgetProblem,
 } from '@gfargo/tsoundkit/undo'
+import { joinSync } from '@gfargo/tsoundkit/sync'
 import meow from 'meow'
 import React from 'react'
 import { openOutput } from './audio/output.js'
@@ -35,6 +36,7 @@ import {
 import { DrumMachine } from './machine.js'
 import { checkSeconds, checkWholeNumber } from './options.js'
 import { clampTempo } from './sequencer/transport.js'
+import { SYNC_APP, type BeatLink } from './sync.js'
 import App from './ui/app.js'
 import { VIEWS } from './ui/controls.js'
 import { HELP_SECTIONS } from './ui/help.js'
@@ -60,6 +62,8 @@ const cli = meow(
     --latency        Output latency in seconds, to line up recorded hits
     --count-in       Bars of clicks before recording starts, 0-2 (default 1)
     --undo           Recorded hits Shift+U can take back, 0-${MAX_UNDO_STEPS} (default ${DEFAULT_UNDO_STEPS})
+    --sync           Play in time with tPiano, tDrums or tBand running with
+                     --sync in another terminal
     --loops          With export: how many times to play the pattern (default 1)
     --force          With export: replace the file if it already exists
 
@@ -69,6 +73,11 @@ const cli = meow(
     plays each hit through afplay (macOS), pw-play/paplay (Linux) or
     PowerShell (Windows), with looser timing. Install SoX for the best sound:
     brew install sox, apt install sox, or winget install sox.
+
+  Playing together
+    Start tDrums, tPiano or tBand with --sync in separate terminals. The
+    first one leads and the others follow its beat; play starts on the next
+    bar, and a tempo change in any of them reaches all of them.
 
   Hit and release
     Holding pads for note repeat needs a terminal that reports key releases
@@ -102,6 +111,7 @@ ${HELP_SECTIONS.map(
       countIn: { type: 'number', default: 1 },
       undo: { type: 'number', default: DEFAULT_UNDO_STEPS },
       force: { type: 'boolean', default: false },
+      sync: { type: 'boolean', default: false },
     },
   }
 )
@@ -233,12 +243,31 @@ if (
 
 const initialView = VIEWS.find((view) => view === cli.flags.view) ?? 'pads'
 
-const { output, problems } = await openOutput({
-  prefer: cli.flags.output,
-  streamCommand: cli.flags.stream,
-  fileCommand: cli.flags.player,
-  latency: cli.flags.latency,
-})
+/**
+Join tPiano and tBand (`--sync`). Without them, play on its own.
+*/
+const joinOthers = async (): Promise<BeatLink | undefined> => {
+  if (!cli.flags.sync) {
+    return undefined
+  }
+
+  try {
+    return await joinSync({ app: SYNC_APP, tempo: bank.tempo, beatsPerBar: 4 })
+  } catch {
+    notices.push("Sync: couldn't reach the other apps; playing on its own")
+    return undefined
+  }
+}
+
+const [{ output, problems }, link] = await Promise.all([
+  openOutput({
+    prefer: cli.flags.output,
+    streamCommand: cli.flags.stream,
+    fileCommand: cli.flags.player,
+    latency: cli.flags.latency,
+  }),
+  joinOthers(),
+])
 if (output.kind !== 'stream' && problems.length > 0) {
   notices.push(`Sound: ${problems.join('; ')}`)
 }
@@ -270,6 +299,7 @@ const machine = new DrumMachine({
   kitLoader,
   countIn: cli.flags.countIn,
   undoHits: cli.flags.undo,
+  sync: link,
   onBankChange(next) {
     latestBank = next
     clearTimeout(saveTimer)

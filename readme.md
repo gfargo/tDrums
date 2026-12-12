@@ -17,6 +17,7 @@ Play twelve pads on your keyboard, program patterns on a step grid, record loops
 - **Four synthesized kits**, or your own WAV samples matched to pads by name
 - **Tight timing** from a built-in mixer that streams to one audio player
 - **WAV and MIDI export**, from inside the app or the command line
+- **Plays in time with tPiano and tBand** with `--sync`
 
 ## Install
 
@@ -140,6 +141,7 @@ Point `--samples` at a folder of WAV files and tDrums uses them in place of the 
 --latency        Output latency in seconds, to line up recorded hits
 --count-in       Bars of clicks before recording starts, 0-2 (default 1)
 --undo           Recorded hits Shift+U can take back, 0-1000 (default 50)
+--sync           Play in time with tPiano, tDrums or tBand running with --sync in another terminal
 --loops          With export: how many times to play the pattern (default 1)
 --force          With export: replace the file if it already exists
 ```
@@ -155,6 +157,19 @@ tdrums export beat.mid              # a General MIDI drum track for your DAW
 ```
 
 Export writes `.wav` or `.mid` files only, and won't replace a file that's already there unless you add `--force`. `O` inside tDrums writes both files next to where you started it, with a new name each time.
+
+### Playing with tPiano and tBand
+
+Start tDrums with `--sync`, and [tPiano](https://github.com/gfargo/tPiano) or [tBand](https://github.com/gfargo/tBand) with `--sync` in another terminal, and they play on one beat:
+
+```bash
+tdrums --sync     # in one terminal
+tpiano --sync     # in another
+```
+
+The first app you start leads and the others follow its tempo. Pressing `Space` waits for the next bar of the shared beat, so your pattern (and any count-in before a recording) starts on a bar line with the others. A tempo change in any app, from `-`, `=` or tap tempo, reaches all of them, and tDrums keeps every bar on the shared beat while it plays. When the leading app quits, another takes over at the same tempo.
+
+The line at the bottom shows how it stands, such as `Sync: leading (tdrums, tpiano)` or `Sync: following tband`, whenever there's no other message. If tDrums can't reach the other apps, it says so and plays on its own. The apps link on the same computer, for the same user.
 
 ## Key releases and your terminal
 

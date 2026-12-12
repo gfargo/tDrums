@@ -29,6 +29,7 @@ import {
   type Pattern,
 } from './sequencer/pattern.js'
 import { clampSwing, clampTempo, Transport } from './sequencer/transport.js'
+import { alignBar, syncedStart, syncStatus, type BeatLink } from './sync.js'
 
 export type MachineState = {
   readonly bank: Bank
@@ -78,6 +79,10 @@ export type MachineState = {
   ("stopped" when there's none left).
   */
   readonly outputName: string | undefined
+  /**
+  How the link to the other apps stands (`--sync`), or undefined without one.
+  */
+  readonly sync: string | undefined
 }
 
 export type MachineOptions = {
@@ -107,6 +112,11 @@ export type MachineOptions = {
   Defaults to 50; 0 turns hit-by-hit undo off.
   */
   undoHits?: number
+  /**
+  The link to tPiano and tBand (`--sync`): play on its beat and share the
+  tempo.
+  */
+  sync?: BeatLink
 }
 
 /**
@@ -129,6 +139,10 @@ const STEPS_PER_BAR = STEPS_PER_BEAT * BEATS_PER_BAR
 
 export const SWING_STEPS = [50, 54, 58, 62, 66, 70] as const
 const FLASH_SECONDS = 0.09
+/**
+Seconds to get ready before a synced start, on top of the output latency.
+*/
+const SYNC_READY = 0.1
 const UNDO_LIMIT = 100
 
 /**
@@ -141,6 +155,8 @@ export class DrumMachine {
   private readonly output: AudioOutput
   private readonly timers: Timers
   private readonly transport: Transport
+  private readonly link: BeatLink | undefined
+  private readonly unlink: (() => void) | undefined
   private readonly samples: SoundSet | undefined
   private readonly kitLoader: KitLoader
   private sounds: SoundSet
@@ -203,7 +219,9 @@ export class DrumMachine {
       canRedo: false,
       message: undefined,
       outputName: undefined,
+      sync: options.sync ? syncStatus(options.sync) : undefined,
     }
+    this.link = options.sync
     this.transport = new Transport({
       clock: () => this.output.now(),
       timers: this.timers,
@@ -213,7 +231,16 @@ export class DrumMachine {
       onStep: (index, time) => {
         this.scheduleStep(index, time)
       },
+      alignBar: this.link ? (time) => this.alignToGrid(time) : undefined,
     })
+    if (this.link) {
+      this.followGrid()
+    }
+
+    this.unlink = this.link?.onChange(() => {
+      this.followGrid()
+    })
+
     const clicks = metronomeSounds()
     this.output.load('click-high', clicks.high)
     this.output.load('click-low', clicks.low)
@@ -306,7 +333,21 @@ export class DrumMachine {
       queued: undefined,
       bank: { ...this.bank, current: this.schedulingPattern },
     })
-    this.transport.start(this.output.now() + 0.03)
+    let at = this.output.now() + 0.03
+    if (this.link) {
+      // Wait for the other apps' next bar, so the pattern's first bar (after
+      // any count-in) is heard on it.
+      const leadIn = this.countInSteps * this.transport.stepDuration
+      at =
+        syncedStart(
+          this.link.grid,
+          this.link.now,
+          leadIn,
+          SYNC_READY + this.output.latency
+        ) - this.gridShift()
+    }
+
+    this.transport.start(at)
   }
 
   stop(): void {
@@ -385,6 +426,8 @@ export class DrumMachine {
     const tempo = clampTempo(bpm)
     this.transport.tempo = tempo
     this.updateBank({ ...this.bank, tempo }, false)
+    // The other apps follow, and the link answers with the new grid.
+    this.link?.setTempo(tempo)
   }
 
   nudgeTempo(delta: number): void {
@@ -649,6 +692,8 @@ export class DrumMachine {
   }
 
   dispose(): void {
+    this.unlink?.()
+    this.link?.close()
     this.disposed = true
     this.transport.stop()
     this.clearPending()
@@ -754,6 +799,47 @@ export class DrumMachine {
     }
   }
 
+  /**
+  Add to a time a sound is scheduled for to get when it's heard, on the
+  link's clock. Worked out each time: the output's clock can be nudged.
+  */
+  private gridShift(): number {
+    return this.link!.now - this.output.now() + this.output.latency
+  }
+
+  /**
+  Move the next bar onto the grid's bar line, making up for clocks drifting
+  apart and for a tempo change part way through a bar.
+  */
+  private alignToGrid(time: number): number {
+    const shift = this.gridShift()
+    return alignBar(this.link!.grid, time + shift, BEATS_PER_BAR) - shift
+  }
+
+  /**
+  Take the link's tempo when another app changed it (without sending it
+  back), keep to its beat, and show who's linked.
+  */
+  private followGrid(): void {
+    const link = this.link!
+    const { tempo } = link.grid
+    if (Math.abs(tempo - this.transport.tempo) > 1e-6) {
+      this.transport.tempo = tempo
+      this.updateBank(
+        { ...this.bank, tempo: Math.round(tempo * 10) / 10 },
+        false
+      )
+    }
+
+    // The beat stays where it was on the grid; steps already handed out
+    // went at the old tempo, so the next one moves to meet it.
+    this.transport.realign()
+    const sync = syncStatus(link)
+    if (sync !== this.state.sync) {
+      this.set({ sync })
+    }
+  }
+
   private scheduleCountIn(index: number, time: number): void {
     if (index % STEPS_PER_BEAT !== 0) {
       return
@@ -781,8 +867,14 @@ export class DrumMachine {
   private recordHit(track: number, level: Level, now: number): void {
     // The player heard the beat `latency` after it was scheduled, and played
     // along with what they heard.
-    const nearest = this.transport.nearestStep(now - this.output.latency)
-    if (!nearest || nearest.index < this.countInSteps) {
+    const heard = now - this.output.latency
+    const nearest = this.transport.nearestStep(heard)
+    if (
+      !nearest ||
+      nearest.index < this.countInSteps ||
+      // Waiting for the first bar of a synced start.
+      Math.abs(nearest.time - heard) > this.transport.stepDuration
+    ) {
       // Nothing to record into during the count-in.
       return
     }

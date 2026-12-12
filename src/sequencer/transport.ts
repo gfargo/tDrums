@@ -19,6 +19,18 @@ export type TransportOptions = {
   How often the scheduler wakes up, in milliseconds.
   */
   interval?: number
+  /**
+  Steps in a bar. Defaults to four beats.
+  */
+  stepsPerBar?: number
+  /**
+  Asked before each bar after the first is handed out, with the time it is
+  due (before swing); returns when it should start. Lets the bar lines
+  follow another clock. The steps before it have already gone out, so
+  nothing is skipped or played twice: a bar never starts before the step
+  ahead of it has had a quarter of its length.
+  */
+  alignBar?: (time: number) => number
 }
 
 export const MIN_TEMPO = 30
@@ -50,7 +62,11 @@ export class Transport {
   50 is straight time; 66 is a triplet shuffle; 75 is the most.
   */
   swing: number
-  private readonly options: Required<Omit<TransportOptions, 'tempo' | 'swing'>>
+  private readonly options: Required<
+    Omit<TransportOptions, 'tempo' | 'swing' | 'alignBar'>
+  > &
+    Pick<TransportOptions, 'alignBar'>
+
   private playing = false
   private nextIndex = 0
   /**
@@ -58,6 +74,9 @@ export class Transport {
   */
   private nextTime = 0
   private interval: unknown
+  // The last step handed out, with swing, and the bar last lined up.
+  private lastTime = -Infinity
+  private alignedIndex = 0
   private readonly history = new Map<number, number>()
 
   constructor(options: TransportOptions) {
@@ -67,6 +86,8 @@ export class Transport {
       timers: options.timers ?? realTimers,
       lookahead: options.lookahead ?? 0.1,
       interval: options.interval ?? 20,
+      stepsPerBar: options.stepsPerBar ?? STEPS_PER_BEAT * 4,
+      alignBar: options.alignBar,
     }
     this.tempo = clampTempo(options.tempo ?? 100)
     this.swing = clampSwing(options.swing ?? 50)
@@ -97,6 +118,8 @@ export class Transport {
     this.playing = true
     this.nextIndex = 0
     this.nextTime = at
+    this.lastTime = -Infinity
+    this.alignedIndex = 0
     this.history.clear()
     this.tick()
     this.interval = this.options.timers.repeat(() => {
@@ -136,14 +159,39 @@ export class Transport {
     const horizon = now + this.options.lookahead
     while (this.nextTime < horizon) {
       const index = this.nextIndex
+      const { alignBar, stepsPerBar } = this.options
+      if (alignBar && index > this.alignedIndex && index % stepsPerBar === 0) {
+        this.alignedIndex = index
+        this.realign()
+        // It may have moved past the window.
+        continue
+      }
+
       const time = this.nextTime + this.swingOffset(index)
       this.history.set(index, time)
       this.history.delete(index - 256)
+      this.lastTime = time
       this.nextIndex++
       // Read the tempo per step, so a change applies from the next one.
       this.nextTime += this.stepDuration
       this.options.onStep(index, time)
     }
+  }
+
+  /**
+  Line the next step up with `alignBar` now, as if its bar had started
+  where `alignBar` says, such as after the tempo changed part way through a
+  bar. It never moves before the step ahead of it, or into the past.
+  */
+  realign(): void {
+    const { alignBar, stepsPerBar, clock } = this.options
+    if (!alignBar || !this.playing) {
+      return
+    }
+
+    const into = (this.nextIndex % stepsPerBar) * this.stepDuration
+    const earliest = Math.max(clock(), this.lastTime + this.stepDuration / 4)
+    this.nextTime = Math.max(earliest, alignBar(this.nextTime - into) + into)
   }
 
   /**
