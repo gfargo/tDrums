@@ -6,9 +6,10 @@ import { createBank } from '../bank.js'
 import { PADS } from '../drums/pads.js'
 import { DrumMachine } from '../machine.js'
 import { getStep } from '../sequencer/pattern.js'
-import App from '../ui/app.js'
-import Grid, { gridWidth } from '../ui/grid.js'
-import { padLabel } from '../ui/pads.js'
+import App, { padsLayout } from '../ui/app.js'
+import Grid, { beatLabel, gridWidth, pageMarks, pageText } from '../ui/grid.js'
+import Pads, { padLabel, padRowText } from '../ui/pads.js'
+import { parameterText, SOUNDS_WIDTH } from '../ui/sounds.js'
 import { Controls } from '../ui/controls.js'
 import { FakeTime, RecordingOutput } from './helpers.js'
 
@@ -337,4 +338,145 @@ test('Shift+U takes back a recorded hit and says which', (t) => {
   controls.handle(press('u', { shift: true }))
   t.is(getStep(machine.currentPattern, 0, 0), 0)
   t.is(machine.getState().message, 'Took back a Kick hit')
+})
+
+test('page marks show the page on screen and the playhead page', (t) => {
+  t.is(pageMarks(64, 16, 1, undefined), '▫▪▫▫')
+  t.is(pageMarks(64, 16, 1, 40), '▫▪▸▫')
+  // On the page shown, the playhead adds no second mark.
+  t.is(pageMarks(64, 16, 2, 40), '▫▫▪▫')
+  t.is(pageMarks(24, 16, 0, undefined), '▪▫')
+  t.is(pageText(16, 16, 64), 'steps 17–32 of 64')
+  t.is(pageText(16, 16, 24), 'steps 17–24 of 24')
+})
+
+test('narrow beat numbers past 9 spill onto the next step', (t) => {
+  t.is(beatLabel(36, false, true), '1')
+  t.is(beatLabel(37, false, true), '0')
+  t.is(beatLabel(37, true, true), '▼')
+  t.is(beatLabel(38, false, true), ' ')
+  t.is(beatLabel(36, false, false), '10')
+  t.is(beatLabel(37, false, false), '  ')
+})
+
+test('the steps screen says which part of a long pattern is shown', async (t) => {
+  const { stdin, lastFrame, machine, unmount } = renderApp()
+  while (machine.currentPattern.length < 64) {
+    machine.cycleLength()
+  }
+
+  await delay(20)
+  stdin.write('\t')
+  await delay(20)
+  t.true(lastFrame()?.includes('steps 1–16 of 64'))
+  t.true(lastFrame()?.includes('▪▫▫▫'))
+  for (let step = 0; step < 16; step++) {
+    stdin.write('\u{1B}[C')
+    // eslint-disable-next-line no-await-in-loop
+    await delay(5)
+  }
+
+  await delay(20)
+  t.true(lastFrame()?.includes('steps 17–32 of 64'))
+  t.true(lastFrame()?.includes('▫▪▫▫'))
+  t.false(lastFrame()?.includes('64 steps'))
+  unmount()
+})
+
+test('the grid corner gives the range when the header has no room', (t) => {
+  const { machine } = makeMachine()
+  while (machine.currentPattern.length < 64) {
+    machine.cycleLength()
+  }
+
+  const props = {
+    pattern: machine.currentPattern,
+    cursor: undefined,
+    playhead: 5,
+    active: new Set<number>(),
+    settings: machine.bank.pads,
+    firstStep: 32,
+    steps: 16,
+    narrow: true,
+  }
+  const plain = render(<Grid {...props} />)
+  const ranged = render(<Grid {...props} showRange />)
+  t.true(plain.lastFrame()?.split('\n', 1)[0]?.startsWith('▸▫▪▫  '))
+  t.true(ranged.lastFrame()?.split('\n', 1)[0]?.startsWith('▸▫▪▫ 33–48 '))
+  plain.unmount()
+  ranged.unmount()
+})
+
+test('sound bars mark the normal level and the centre of tune', (t) => {
+  const pad = { level: 1, pan: 0, tune: 0, decay: 1, mute: false }
+  // 100% fills up to the tick; the dots are room to boost.
+  t.is(parameterText('level', pad), '██████│··· 100%')
+  t.is(parameterText('level', { ...pad, level: 0.95 }), '█████░│···  95%')
+  t.is(parameterText('level', { ...pad, level: 1.05 }), '██████│█·· 105%')
+  t.is(parameterText('level', { ...pad, level: 1.5 }), '██████│███ 150%')
+  t.is(parameterText('level', { ...pad, level: 0 }), '░░░░░░│···   0%')
+  t.is(parameterText('tune', pad), '░░░░│░░░░   0 st')
+  t.is(parameterText('tune', { ...pad, tune: 4 }), '░░░░│██░░  +4 st')
+  t.is(parameterText('tune', { ...pad, tune: -12 }), '████│░░░░ -12 st')
+  t.is(parameterText('decay', pad), '██████████ 100%')
+  t.is(parameterText('decay', { ...pad, decay: 0.5 }), '█████░░░░░  50%')
+  // Every setting still fits an 80-column window.
+  t.true(SOUNDS_WIDTH <= 78)
+})
+
+test('pads show their row of the pattern when there is room', (t) => {
+  // 100x30: pads widen to fit 16 steps and the gaps between beats.
+  t.deepEqual(
+    padsLayout({ inner: 98, compact: false, length: 16, stepsPerPage: 16 }),
+    { width: 23, rows: true, steps: 16 }
+  )
+  // Short windows have no line for it, and keep the old pads.
+  t.deepEqual(
+    padsLayout({ inner: 98, compact: true, length: 16, stepsPerPage: 16 }),
+    { width: 16, rows: false, steps: 16 }
+  )
+  // 80 columns: too narrow for 16 steps, wide enough for 12.
+  t.false(
+    padsLayout({ inner: 78, compact: false, length: 16, stepsPerPage: 16 }).rows
+  )
+  t.deepEqual(
+    padsLayout({ inner: 78, compact: false, length: 12, stepsPerPage: 16 }),
+    { width: 18, rows: true, steps: 16 }
+  )
+  // Wide windows page the Steps screen by 32; pads fall back to 16.
+  t.deepEqual(
+    padsLayout({ inner: 118, compact: false, length: 64, stepsPerPage: 32 }),
+    { width: 23, rows: true, steps: 16 }
+  )
+  t.true(
+    padsLayout({ inner: 178, compact: false, length: 64, stepsPerPage: 32 })
+      .rows
+  )
+  t.is(
+    padsLayout({ inner: 178, compact: false, length: 64, stepsPerPage: 32 })
+      .steps,
+    32
+  )
+})
+
+test('a pad row draws one column a step, beats apart', (t) => {
+  const { machine } = makeMachine()
+  machine.toggleMute(KICK)
+  const pattern = machine.currentPattern
+  t.is(padRowText(pattern, KICK, 0, 8), '█··· ▓···')
+  const pads = render(
+    <Pads
+      active={new Set()}
+      selected={KICK}
+      settings={machine.bank.pads}
+      width={23}
+      rows={{ pattern, firstStep: 0, steps: 16, playhead: 3 }}
+    />
+  )
+  const frame = pads.lastFrame() ?? ''
+  t.true(frame.includes(padRowText(pattern, KICK, 0, 16)))
+  // With the row in the way, a muted pad says so beside its name.
+  t.true(frame.includes('Kick M'))
+  t.false(frame.includes('muted'))
+  pads.unmount()
 })

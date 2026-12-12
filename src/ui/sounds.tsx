@@ -15,9 +15,60 @@ export const PARAMETER_STEP: Record<SoundParameter, number> = {
   decay: 0.05,
 }
 
-const bar = (fraction: number, width = 8) => {
+const bar = (fraction: number, width = 10) => {
   const filled = Math.round(Math.max(0, Math.min(1, fraction)) * width)
   return '█'.repeat(filled) + '░'.repeat(width - filled)
+}
+
+// Cells for 0 to 100%, and for the room above it (to 150%).
+const UNITY_CELLS = 6
+const BOOST_CELLS = 3
+
+/**
+Level, with a tick at 100%: full up to the tick is the pad's normal level,
+and the dotted cells after it are the room to boost it to 150%.
+*/
+const levelBar = (level: number) => {
+  // Short of 100% never looks full, and anything over it shows.
+  const below =
+    level >= 1
+      ? UNITY_CELLS
+      : Math.min(
+          UNITY_CELLS - 1,
+          Math.max(level > 0 ? 1 : 0, Math.round(level * UNITY_CELLS))
+        )
+  const above =
+    level > 1
+      ? Math.min(
+          BOOST_CELLS,
+          Math.max(1, Math.round((level - 1) * 2 * BOOST_CELLS))
+        )
+      : 0
+  return (
+    '█'.repeat(below) +
+    '░'.repeat(UNITY_CELLS - below) +
+    '│' +
+    '█'.repeat(above) +
+    '·'.repeat(BOOST_CELLS - above)
+  )
+}
+
+// Cells on each side of the tune bar's centre, three semitones each.
+const TUNE_SIDE = 4
+
+/**
+Tune, filled out from a centre tick: empty at 0, down to the left, up to
+the right.
+*/
+const tuneBar = (tune: number) => {
+  const cells = Math.min(TUNE_SIDE, Math.ceil(Math.abs(tune) / 3))
+  const side = (filled: number) =>
+    '█'.repeat(filled) + '░'.repeat(TUNE_SIDE - filled)
+  return (
+    [...side(tune < 0 ? cells : 0)].toReversed().join('') +
+    '│' +
+    side(tune > 0 ? cells : 0)
+  )
 }
 
 const panText = (pan: number) => {
@@ -37,7 +88,7 @@ export const parameterText = (
 ): string => {
   switch (parameter) {
     case 'level': {
-      return `${bar(settings.level / 1.5)} ${Math.round(settings.level * 100)
+      return `${levelBar(settings.level)} ${Math.round(settings.level * 100)
         .toString()
         .padStart(3)}%`
     }
@@ -56,7 +107,7 @@ export const parameterText = (
 
     case 'tune': {
       const sign = settings.tune > 0 ? '+' : ''
-      return `${bar((settings.tune + 12) / 24)} ${`${sign}${settings.tune}`.padStart(3)} st`
+      return `${tuneBar(settings.tune)} ${`${sign}${settings.tune}`.padStart(3)} st`
     }
 
     case 'decay': {
@@ -83,10 +134,20 @@ export type SoundsProps = {
   readonly short?: boolean
 }
 
+// Each setting's column, with a space after it.
+const COLUMN: Record<SoundParameter, number> = {
+  level: 16,
+  pan: 15,
+  tune: 17,
+  decay: 16,
+}
+
 /**
-Columns the table needs with every setting shown.
+Columns the table needs with every setting shown: the pad, then each
+setting.
 */
-export const SOUNDS_WIDTH = 76
+export const SOUNDS_WIDTH =
+  13 + Object.values(COLUMN).reduce((total, width) => total + width, 0)
 
 /**
 Per-pad sound settings: level, pan, tune and decay.
@@ -112,7 +173,7 @@ export default function Sounds({
             color={name === parameter ? 'white' : undefined}
             dimColor={name !== parameter}
           >
-            {name.padEnd(name === 'pan' ? 15 : 16)}
+            {name.padEnd(COLUMN[name])}
           </Text>
         ))}
       </Box>
@@ -146,9 +207,8 @@ export default function Sounds({
                   backgroundColor={isCurrent ? 'gray' : undefined}
                   dimColor={!isSelected}
                 >
-                  {parameterText(name, padSettings).padEnd(
-                    name === 'pan' ? 14 : 15
-                  ) + ' '}
+                  {parameterText(name, padSettings).padEnd(COLUMN[name] - 1) +
+                    ' '}
                 </Text>
               )
             })}
