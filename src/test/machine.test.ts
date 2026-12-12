@@ -156,6 +156,38 @@ test('one undo removes a whole recording take', (t) => {
   t.is(getStep(machine.currentPattern, SNARE, 2), 2)
 })
 
+test('hits recorded after an undo get their own undo step', (t) => {
+  const { machine, time } = setup(withPattern({}))
+  machine.toggleRecord()
+  time.advance(0.03)
+  machine.padDown(KICK)
+  machine.undo()
+  t.is(getStep(machine.currentPattern, KICK, 0), 0)
+  // Still recording: this snare starts a new take.
+  time.advance(0.25)
+  machine.padDown(SNARE)
+  t.is(getStep(machine.currentPattern, SNARE, 2), 2)
+  t.false(machine.getState().canRedo)
+  machine.undo()
+  t.is(getStep(machine.currentPattern, SNARE, 2), 0)
+  machine.redo()
+  t.is(getStep(machine.currentPattern, SNARE, 2), 2)
+})
+
+test('stopping ends a recording take', (t) => {
+  const { machine, time } = setup(withPattern({}))
+  machine.toggleRecord()
+  time.advance(0.03)
+  machine.padDown(KICK)
+  machine.stop()
+  machine.play()
+  time.advance(0.28)
+  machine.padDown(SNARE)
+  machine.undo()
+  t.is(getStep(machine.currentPattern, SNARE, 2), 0)
+  t.is(getStep(machine.currentPattern, KICK, 0), 2)
+})
+
 test('step edits can be undone and redone', (t) => {
   const { machine } = setup(withPattern({}))
   machine.toggleStep(KICK, 3)
@@ -189,6 +221,14 @@ test('switching pattern while playing waits for the end of the loop', (t) => {
   t.true(output.ids().includes('snare'))
   t.is(machine.getState().queued, undefined)
   t.is(machine.getState().playingPattern, 1)
+})
+
+test('switching pattern while playing is saved', (t) => {
+  const { machine, time, saved } = setup()
+  machine.play()
+  time.advance(0.2)
+  machine.selectPattern(2)
+  t.is(saved.at(-1)?.current, 2)
 })
 
 test('note repeat rolls a held pad on every step', (t) => {
