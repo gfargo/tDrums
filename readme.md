@@ -72,7 +72,7 @@ Hold `Shift` while you hit a pad for an accent.
 ### Screens
 
 - **Pads** shows the twelve pads lighting up as they play, with a strip of the current pattern under them.
-- **Steps** is the step sequencer: one row per pad, one column per sixteenth note. Steps can be off, ghost notes, normal or accented.
+- **Steps** is the step sequencer: one row per pad, one column per sixteenth note. Steps can be off, ghost notes, normal or accented. A pattern longer than the window shows a page at a time, following the cursor: the pattern line says which steps are on screen (`steps 17–32 of 64`), and the marks in the grid's corner show the page you're on (`▫▪▫▫`) and, while playing, the page the playhead is on (`▸`). The Pads screen follows the playhead instead.
 - **Sounds** lets you change each pad's level, pan, tune and decay. `←` `→` pick the setting and `,` `.` change it (`Shift`: four times as far).
 
 | Pads                                                          | Steps                                                           |

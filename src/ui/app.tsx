@@ -9,9 +9,9 @@ import type { InputMode } from '@gfargo/tsoundkit/key-tracker'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
 import type { DrumMachine, MachineState } from '../machine.js'
-import { isEmpty, STEPS_PER_BEAT } from '../sequencer/pattern.js'
+import { isEmpty, STEPS_PER_BEAT, type Pattern } from '../sequencer/pattern.js'
 import { Controls, VIEWS, type View } from './controls.js'
-import Grid, { gridWidth } from './grid.js'
+import Grid, { gridWidth, PageStrip, pageText } from './grid.js'
 import Help from './help.js'
 import Pads from './pads.js'
 import Sounds, { SOUNDS_WIDTH } from './sounds.js'
@@ -143,6 +143,18 @@ export default function App({
       ? state.step
       : cursorStep) / stepsPerPage
   )
+  const firstStep = page * stepsPerPage
+  const queuedText =
+    state.queued === undefined
+      ? ''
+      : `, ${state.playingPattern + 1} plays to the end first`
+  const stepsText = stepsLabel({
+    length: pattern.length,
+    firstStep,
+    steps: view === 'sounds' ? pattern.length : stepsPerPage,
+    room: inner - patternLineWidth(bank.patterns.length) - queuedText.length,
+  })
+  const rangeInHeader = stepsText.startsWith('steps')
 
   const compact = height < 30
   const padWidth = Math.max(9, Math.min(16, Math.floor((inner - 4) / 4) - 1))
@@ -171,34 +183,14 @@ export default function App({
             width={padWidth}
             compact={compact}
           />
-          <Box marginTop={1}>
-            <Text dimColor>{'Step  '}</Text>
-            {Array.from(
-              { length: Math.min(pattern.length, stepsPerPage) },
-              (_, offset) => {
-                const step = page * stepsPerPage + offset
-                if (step >= pattern.length) {
-                  return null
-                }
-
-                const filled = pattern.tracks.some((row) => row[step]! > 0)
-                return (
-                  <Text key={step}>
-                    <Text dimColor>
-                      {step % STEPS_PER_BEAT === 0 && offset > 0 ? '│' : ' '}
-                    </Text>
-                    <Text
-                      color={step === playhead ? 'greenBright' : undefined}
-                      bold={step === playhead}
-                      dimColor={step !== playhead && !filled}
-                    >
-                      {step === playhead ? '■' : filled ? '▪' : '·'}
-                    </Text>
-                  </Text>
-                )
-              }
-            )}
-          </Box>
+          <StepLine
+            pattern={pattern}
+            firstStep={firstStep}
+            steps={stepsPerPage}
+            playhead={playhead}
+            width={inner}
+            showRange={!rangeInHeader}
+          />
         </Box>
       )
       break
@@ -212,9 +204,10 @@ export default function App({
           playhead={playhead}
           active={state.active}
           settings={bank.pads}
-          firstStep={Math.floor(cursorStep / stepsPerPage) * stepsPerPage}
+          firstStep={firstStep}
           steps={stepsPerPage}
           narrow={narrowGrid}
+          showRange={!rangeInHeader}
         />
       )
       break
@@ -316,10 +309,8 @@ export default function App({
               })}
               <Text dimColor>
                 {' '}
-                {pattern.length} steps
-                {state.queued === undefined
-                  ? ''
-                  : `, ${state.playingPattern + 1} plays to the end first`}
+                {stepsText}
+                {queuedText}
               </Text>
             </Text>
           </Box>
@@ -367,6 +358,119 @@ const NARROW_FOOTER: Record<View, string> = {
   pads: 'Space play  Enter rec  Tab view  ? help',
   steps: '. step  , accent  M mute  Tab  ? help',
   sounds: '←→ setting  , . change  Tab  ? help',
+}
+
+// "Pattern ", three columns a slot and a space.
+const patternLineWidth = (slots: number) => 'Pattern '.length + slots * 3 + 1
+
+/**
+What the pattern line says about steps: which part of a long pattern is on
+screen when there's room ("steps 17–32 of 64"), otherwise the length.
+*/
+export const stepsLabel = ({
+  length,
+  firstStep,
+  steps,
+  room,
+}: {
+  readonly length: number
+  readonly firstStep: number
+  readonly steps: number
+  readonly room: number
+}): string => {
+  if (length > steps) {
+    const text = pageText(firstStep, steps, length)
+    if (text.length <= room) {
+      return text
+    }
+  }
+
+  return `${length} steps`
+}
+
+export type StepLineProps = {
+  readonly pattern: Pattern
+  readonly firstStep: number
+  readonly steps: number
+  readonly playhead: number | undefined
+  /**
+  Columns the line may use.
+  */
+  readonly width: number
+  /**
+  Add the steps shown ("17–32") after the page marks, when the header has
+  no room for them.
+  */
+  readonly showRange: boolean
+}
+
+/**
+The line under the pads: a mark for each step that has any hit, the
+playhead, and the page marks for long patterns.
+*/
+const StepLine = ({
+  pattern,
+  firstStep,
+  steps,
+  playhead,
+  width,
+  showRange,
+}: StepLineProps) => {
+  const last = Math.min(pattern.length, firstStep + steps)
+  const pageCount = Math.ceil(pattern.length / steps)
+  const paged = pageCount > 1
+  const range = `${firstStep + 1}–${last}`
+  // "Step  " then two columns a step.
+  const lineWidth = 6 + (last - firstStep) * 2
+  const stripAfter = lineWidth + 2 + pageCount <= width
+  const strip = (
+    <PageStrip
+      length={pattern.length}
+      steps={steps}
+      firstStep={firstStep}
+      playhead={playhead}
+    />
+  )
+  return (
+    <Box marginTop={1}>
+      {paged && !stripAfter ? (
+        // No room after the steps: the marks stand in for the label.
+        <Text>
+          {strip}
+          {' '.repeat(6 - pageCount)}
+        </Text>
+      ) : (
+        <Text dimColor>{'Step  '}</Text>
+      )}
+      {Array.from({ length: last - firstStep }, (_, offset) => {
+        const step = firstStep + offset
+        const filled = pattern.tracks.some((row) => row[step]! > 0)
+        return (
+          <Text key={step}>
+            <Text dimColor>
+              {step % STEPS_PER_BEAT === 0 && offset > 0 ? '│' : ' '}
+            </Text>
+            <Text
+              color={step === playhead ? 'greenBright' : undefined}
+              bold={step === playhead}
+              dimColor={step !== playhead && !filled}
+            >
+              {step === playhead ? '■' : filled ? '▪' : '·'}
+            </Text>
+          </Text>
+        )
+      })}
+      {paged && stripAfter ? (
+        <Text>
+          {'  '}
+          {strip}
+          {showRange && lineWidth + pageCount + range.length + 3 <= width ? (
+            <Text dimColor> {range}</Text>
+          ) : null}
+        </Text>
+      ) : null}
+    </Box>
+  )
 }
 
 /**

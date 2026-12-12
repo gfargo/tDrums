@@ -7,7 +7,7 @@ import { PADS } from '../drums/pads.js'
 import { DrumMachine } from '../machine.js'
 import { getStep } from '../sequencer/pattern.js'
 import App from '../ui/app.js'
-import Grid, { gridWidth } from '../ui/grid.js'
+import Grid, { beatLabel, gridWidth, pageMarks, pageText } from '../ui/grid.js'
 import { padLabel } from '../ui/pads.js'
 import { Controls } from '../ui/controls.js'
 import { FakeTime, RecordingOutput } from './helpers.js'
@@ -337,4 +337,71 @@ test('Shift+U takes back a recorded hit and says which', (t) => {
   controls.handle(press('u', { shift: true }))
   t.is(getStep(machine.currentPattern, 0, 0), 0)
   t.is(machine.getState().message, 'Took back a Kick hit')
+})
+
+test('page marks show the page on screen and the playhead page', (t) => {
+  t.is(pageMarks(64, 16, 1, undefined), '▫▪▫▫')
+  t.is(pageMarks(64, 16, 1, 40), '▫▪▸▫')
+  // On the page shown, the playhead adds no second mark.
+  t.is(pageMarks(64, 16, 2, 40), '▫▫▪▫')
+  t.is(pageMarks(24, 16, 0, undefined), '▪▫')
+  t.is(pageText(16, 16, 64), 'steps 17–32 of 64')
+  t.is(pageText(16, 16, 24), 'steps 17–24 of 24')
+})
+
+test('narrow beat numbers past 9 spill onto the next step', (t) => {
+  t.is(beatLabel(36, false, true), '1')
+  t.is(beatLabel(37, false, true), '0')
+  t.is(beatLabel(37, true, true), '▼')
+  t.is(beatLabel(38, false, true), ' ')
+  t.is(beatLabel(36, false, false), '10')
+  t.is(beatLabel(37, false, false), '  ')
+})
+
+test('the steps screen says which part of a long pattern is shown', async (t) => {
+  const { stdin, lastFrame, machine, unmount } = renderApp()
+  while (machine.currentPattern.length < 64) {
+    machine.cycleLength()
+  }
+
+  await delay(20)
+  stdin.write('\t')
+  await delay(20)
+  t.true(lastFrame()?.includes('steps 1–16 of 64'))
+  t.true(lastFrame()?.includes('▪▫▫▫'))
+  for (let step = 0; step < 16; step++) {
+    stdin.write('\u{1B}[C')
+    // eslint-disable-next-line no-await-in-loop
+    await delay(5)
+  }
+
+  await delay(20)
+  t.true(lastFrame()?.includes('steps 17–32 of 64'))
+  t.true(lastFrame()?.includes('▫▪▫▫'))
+  t.false(lastFrame()?.includes('64 steps'))
+  unmount()
+})
+
+test('the grid corner gives the range when the header has no room', (t) => {
+  const { machine } = makeMachine()
+  while (machine.currentPattern.length < 64) {
+    machine.cycleLength()
+  }
+
+  const props = {
+    pattern: machine.currentPattern,
+    cursor: undefined,
+    playhead: 5,
+    active: new Set<number>(),
+    settings: machine.bank.pads,
+    firstStep: 32,
+    steps: 16,
+    narrow: true,
+  }
+  const plain = render(<Grid {...props} />)
+  const ranged = render(<Grid {...props} showRange />)
+  t.true(plain.lastFrame()?.split('\n', 1)[0]?.startsWith('▸▫▪▫  '))
+  t.true(ranged.lastFrame()?.split('\n', 1)[0]?.startsWith('▸▫▪▫ 33–48 '))
+  plain.unmount()
+  ranged.unmount()
 })
