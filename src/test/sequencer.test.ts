@@ -110,6 +110,36 @@ test('the transport hands out steps ahead of time', (t) => {
   t.is(steps.length, 5)
 })
 
+test('after a stall the transport skips missed steps instead of bunching them', (t) => {
+  const time = new FakeTime()
+  const steps: Array<[number, number]> = []
+  const transport = new Transport({
+    clock: time.clock,
+    timers: time.timers,
+    tempo: 120,
+    swing: 66,
+    onStep(index, at) {
+      steps.push([index, at])
+    },
+  })
+  transport.start(1)
+  time.advance(0.5)
+  const before = steps.length
+  // No timer runs for 10 s, then one tick comes.
+  time.time += 10
+  transport.tick()
+  const after = steps.slice(before)
+  t.true(after.length <= 2)
+  for (const [index, at] of after) {
+    t.true(at >= time.time)
+    // Off-beats stay on odd steps, so swing still lands on them.
+    const straight = 1 + index * 0.125
+    t.is(index % 2 === 1, at > straight + 1e-9)
+  }
+
+  transport.stop()
+})
+
 test('swing delays the off-beat steps', (t) => {
   const time = new FakeTime()
   const steps: number[] = []

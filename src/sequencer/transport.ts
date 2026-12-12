@@ -33,6 +33,12 @@ export const clampSwing = (swing: number): number =>
   Number.isFinite(swing) ? Math.round(Math.max(50, Math.min(75, swing))) : 50
 
 /**
+How far behind the clock the next step may fall before missed steps are
+skipped rather than played late, in seconds.
+*/
+const MAX_CATCH_UP = 0.25
+
+/**
 A look-ahead step clock. A timer wakes up every few milliseconds and hands
 out every step due within the next `lookahead` seconds, each with its exact
 time, so the audio output can place it precisely even if the timer itself
@@ -115,7 +121,19 @@ export class Transport {
       return
     }
 
-    const horizon = this.options.clock() + this.options.lookahead
+    const now = this.options.clock()
+    const late = now - this.nextTime
+    if (late > MAX_CATCH_UP) {
+      // The timer stalled (a busy machine, a suspended process). Skip the
+      // steps that are already past instead of playing them all at once.
+      // An even number keeps swing on the off-beats.
+      let skip = Math.ceil(late / this.stepDuration)
+      skip += skip % 2
+      this.nextIndex += skip
+      this.nextTime += skip * this.stepDuration
+    }
+
+    const horizon = now + this.options.lookahead
     while (this.nextTime < horizon) {
       const index = this.nextIndex
       const time = this.nextTime + this.swingOffset(index)
