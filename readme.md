@@ -49,7 +49,7 @@ Hold `Shift` while you hit a pad for an accent.
 | --------------------------- | ------------------------------------------------------------ |
 | `Space`                     | Play or stop the pattern                                     |
 | `Enter`                     | Record what you play into the pattern, quantized to the grid |
-| `1`–`8` / `Shift+1`–`8`     | Switch pattern at the end of the bar / copy this pattern     |
+| `1`–`8` / `Shift+1`–`8`     | Switch pattern when this one ends / copy this pattern        |
 | `-` `=` (`Shift`: ±5) / `T` | Tempo down, up / tap tempo                                   |
 | `G`                         | Swing                                                        |
 | `B`                         | Metronome click                                              |
@@ -71,7 +71,7 @@ Hold `Shift` while you hit a pad for an accent.
 
 - **Pads** shows the twelve pads lighting up as they play, with a strip of the current pattern under them.
 - **Steps** is the step sequencer: one row per pad, one column per sixteenth note. Steps can be off, ghost notes, normal or accented.
-- **Sounds** lets you change each pad's level, pan, tune and decay. `←` `→` pick the setting and `,` `.` change it.
+- **Sounds** lets you change each pad's level, pan, tune and decay. `←` `→` pick the setting and `,` `.` change it (`Shift`: four times as far).
 
 | Pads                                                          | Steps                                                           |
 | ------------------------------------------------------------- | --------------------------------------------------------------- |
@@ -130,6 +130,8 @@ Point `--samples` at a folder of WAV files and tDrums uses them in place of the 
 --stream         Custom command that plays raw audio from stdin
 --player         Custom command that plays a .wav file
 --latency        Output latency in seconds, to line up recorded hits
+--loops          With export: how many times to play the pattern (default 1)
+--force          With export: replace the file if it already exists
 ```
 
 Your eight patterns, tempo, kit and sound settings are saved to `bank.json` in your config folder (`~/.config/tdrums` on Linux, `~/Library/Application Support/tdrums` on macOS, `%APPDATA%\tdrums` on Windows) whenever you change them.
@@ -142,7 +144,7 @@ tdrums export beat.wav --loops 4    # play it four times
 tdrums export beat.mid              # a General MIDI drum track for your DAW
 ```
 
-`O` inside tDrums writes both files next to where you started it.
+Export writes `.wav` or `.mid` files only, and won't replace a file that's already there unless you add `--force`. `O` inside tDrums writes both files next to where you started it, with a new name each time.
 
 ## Key releases and your terminal
 
