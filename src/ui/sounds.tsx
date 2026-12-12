@@ -1,8 +1,8 @@
 import React from 'react'
+import { noColor } from '@gfargo/tsoundkit/terminal'
+import { Box, Text } from '@gfargo/tsoundkit/ink'
 import { PADS, type PadId } from '../drums/pads.js'
 import type { PadSettings } from '../drums/sounds.js'
-import { noColor } from '../terminal.js'
-import { Box, Text } from './ink.js'
 import { FAMILY_BRIGHT, FAMILY_COLOR } from './theme.js'
 
 export const SOUND_PARAMETERS = ['level', 'pan', 'tune', 'decay'] as const

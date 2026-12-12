@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
+import { parseStreamPlayer, type StreamPlayer } from '@gfargo/tsoundkit/players'
 import {
   failureReason,
   launchStreamPlayer,
@@ -14,7 +15,6 @@ import {
   type PlayerProcess,
   type Sink,
 } from '../audio/output.js'
-import { parseStreamPlayer, type StreamPlayer } from '../audio/players.js'
 import { FakeTime } from './helpers.js'
 
 const fakeSink = () => {

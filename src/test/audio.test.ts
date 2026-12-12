@@ -1,11 +1,4 @@
 import test from 'ava'
-import {
-  fadeEdges,
-  filter,
-  noise,
-  normalize,
-  trimSilence,
-} from '../audio/dsp.js'
 import { CHANNELS, Mixer, softClip } from '../audio/mixer.js'
 import {
   PLAY_HEADROOM,
@@ -13,84 +6,9 @@ import {
   StreamOutput,
   type Sink,
 } from '../audio/output.js'
-import {
-  ffplayProgress,
-  filePlayers,
-  parseFilePlayer,
-  parseStreamPlayer,
-  splitCommand,
-  soxProgress,
-  streamPlayers,
-} from '../audio/players.js'
-import { decodeWav, encodeWav, resample } from '../audio/wav.js'
 import { FakeTime } from './helpers.js'
 
 const ones = (length: number) => new Float32Array(length).fill(1)
-
-test('WAV files survive a round trip', (t) => {
-  const samples = Float32Array.from([0, 0.5, -0.5, 1, -1, 0.25])
-  const bytes = encodeWav(samples, 22_050)
-  t.is(String.fromCodePoint(...bytes.subarray(0, 4)), 'RIFF')
-  t.is(bytes.length, 44 + samples.length * 2)
-  const decoded = decodeWav(bytes)
-  t.is(decoded.sampleRate, 22_050)
-  t.is(decoded.channels, 1)
-  for (const [index, value] of samples.entries()) {
-    t.true(Math.abs(decoded.data[index]! - value) < 0.001)
-  }
-})
-
-test('stereo WAV files are mixed down to mono', (t) => {
-  const decoded = decodeWav(
-    encodeWav(Float32Array.from([1, 0, 0.5, 0.5]), 44_100, 2)
-  )
-  t.is(decoded.channels, 2)
-  t.is(decoded.data.length, 2)
-  t.true(Math.abs(decoded.data[0]! - 0.5) < 0.001)
-  t.true(Math.abs(decoded.data[1]! - 0.5) < 0.001)
-})
-
-test('decodes 24-bit and float WAV files', (t) => {
-  const header = (format: number, bits: number, dataSize: number) => {
-    const bytes = new Uint8Array(44 + dataSize)
-    const view = new DataView(bytes.buffer)
-    bytes.set(new TextEncoder().encode('RIFF'), 0)
-    view.setUint32(4, 36 + dataSize, true)
-    bytes.set(new TextEncoder().encode('WAVEfmt '), 8)
-    view.setUint32(16, 16, true)
-    view.setUint16(20, format, true)
-    view.setUint16(22, 1, true)
-    view.setUint32(24, 8000, true)
-    view.setUint16(34, bits, true)
-    bytes.set(new TextEncoder().encode('data'), 36)
-    view.setUint32(40, dataSize, true)
-    return { bytes, view }
-  }
-
-  const int24 = header(1, 24, 6)
-  // -0.5 and 0.25 as 24-bit little endian.
-  int24.bytes.set([0x00, 0x00, 0xc0, 0x00, 0x00, 0x20], 44)
-  const decoded24 = decodeWav(int24.bytes)
-  t.deepEqual([...decoded24.data], [-0.5, 0.25])
-
-  const float = header(3, 32, 8)
-  float.view.setFloat32(44, 0.75, true)
-  float.view.setFloat32(48, -0.125, true)
-  t.deepEqual([...decodeWav(float.bytes).data], [0.75, -0.125])
-})
-
-test('rejects files that are not WAV', (t) => {
-  t.throws(() => decodeWav(new TextEncoder().encode('not a wave file')), {
-    message: /not a WAV/v,
-  })
-})
-
-test('resampling changes the length', (t) => {
-  const data = Float32Array.from({ length: 100 }, (_, index) => index / 100)
-  t.is(resample(data, 100, 50).length, 50)
-  t.is(resample(data, 50, 100).length, 200)
-  t.is(resample(data, 100, 100), data)
-})
 
 test('the mixer plays a sound at its frame, panned', (t) => {
   const mixer = new Mixer(1000, 8, 1)
@@ -140,68 +58,6 @@ test('soft clipping keeps the output in range', (t) => {
   t.true(softClip(3) < 1)
   t.true(softClip(-3) > -1)
   t.true(softClip(0.9) < 0.9)
-})
-
-test('noise is repeatable and in range', (t) => {
-  const a = noise(7)
-  const b = noise(7)
-  for (let index = 0; index < 100; index++) {
-    const value = a()
-    t.is(value, b())
-    t.true(value >= -1 && value <= 1)
-  }
-})
-
-test('dsp helpers shape a sound', (t) => {
-  const sound = Float32Array.from({ length: 1000 }, (_, index) =>
-    Math.sin(index / 3)
-  )
-  const peak = (data: Float32Array) => {
-    let highest = 0
-    for (const value of data) {
-      highest = Math.max(highest, Math.abs(value))
-    }
-
-    return highest
-  }
-
-  const quiet = sound.map((value) => value * 0.1)
-  const louder = normalize(quiet)
-  t.true(Math.abs(peak(louder) - 0.9) < 0.01)
-  const lowered = filter(Float32Array.from(sound), {
-    type: 'lowpass',
-    frequency: 100,
-    q: 0.7,
-    sampleRate: 44_100,
-  })
-  t.true(peak(lowered) < peak(sound))
-  const faded = fadeEdges(Float32Array.from(sound), 44_100)
-  t.is(Math.abs(faded[0]!), 0)
-  t.is(Math.abs(faded.at(-1)!), 0)
-  const padded = new Float32Array(2000)
-  padded.set(sound)
-  t.true(trimSilence(padded).length < 2000)
-})
-
-test('players are chosen per platform', (t) => {
-  t.deepEqual(
-    streamPlayers('linux').map((player) => player.name),
-    ['pacat', 'aplay', 'sox', 'ffplay']
-  )
-  t.true(filePlayers('darwin').some((player) => player.name === 'afplay'))
-  t.true(
-    filePlayers('win32').some((player) => player.command.includes('powershell'))
-  )
-})
-
-test('custom player commands take placeholders', (t) => {
-  const file = parseFilePlayer('mpv --really-quiet {file}')
-  t.is(file?.command, 'mpv')
-  t.deepEqual(file?.args('/tmp/a.wav'), ['--really-quiet', '/tmp/a.wav'])
-  t.deepEqual(parseFilePlayer('afplay')?.args('x.wav'), ['x.wav'])
-  const stream = parseStreamPlayer('mystream -r {rate} -c {channels}')
-  t.deepEqual(stream?.args(48_000, 2), ['-r', '48000', '-c', '2'])
-  t.is(parseFilePlayer(' '.repeat(3)), undefined)
 })
 
 const fakeSink = () => {
@@ -399,63 +255,4 @@ test('a player that reports what it is playing gets headroom past it', (t) => {
   time.advance(0.2)
   t.true(fake.frames() > written)
   output.close()
-})
-
-test('reads the progress SoX and ffplay print', (t) => {
-  t.deepEqual(
-    soxProgress(
-      'In:0.00% 00:00:01.23 [00:00:00.00] Out:27.1k [      |      ]        Clip:0    '
-    ),
-    { readSeconds: 1.23 }
-  )
-  t.deepEqual(soxProgress('In:0.00% 01:02:03.50 [00:00:00.00] Out:0'), {
-    readSeconds: 3723.5,
-  })
-  t.is(soxProgress('  Encoding: Signed PCM'), undefined)
-  t.is(soxProgress('play FAIL sox: no default audio device'), undefined)
-  t.deepEqual(
-    ffplayProgress(
-      '   1.23 M-A:  0.000 fd=   0 aq=   12KB vq=    0KB sq=    0B f=0/0   '
-    ),
-    { playingSeconds: 1.23 }
-  )
-  t.deepEqual(
-    ffplayProgress(
-      '    nan M-A:    nan fd=   0 aq=    0KB vq=    0KB sq=    0B f=0/0'
-    ),
-    { queuedBytes: 0 }
-  )
-  t.is(ffplayProgress('pipe:: Invalid data found'), undefined)
-  // Both players are asked to report progress, or there'd be none to read.
-  const [sox, ffplay] = streamPlayers('darwin')
-  t.true(sox?.args(44_100, 2).includes('-S'))
-  t.false(sox?.args(44_100, 2).includes('-q'))
-  t.true(ffplay?.args(44_100, 2).includes('-stats'))
-})
-
-test('custom commands keep quoted words and backslash-escaped spaces together', (t) => {
-  t.deepEqual(splitCommand(`sh -c 'cat > /dev/null'`), [
-    'sh',
-    '-c',
-    'cat > /dev/null',
-  ])
-  t.deepEqual(splitCommand('"/Applications/My Player/play" -q'), [
-    '/Applications/My Player/play',
-    '-q',
-  ])
-  t.deepEqual(splitCommand(String.raw`/opt/my\ player "say \"hi\""`), [
-    '/opt/my player',
-    'say "hi"',
-  ])
-  t.deepEqual(splitCommand(String.raw`C:\Tools\mpv.exe {file}`), [
-    String.raw`C:\Tools\mpv.exe`,
-    '{file}',
-  ])
-  t.deepEqual(splitCommand(`  a  ''  b `), ['a', '', 'b'])
-})
-
-test('{file} is replaced inside a word too', (t) => {
-  const player = parseFilePlayer('"/opt/my player" --audio-file={file} -q')!
-  t.is(player.command, '/opt/my player')
-  t.deepEqual(player.args('x.wav'), ['--audio-file=x.wav', '-q'])
 })
