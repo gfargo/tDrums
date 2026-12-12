@@ -4,7 +4,12 @@ import os from 'node:os'
 import path from 'node:path'
 import type { spawn } from 'node:child_process'
 import test from 'ava'
-import { FileOutput, openOutput, SilentOutput } from '../audio/output.js'
+import {
+  FileOutput,
+  openOutput,
+  removeStaleWavFolders,
+  SilentOutput,
+} from '../audio/output.js'
 import { decodeWav } from '../audio/wav.js'
 import { FakeTime } from './helpers.js'
 
@@ -141,4 +146,32 @@ test('a missing player falls back to no sound', async (t) => {
   })
   t.is(output.kind, 'silent')
   t.deepEqual(problems, ["Couldn't find tdrums-no-such-player"])
+})
+
+test('WAV folders left by crashed runs are cleared, and nothing else', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-test-root-'))
+  const folder = (name: string, files: string[]) => {
+    fs.mkdirSync(path.join(root, name))
+    for (const file of files) {
+      fs.writeFileSync(path.join(root, name, file), '')
+    }
+  }
+
+  const dead = (1001).toString(36)
+  const alive = (1002).toString(36)
+  folder(`tdrums-${dead}`, ['kick-0123456789-0.wav', 'snare-abcdef0123-3.wav'])
+  folder(`tdrums-${alive}`, ['kick-0123456789-0.wav'])
+  folder(`tdrums-${(1003).toString(36)}`, ['notes.txt'])
+  folder('other', ['kick-0123456789-0.wav'])
+  fs.writeFileSync(path.join(root, `tdrums-${(1004).toString(36)}`), '')
+
+  const removed = removeStaleWavFolders(root, (pid) => pid === 1002)
+  t.deepEqual(removed, [path.join(root, `tdrums-${dead}`)])
+  t.deepEqual(fs.readdirSync(root).toSorted(), [
+    'other',
+    `tdrums-${alive}`,
+    `tdrums-${(1003).toString(36)}`,
+    `tdrums-${(1004).toString(36)}`,
+  ])
+  fs.rmSync(root, { recursive: true, force: true })
 })
