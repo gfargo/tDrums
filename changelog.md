@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.1](https://github.com/gfargo/tDrums/compare/v0.3.0...v0.3.1) (2026-12-12)
+
+
+### 📦 Code Refactoring
+
+* stream through @gfargo/tsoundkit/stream ([7832276](https://github.com/gfargo/tDrums/commit/7832276d04a2b130b5cad50dc8419696975ccb98))
+* stream through tSoundKit 0.2.0 ([473850e](https://github.com/gfargo/tDrums/commit/473850e652806ea82f744567a0aa5dd71eca6ebf))
+* use tSoundKit 0.2.0's latency override and player messages ([aa102aa](https://github.com/gfargo/tDrums/commit/aa102aab255634df938b0e2fef1d1ae3f5cef530))
+
 ## [0.3.0](https://github.com/gfargo/tDrums/compare/v0.2.0...v0.3.0) (2026-12-12)
 
 
