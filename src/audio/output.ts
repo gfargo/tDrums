@@ -10,6 +10,7 @@ import {
   parseFilePlayer,
   parseStreamPlayer,
   streamPlayers,
+  unavailablePlayer,
   type FilePlayer,
   type StreamPlayer,
 } from '@gfargo/tsoundkit/players'
@@ -473,6 +474,13 @@ export type OpenedOutput = {
 }
 
 /**
+Whether a player's command is installed here. Every check in `openOutput`
+goes through this one.
+*/
+const installed = (player: { command: string }): boolean =>
+  isOnPath(player.command)
+
+/**
 Find the best way to make sound on this machine: a stream player if one is
 installed and starts, then a file player, then silence.
 */
@@ -500,17 +508,14 @@ export const openOutput = async (
     )
   }
 
-  if (custom && !isOnPath(custom.command)) {
+  const opened = await openStreamOutput(streamCandidates, options.latency)
+  if (custom && opened.unavailable.length > 0) {
     problems.push(`Couldn't find ${custom.command}`)
   }
 
-  const output = await openStreamOutput(
-    streamCandidates,
-    options.latency,
-    problems
-  )
-  if (output) {
-    return { output, problems }
+  problems.push(...opened.problems)
+  if (opened.output) {
+    return { output: opened.output, problems }
   }
 
   const fileCandidates: FilePlayer[] = []
@@ -528,7 +533,7 @@ export const openOutput = async (
     )
   }
 
-  const filePlayer = fileCandidates.find((player) => isOnPath(player.command))
+  const filePlayer = fileCandidates.find((player) => installed(player))
   if (customFile && !filePlayer) {
     problems.push(`Couldn't find ${customFile.command}`)
   }
@@ -537,8 +542,20 @@ export const openOutput = async (
     return { output: new FileOutput(filePlayer), problems }
   }
 
-  if (prefer !== undefined) {
-    problems.push(`${prefer} isn't installed or isn't a known player`)
+  const unavailable =
+    prefer === undefined
+      ? undefined
+      : unavailablePlayer(prefer, {
+          appName: 'tDrums',
+          players: [
+            ...streamPlayers(platform, 'tDrums'),
+            ...filePlayers(platform),
+          ],
+          available: installed,
+          platform,
+        })
+  if (unavailable !== undefined) {
+    problems.push(unavailable)
   }
 
   return { output: new SilentOutput(), problems }
@@ -546,16 +563,24 @@ export const openOutput = async (
 
 /**
 Start the first of `players` that is installed and starts, and keep sound
-going through the others if it stops later. Adds why players didn't start
-to `problems`.
+going through the others if it stops later.
 */
 const openStreamOutput = async (
   players: readonly StreamPlayer[],
-  latency: number | undefined,
+  latency: number | undefined
+): Promise<{
+  output: StreamOutput | undefined
+  /**
+  Why players that were tried didn't start.
+  */
   problems: string[]
-): Promise<StreamOutput | undefined> => {
+  /**
+  Players left out because they aren't installed.
+  */
+  unavailable: string[]
+}> => {
   if (players.length === 0) {
-    return undefined
+    return { output: undefined, problems: [], unavailable: [] }
   }
 
   const mixer = new Mixer(SAMPLE_RATE)
@@ -567,18 +592,17 @@ const openStreamOutput = async (
     renderer: mixer,
     sampleRate: SAMPLE_RATE,
     channels: CHANNELS,
-    // An override holds for whichever player takes over later, too.
-    players:
-      latency === undefined
-        ? players
-        : players.map((player) => ({ ...player, latency })),
+    players,
+    available: installed,
+    // Holds for whichever player takes over later, too.
+    playerLatency: latency,
     onChange(name, message) {
       playerChanged(name, message)
     },
   })
-  problems.push(...opened.problems)
+  const { problems, unavailable } = opened
   if (!opened.stream) {
-    return undefined
+    return { output: undefined, problems, unavailable }
   }
 
   const output = new StreamOutput(mixer, opened.stream)
@@ -586,5 +610,5 @@ const openStreamOutput = async (
     output.playerChanged(name, message)
   }
 
-  return output
+  return { output, problems, unavailable }
 }
