@@ -8,7 +8,9 @@ import {
   failureReason,
   launchStreamPlayer,
   PlayerSwitcher,
+  STARTUP_SECONDS,
   StreamOutput,
+  STUCK_SECONDS,
   type LaunchPlayer,
   type PlayerProcess,
   type Sink,
@@ -97,6 +99,7 @@ const setUp = (starts: (name: string) => boolean, maxSwitches = 3) => {
     clock: time.clock,
     timers: time.timers,
     sampleRate: 1000,
+    startupSeconds: 1.5,
   })
   const changes: Array<string | undefined> = []
   const messages: string[] = []
@@ -310,7 +313,7 @@ test('a real player that stops reading is replaced', async (t) => {
   let output: StreamOutput | undefined
   const started = await launchStreamPlayer(stuck, {
     attach(sink) {
-      output = new StreamOutput({ name: 'stuck', sink })
+      output = new StreamOutput({ name: 'stuck', sink, startupSeconds: 1 })
     },
     onProgress() {
       // No progress lines.
@@ -333,4 +336,92 @@ test('a real player that stops reading is replaced', async (t) => {
   t.is(await changed, 'steady')
   t.is(output!.name, 'steady')
   output!.close()
+})
+
+const stuckSetup = () => {
+  const time = new FakeTime()
+  let stuck = 0
+  let taking = false
+  let drain: (() => void) | undefined
+  const output = new StreamOutput({
+    name: 'player',
+    sink: {
+      write: () => taking,
+      onDrain(callback) {
+        drain = callback
+      },
+      close() {
+        // Nothing to close.
+      },
+    },
+    clock: time.clock,
+    timers: time.timers,
+    sampleRate: 1000,
+  })
+  output.onPlayerStuck = () => {
+    stuck++
+  }
+
+  return {
+    output,
+    run(seconds: number, each?: () => void) {
+      for (let step = 0; step < Math.round(seconds / 0.05); step++) {
+        each?.()
+        time.advance(0.05)
+      }
+    },
+    startTaking() {
+      taking = true
+      drain?.()
+    },
+    stopTaking() {
+      taking = false
+    },
+    stuck: () => stuck,
+  }
+}
+
+test('a player that never starts reading is reported stuck once', (t) => {
+  const { output, run, stuck } = stuckSetup()
+  run(STARTUP_SECONDS - 0.5)
+  t.is(stuck(), 0)
+  run(2)
+  t.is(stuck(), 1)
+  output.close()
+})
+
+test('a player slow to open its sound device is given time', (t) => {
+  // SoX on macOS can take a few seconds before it reads anything.
+  const { output, run, startTaking, stuck } = stuckSetup()
+  run(3)
+  startTaking()
+  run(5)
+  t.is(stuck(), 0)
+  output.close()
+})
+
+test('a player that stops taking audio after playing is stuck soon', (t) => {
+  const { output, run, startTaking, stopTaking, stuck } = stuckSetup()
+  startTaking()
+  run(1)
+  stopTaking()
+  run(STUCK_SECONDS - 0.2)
+  t.is(stuck(), 0)
+  run(0.5)
+  t.is(stuck(), 1)
+  output.close()
+})
+
+test('a player that still reports progress is not stuck', (t) => {
+  const { output, run, startTaking, stopTaking, stuck } = stuckSetup()
+  startTaking()
+  run(1)
+  stopTaking()
+  let read = 1
+  run(4, () => {
+    read += 0.05
+    output.syncToPlayer({ readSeconds: read })
+  })
+  t.is(stuck(), 0)
+  output.close()
 })
