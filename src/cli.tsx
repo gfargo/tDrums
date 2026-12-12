@@ -210,6 +210,13 @@ if (cli.input[0] === 'export') {
   fail(`Unknown command "${cli.input[0]}". Run tdrums --help.`)
 }
 
+if (
+  cli.flags.view !== undefined &&
+  !VIEWS.includes(cli.flags.view as (typeof VIEWS)[number])
+) {
+  fail(`--view needs one of: ${VIEWS.join(', ')}`)
+}
+
 const initialView = VIEWS.find((view) => view === cli.flags.view) ?? 'pads'
 
 const { output, problems } = await openOutput({
