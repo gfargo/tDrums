@@ -24,7 +24,7 @@ export const HELP_SECTIONS: ReadonlyArray<
     [
       ['1–8', 'switch pattern'],
       ['Shift+1–8', 'copy this pattern there'],
-      ['Arrows', 'move'],
+      ['Arrows', 'move (Shift ←→: a beat)'],
       ['. ,', 'step on/off, accent'],
       ['L  Shift+L', 'longer / shorter'],
       ['M  Backspace', 'mute / clear the row'],
@@ -34,8 +34,8 @@ export const HELP_SECTIONS: ReadonlyArray<
   [
     'Screens',
     [
-      ['Tab', 'Pads, Steps, Sounds'],
-      [', .', 'change a sound (Sounds)'],
+      ['Tab  Shift+Tab', 'next / previous screen'],
+      [', .', 'sound value (Shift: ×4)'],
       ['O', 'export WAV and MIDI'],
       ['Esc', 'silence, or close help'],
       ['?', 'this help'],

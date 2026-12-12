@@ -20,7 +20,12 @@ import {
   loadSampleDirectory,
   type SoundSet,
 } from './drums/sounds.js'
-import { patternToMidi, patternToWav } from './export.js'
+import {
+  exportFormat,
+  freeExportBase,
+  patternToMidi,
+  patternToWav,
+} from './export.js'
 import { DrumMachine } from './machine.js'
 import { checkSeconds, checkWholeNumber } from './options.js'
 import { clampTempo } from './sequencer/transport.js'
@@ -48,6 +53,7 @@ const cli = meow(
     --player         Custom command that plays a .wav file, e.g. "mpv {file}"
     --latency        Output latency in seconds, to line up recorded hits
     --loops          With export: how many times to play the pattern (default 1)
+    --force          With export: replace the file if it already exists
 
   Sound
     tDrums mixes its own audio and streams it to a player on your PATH:
@@ -85,6 +91,7 @@ ${HELP_SECTIONS.map(
       player: { type: 'string' },
       latency: { type: 'number' },
       loops: { type: 'number', default: 1 },
+      force: { type: 'boolean', default: false },
     },
   }
 )
@@ -162,19 +169,37 @@ const timestamp = () =>
     .replace('T', '-')
     .slice(0, 15)
 
-const writeExport = (file: string, current: Bank, sounds = kitFor(current)) => {
-  const data = file.toLowerCase().endsWith('.mid')
-    ? patternToMidi(current, current.current, cli.flags.loops)
-    : patternToWav(current, sounds, current.current, cli.flags.loops)
-  fs.writeFileSync(file, data)
+/**
+Write the pattern. `replace` false refuses to write over an existing file.
+*/
+const writeExport = (
+  file: string,
+  current: Bank,
+  { replace = false, sounds = kitFor(current) } = {}
+) => {
+  const data =
+    exportFormat(file) === 'mid'
+      ? patternToMidi(current, current.current, cli.flags.loops)
+      : patternToWav(current, sounds, current.current, cli.flags.loops)
+  fs.writeFileSync(file, data, { flag: replace ? 'w' : 'wx' })
 }
 
 if (cli.input[0] === 'export') {
   const file = path.resolve(
     cli.input[1] ?? `tdrums-pattern-${bank.current + 1}-${timestamp()}.wav`
   )
+  if (exportFormat(file) === undefined) {
+    fail(
+      `Can't export to ${path.basename(file)}: tDrums writes .wav or .mid files.`
+    )
+  }
+
+  if (!cli.flags.force && fs.existsSync(file)) {
+    fail(`${file} already exists. Add --force to replace it.`)
+  }
+
   try {
-    writeExport(file, bank)
+    writeExport(file, bank, { replace: cli.flags.force })
   } catch (error) {
     fail(`Couldn't write ${file}: ${(error as Error).message}`)
   }
@@ -183,6 +208,13 @@ if (cli.input[0] === 'export') {
   process.exit(0)
 } else if (cli.input.length > 0) {
   fail(`Unknown command "${cli.input[0]}". Run tdrums --help.`)
+}
+
+if (
+  cli.flags.view !== undefined &&
+  !VIEWS.includes(cli.flags.view as (typeof VIEWS)[number])
+) {
+  fail(`--view needs one of: ${VIEWS.join(', ')}`)
 }
 
 const initialView = VIEWS.find((view) => view === cli.flags.view) ?? 'pads'
@@ -250,9 +282,16 @@ showSaveProblem = (message) => {
 
 const onExport = () => {
   const current = machine.bank
-  const base = `tdrums-pattern-${current.current + 1}-${timestamp()}`
+  // Two presses in the same second get their own files.
+  const base = freeExportBase(
+    `tdrums-pattern-${current.current + 1}-${timestamp()}`,
+    ['wav', 'mid'],
+    (file) => fs.existsSync(path.resolve(file))
+  )
   try {
-    writeExport(path.resolve(`${base}.wav`), current, machine.soundSet)
+    writeExport(path.resolve(`${base}.wav`), current, {
+      sounds: machine.soundSet,
+    })
     writeExport(path.resolve(`${base}.mid`), current)
     return `Saved ${base}.wav and .mid in ${process.cwd()}`
   } catch (error) {

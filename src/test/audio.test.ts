@@ -18,6 +18,7 @@ import {
   filePlayers,
   parseFilePlayer,
   parseStreamPlayer,
+  splitCommand,
   soxProgress,
   streamPlayers,
 } from '../audio/players.js'
@@ -430,4 +431,31 @@ test('reads the progress SoX and ffplay print', (t) => {
   t.true(sox?.args(44_100, 2).includes('-S'))
   t.false(sox?.args(44_100, 2).includes('-q'))
   t.true(ffplay?.args(44_100, 2).includes('-stats'))
+})
+
+test('custom commands keep quoted words and backslash-escaped spaces together', (t) => {
+  t.deepEqual(splitCommand(`sh -c 'cat > /dev/null'`), [
+    'sh',
+    '-c',
+    'cat > /dev/null',
+  ])
+  t.deepEqual(splitCommand('"/Applications/My Player/play" -q'), [
+    '/Applications/My Player/play',
+    '-q',
+  ])
+  t.deepEqual(splitCommand(String.raw`/opt/my\ player "say \"hi\""`), [
+    '/opt/my player',
+    'say "hi"',
+  ])
+  t.deepEqual(splitCommand(String.raw`C:\Tools\mpv.exe {file}`), [
+    String.raw`C:\Tools\mpv.exe`,
+    '{file}',
+  ])
+  t.deepEqual(splitCommand(`  a  ''  b `), ['a', '', 'b'])
+})
+
+test('{file} is replaced inside a word too', (t) => {
+  const player = parseFilePlayer('"/opt/my player" --audio-file={file} -q')!
+  t.is(player.command, '/opt/my player')
+  t.deepEqual(player.args('x.wav'), ['--audio-file=x.wav', '-q'])
 })

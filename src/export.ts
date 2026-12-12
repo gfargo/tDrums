@@ -97,3 +97,42 @@ export const patternToMidi = (
     length: pattern.length * loops * stepTicks,
   })
 }
+
+export type ExportFormat = 'wav' | 'mid'
+
+/**
+The format a file name asks for, or undefined when tDrums can't write it.
+Only .wav and .mid are written; anything else would get WAV data under the
+wrong name.
+*/
+export const exportFormat = (file: string): ExportFormat | undefined => {
+  const extension = file.toLowerCase().split('.').at(-1)
+  if (!file.includes('.')) {
+    return undefined
+  }
+
+  return extension === 'wav' || extension === 'mid' ? extension : undefined
+}
+
+/**
+The first of `base`, `base-2`, `base-3`, ... for which none of
+`base.<extension>` exists yet, so two exports never write over each other.
+*/
+export const freeExportBase = (
+  base: string,
+  extensions: readonly string[],
+  exists: (file: string) => boolean
+): string => {
+  const free = (candidate: string) =>
+    extensions.every((extension) => !exists(`${candidate}.${extension}`))
+  if (free(base)) {
+    return base
+  }
+
+  let count = 2
+  while (!free(`${base}-${count}`)) {
+    count++
+  }
+
+  return `${base}-${count}`
+}

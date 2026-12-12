@@ -35,44 +35,95 @@ export const inlineKitLoader: KitLoader = {
 }
 
 /**
-Synthesizes on a worker thread, falling back to the calling thread if the
-worker can't start.
+The parts of a worker thread the loader uses, so tests can stand one in.
 */
-export const createWorkerKitLoader = (): KitLoader => {
-  let worker: Worker | undefined
+export type KitWorker = {
+  postMessage(name: string): void
+  on(event: 'message', listener: (message: KitWorkerMessage) => void): void
+  on(event: 'error', listener: (error: Error) => void): void
+  on(event: 'exit', listener: () => void): void
+  unref(): void
+  terminate(): unknown
+}
+
+type KitWorkerMessage = {
+  name: string
+  sounds?: SoundSet['sounds']
+  error?: string
+}
+
+const startKitWorker = (): KitWorker =>
+  new Worker(new URL('kit-worker.js', import.meta.url))
+
+/**
+Synthesizes on a worker thread, falling back to the calling thread if the
+worker can't start or stops. On that thread kits are made one at a time,
+each on its own timer tick, and only when someone is waiting for them, so
+the audio never stalls on a pile of kits made at once.
+*/
+export const createWorkerKitLoader = ({
+  startWorker = startKitWorker,
+}: { startWorker?: () => KitWorker } = {}): KitLoader => {
+  let worker: KitWorker | undefined
   let broken = false
+  let closed = false
+  let timer: NodeJS.Timeout | undefined
   const pending = new Map<string, Array<(set: SoundSet) => void>>()
 
-  const fallback = (name: string) => {
-    const waiting = pending.get(name) ?? []
-    pending.delete(name)
-    const kit = findKit(name)
-    if (!kit) {
-      return
-    }
-
-    const set = kitSounds(kit)
+  const resolveAll = (set: SoundSet) => {
+    const waiting = pending.get(set.name) ?? []
+    pending.delete(set.name)
     for (const resolve of waiting) {
       resolve(set)
     }
   }
 
-  const fail = () => {
-    broken = true
-    worker = undefined
-    // Deleting the entry being visited is safe while iterating a Map.
-    for (const name of pending.keys()) {
-      fallback(name)
+  // Make the next kit someone is waiting for, then come back for the rest.
+  const synthesizeNext = () => {
+    timer = undefined
+    if (closed) {
+      return
+    }
+
+    for (const [name, waiting] of pending) {
+      if (waiting.length === 0) {
+        // Only warmed: it gets made if it's ever picked.
+        pending.delete(name)
+        continue
+      }
+
+      const kit = findKit(name)
+      if (kit) {
+        resolveAll(kitSounds(kit))
+      } else {
+        pending.delete(name)
+      }
+
+      break
+    }
+
+    if (pending.size > 0) {
+      scheduleFallback()
     }
   }
 
-  const ensureWorker = (): Worker | undefined => {
+  const scheduleFallback = () => {
+    timer ??= setTimeout(synthesizeNext, 0)
+  }
+
+  const fail = () => {
+    broken = true
+    worker = undefined
+    scheduleFallback()
+  }
+
+  const ensureWorker = (): KitWorker | undefined => {
     if (worker !== undefined || broken) {
       return worker
     }
 
     try {
-      worker = new Worker(new URL('kit-worker.js', import.meta.url))
+      worker = startWorker()
     } catch {
       broken = true
       return undefined
@@ -80,29 +131,16 @@ export const createWorkerKitLoader = (): KitLoader => {
 
     // Don't keep the process alive just for this.
     worker.unref()
-    worker.on(
-      'message',
-      (message: {
-        name: string
-        sounds?: SoundSet['sounds']
-        error?: string
-      }) => {
-        if (!message.sounds) {
-          fallback(message.name)
-          return
-        }
-
-        const set = storeKitSounds({
-          name: message.name,
-          sounds: message.sounds,
-        })
-        const waiting = pending.get(message.name) ?? []
+    worker.on('message', (message) => {
+      if (message.sounds) {
+        resolveAll(
+          storeKitSounds({ name: message.name, sounds: message.sounds })
+        )
+      } else {
+        // Not a kit tDrums knows, so nobody can make it.
         pending.delete(message.name)
-        for (const resolve of waiting) {
-          resolve(set)
-        }
       }
-    )
+    })
     worker.on('error', fail)
     worker.on('exit', () => {
       if (pending.size > 0) {
@@ -124,12 +162,17 @@ export const createWorkerKitLoader = (): KitLoader => {
       return
     }
 
-    pending.set(kit.name, resolve ? [resolve] : [])
     const thread = ensureWorker()
+    if (!thread && !resolve) {
+      // No worker to warm it on: leave it until it's picked.
+      return
+    }
+
+    pending.set(kit.name, resolve ? [resolve] : [])
     if (thread) {
       thread.postMessage(kit.name)
     } else {
-      fallback(kit.name)
+      scheduleFallback()
     }
   }
 
@@ -152,6 +195,8 @@ export const createWorkerKitLoader = (): KitLoader => {
       }
     },
     close() {
+      closed = true
+      clearTimeout(timer)
       void worker?.terminate()
       worker = undefined
     },

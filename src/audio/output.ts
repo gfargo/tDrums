@@ -417,6 +417,64 @@ export type FileOutputOptions = {
   spawnProcess?: typeof spawn
 }
 
+const TEMP_PREFIX = 'tdrums-'
+const TEMP_WAV = /^[\w\-]+-[\da-f]{10}-\d+\.wav$/v
+
+const isRunning = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    // EPERM: it's running, as someone else.
+    return (error as NodeJS.ErrnoException).code === 'EPERM'
+  }
+}
+
+/**
+Remove the WAV folders that earlier runs left behind when they crashed.
+Only touches folders named like tDrums' own, whose process is gone, and
+that hold nothing but tDrums' WAV files.
+*/
+export const removeStaleWavFolders = (
+  root: string = os.tmpdir(),
+  running: (pid: number) => boolean = isRunning
+): string[] => {
+  const removed: string[] = []
+  let entries: fs.Dirent[]
+  try {
+    entries = fs.readdirSync(root, { withFileTypes: true })
+  } catch {
+    return removed
+  }
+
+  for (const entry of entries) {
+    const match = /^tdrums-(?<pid>[\da-z]+)$/v.exec(entry.name)
+    if (!match || !entry.isDirectory()) {
+      continue
+    }
+
+    const pid = Number.parseInt(match.groups!['pid']!, 36)
+    if (pid === process.pid || running(pid)) {
+      continue
+    }
+
+    const directory = path.join(root, entry.name)
+    try {
+      const files = fs.readdirSync(directory)
+      if (files.some((file) => !TEMP_WAV.test(file))) {
+        continue
+      }
+
+      fs.rmSync(directory, { recursive: true, force: true })
+      removed.push(directory)
+    } catch {
+      // Someone else's, or gone already.
+    }
+  }
+
+  return removed
+}
+
 /**
 Plays each hit by starting a player process on a WAV file. Each sound is
 written at a few levels, since most file players can't set a volume.
@@ -440,9 +498,13 @@ export class FileOutput implements AudioOutput {
     options: Omit<FileOutputOptions, 'player'> = {}
   ) {
     this.name = player.name
+    if (options.directory === undefined) {
+      removeStaleWavFolders()
+    }
+
     this.directory =
       options.directory ??
-      path.join(os.tmpdir(), `tdrums-${process.pid.toString(36)}`)
+      path.join(os.tmpdir(), `${TEMP_PREFIX}${process.pid.toString(36)}`)
     this.clock = options.clock ?? realClock
     this.timers = options.timers ?? realTimers
     this.maxProcesses = options.maxProcesses ?? 24
