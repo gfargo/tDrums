@@ -4,6 +4,11 @@ import path from 'node:path'
 import process from 'node:process'
 import { render } from 'ink'
 import { commandProblem } from '@gfargo/tsoundkit/players'
+import {
+  DEFAULT_UNDO_STEPS,
+  MAX_UNDO_STEPS,
+  undoBudgetProblem,
+} from '@gfargo/tsoundkit/undo'
 import meow from 'meow'
 import React from 'react'
 import { openOutput } from './audio/output.js'
@@ -54,6 +59,7 @@ const cli = meow(
     --player         Custom command that plays a .wav file, e.g. "mpv {file}"
     --latency        Output latency in seconds, to line up recorded hits
     --count-in       Bars of clicks before recording starts, 0-2 (default 1)
+    --undo           Recorded hits Shift+U can take back, 0-${MAX_UNDO_STEPS} (default ${DEFAULT_UNDO_STEPS})
     --loops          With export: how many times to play the pattern (default 1)
     --force          With export: replace the file if it already exists
 
@@ -94,6 +100,7 @@ ${HELP_SECTIONS.map(
       latency: { type: 'number' },
       loops: { type: 'number', default: 1 },
       countIn: { type: 'number', default: 1 },
+      undo: { type: 'number', default: DEFAULT_UNDO_STEPS },
       force: { type: 'boolean', default: false },
     },
   }
@@ -109,6 +116,7 @@ const flagProblem =
   checkWholeNumber('pattern', cli.flags.pattern, 1, PATTERN_SLOTS) ??
   checkWholeNumber('loops', cli.flags.loops, 1) ??
   checkWholeNumber('count-in', cli.flags.countIn, 0, 2) ??
+  undoBudgetProblem(cli.flags.undo) ??
   checkSeconds('latency', cli.flags.latency) ??
   commandProblem('--stream', cli.flags.stream) ??
   commandProblem('--player', cli.flags.player)
@@ -261,6 +269,7 @@ const machine = new DrumMachine({
   samples,
   kitLoader,
   countIn: cli.flags.countIn,
+  undoHits: cli.flags.undo,
   onBankChange(next) {
     latestBank = next
     clearTimeout(saveTimer)

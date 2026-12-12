@@ -29,7 +29,7 @@ export const HELP_SECTIONS: ReadonlyArray<
       ['. ,', 'step on/off, accent'],
       ['L  Shift+L', 'longer / shorter'],
       ['M  Backspace', 'mute / clear the row'],
-      ['U  Y', 'undo / redo'],
+      ['U  Y', 'undo / redo (Shift+U: last hit)'],
     ],
   ],
   [
