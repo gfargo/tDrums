@@ -13,6 +13,7 @@ export const HELP_SECTIONS: ReadonlyArray<
       ['QWER ASDF ZXCV', 'play (Shift: accent)'],
       ['Space', 'play / stop'],
       ['Enter', 'record what you play'],
+      ['I', 'count-in on / off'],
       ['- =', 'tempo (Shift: ±5)'],
       ['T', 'tap the tempo'],
       ['G  B  N', 'swing, click, repeat'],

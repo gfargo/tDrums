@@ -52,6 +52,7 @@ const cli = meow(
                      e.g. "pacat --raw --rate={rate} --channels={channels}"
     --player         Custom command that plays a .wav file, e.g. "mpv {file}"
     --latency        Output latency in seconds, to line up recorded hits
+    --count-in       Bars of clicks before recording starts, 0-2 (default 1)
     --loops          With export: how many times to play the pattern (default 1)
     --force          With export: replace the file if it already exists
 
@@ -91,6 +92,7 @@ ${HELP_SECTIONS.map(
       player: { type: 'string' },
       latency: { type: 'number' },
       loops: { type: 'number', default: 1 },
+      countIn: { type: 'number', default: 1 },
       force: { type: 'boolean', default: false },
     },
   }
@@ -105,6 +107,7 @@ const fail = (message: string): never => {
 const flagProblem =
   checkWholeNumber('pattern', cli.flags.pattern, 1, PATTERN_SLOTS) ??
   checkWholeNumber('loops', cli.flags.loops, 1) ??
+  checkWholeNumber('count-in', cli.flags.countIn, 0, 2) ??
   checkSeconds('latency', cli.flags.latency)
 if (flagProblem !== undefined) {
   fail(flagProblem)
@@ -254,6 +257,7 @@ const machine = new DrumMachine({
   bank,
   samples,
   kitLoader,
+  countIn: cli.flags.countIn,
   onBankChange(next) {
     latestBank = next
     clearTimeout(saveTimer)
