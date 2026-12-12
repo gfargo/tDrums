@@ -288,7 +288,12 @@ export default function App({
       </Box>
       {showHelp ? (
         <Box flexDirection="column" flexGrow={1} overflow="hidden">
-          <Help width={inner} height={height - 3} modeText={modeText[mode]} />
+          <Help
+            width={inner}
+            height={height - 3}
+            modeText={modeText[mode]}
+            syncText={state.sync}
+          />
         </Box>
       ) : (
         <>
@@ -339,17 +344,40 @@ export default function App({
         </>
       )}
       <Box flexDirection="column" flexShrink={0}>
-        <Text
-          wrap="truncate-end"
-          color={message === undefined ? undefined : 'yellow'}
-        >
-          {message ?? ' '}
-        </Text>
+        <MessageLine
+          message={message}
+          sync={showHelp ? undefined : state.sync}
+        />
         <Text dimColor wrap="truncate-end">
           {footer}
         </Text>
       </Box>
     </Box>
+  )
+}
+
+/**
+The latest message, or else how sync stands (help shows that itself).
+*/
+function MessageLine({
+  message,
+  sync = ' ',
+}: {
+  readonly message: string | undefined
+  readonly sync: string | undefined
+}) {
+  if (message !== undefined) {
+    return (
+      <Text wrap="truncate-end" color="yellow">
+        {message}
+      </Text>
+    )
+  }
+
+  return (
+    <Text dimColor wrap="truncate-end">
+      {sync}
+    </Text>
   )
 }
 

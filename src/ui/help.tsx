@@ -50,6 +50,10 @@ export type HelpProps = {
   readonly width: number
   readonly height: number
   readonly modeText: string
+  /**
+  How the link to the other apps stands, with `--sync`.
+  */
+  readonly syncText?: string
 }
 
 type Row = {
@@ -123,9 +127,12 @@ export const helpColumns = (
 /**
 Every key, in as many columns as the window allows.
 */
-export default function Help({ width, height, modeText }: HelpProps) {
-  // The last line says how key releases are being read.
-  const { columns } = helpColumns(width, height - 1)
+export default function Help({ width, height, modeText, syncText }: HelpProps) {
+  // The last lines say how key releases are being read, and how sync stands.
+  const { columns } = helpColumns(
+    width,
+    height - (syncText === undefined ? 1 : 2)
+  )
   const columnWidth = Math.floor(width / Math.max(1, columns.length))
   return (
     <Box flexDirection="column">
@@ -157,6 +164,11 @@ export default function Help({ width, height, modeText }: HelpProps) {
       <Text dimColor wrap="truncate-end">
         Key release: {modeText}
       </Text>
+      {syncText === undefined ? null : (
+        <Text dimColor wrap="truncate-end">
+          {syncText}; tempo changes reach every app
+        </Text>
+      )}
     </Box>
   )
 }

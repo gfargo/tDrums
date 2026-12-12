@@ -13,7 +13,7 @@ const problem = launchProblem({
   stdoutIsTerminal: process.stdout.isTTY === true,
   // `export` prints or writes a file and exits, so it works in a script.
   plainCommands: ['export'],
-  booleanFlags: ['--force'],
+  booleanFlags: ['--force', '--sync'],
 })
 if (problem === undefined) {
   await import('./cli.js')
