@@ -56,6 +56,11 @@ export type MachineState = {
   A short status message, such as where an export went.
   */
   readonly message: string | undefined
+  /**
+  The player sound goes to now, when it has changed since start-up
+  ("stopped" when there's none left).
+  */
+  readonly outputName: string | undefined
 }
 
 export type MachineOptions = {
@@ -138,6 +143,7 @@ export class DrumMachine {
       canUndo: false,
       canRedo: false,
       message: undefined,
+      outputName: undefined,
     }
     this.transport = new Transport({
       clock: () => this.output.now(),
@@ -494,6 +500,13 @@ export class DrumMachine {
     this.undoStack.push(this.bank)
     this.takeStarted = false
     this.restore(next)
+  }
+
+  /**
+  Show that sound moved to another player, or stopped (`undefined`).
+  */
+  setOutputName(name = 'stopped'): void {
+    this.set({ outputName: name })
   }
 
   showMessage(message: string, seconds = 3): void {

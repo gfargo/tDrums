@@ -118,11 +118,12 @@ export default function App({
       ? state.step
       : undefined
 
-  let soundText = `sound: ${outputName}`
+  const playerName = state.outputName ?? outputName
+  let soundText = `sound: ${playerName}`
   if (outputKind === 'silent') {
     soundText = 'sound: off (see --help)'
   } else if (outputKind === 'file') {
-    soundText = `sound: ${outputName} (loose timing)`
+    soundText = `sound: ${playerName} (loose timing)`
   }
 
   let main: React.ReactNode
