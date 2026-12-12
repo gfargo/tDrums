@@ -130,6 +130,7 @@ export class DrumMachine {
   private readonly pendingTimers = new Set<unknown>()
   private readonly held = new Map<number, Level>()
   private readonly tuned = new TunedSounds()
+  private readonly tuningTimers = new Set<unknown>()
   private readonly skipOnce = new Set<string>()
   private readonly stepPatterns = new Map<
     number,
@@ -592,6 +593,11 @@ export class DrumMachine {
     this.disposed = true
     this.transport.stop()
     this.clearPending()
+    for (const handle of this.tuningTimers) {
+      this.timers.clear(handle)
+    }
+
+    this.tuningTimers.clear()
     this.timers.clear(this.messageTimer)
     for (const timer of this.flashTimers.values()) {
       this.timers.clear(timer)
@@ -815,13 +821,35 @@ export class DrumMachine {
 
   private loadSound(track: number): void {
     const pad = PADS[track]!
-    this.output.load(
-      pad.id,
-      shapeSound(
-        this.soundSet.sounds[pad.id],
-        this.bank.pads[pad.id],
-        this.tuned
-      )
+    const sound = this.soundSet.sounds[pad.id]
+    const settings = this.bank.pads[pad.id]
+    if (this.tuned.ready(sound, settings.tune)) {
+      this.output.load(pad.id, shapeSound(sound, settings, this.tuned))
+      return
+    }
+
+    // A long sound is tuned bit by bit, so the player never runs dry. The pad
+    // keeps its last sound until then.
+    this.tuned.make(
+      sound,
+      settings.tune,
+      (step) => {
+        const handle = this.timers.set(() => {
+          this.tuningTimers.delete(handle)
+          step()
+        }, 0)
+        this.tuningTimers.add(handle)
+      },
+      () => {
+        const now = this.bank.pads[pad.id]
+        if (
+          !this.disposed &&
+          this.soundSet.sounds[pad.id] === sound &&
+          now.tune === settings.tune
+        ) {
+          this.output.load(pad.id, shapeSound(sound, now, this.tuned))
+        }
+      }
     )
   }
 
