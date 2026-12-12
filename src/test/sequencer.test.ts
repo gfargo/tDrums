@@ -338,3 +338,39 @@ test('MIDI note-offs come before note-ons at the same tick', (t) => {
   t.true(firstOff > 0)
   t.true(firstOff < secondOn)
 })
+
+test('a MIDI export ends at the end of the pattern, not the last note', (t) => {
+  // One kick on the first step of 16: the track should still last 2 loops.
+  const midi = [...patternToMidi(createBank(), 0, 2)]
+  let index = 22
+  let tick = 0
+  let end = -1
+  const readLength = () => {
+    let value = 0
+    let byte: number
+    do {
+      byte = midi[index++]!
+      value = value * 128 + (byte % 128)
+    } while (byte >= 128)
+
+    return value
+  }
+
+  while (index < midi.length) {
+    tick += readLength()
+    if (midi[index] === 0xff) {
+      const type = midi[index + 1]
+      index += 2
+      const length = readLength()
+      index += length
+      if (type === 0x2f) {
+        end = tick
+      }
+    } else {
+      index += 3
+    }
+  }
+
+  const pattern = createBank().patterns[0]!
+  t.is(end, pattern.length * 2 * 24)
+})
