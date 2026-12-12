@@ -371,6 +371,9 @@ export class Controls {
       n() {
         machine.toggleNoteRepeat()
       },
+      i() {
+        machine.toggleCountIn()
+      },
       m() {
         machine.toggleMute(cursor.track)
       },

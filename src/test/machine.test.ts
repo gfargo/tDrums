@@ -15,7 +15,11 @@ const SNARE = PADS.findIndex((pad) => pad.id === 'snare')
 /**
 120 BPM, so a sixteenth step is 125 ms.
 */
-const setup = (change: (bank: Bank) => Bank = (bank) => bank, latency = 0) => {
+const setup = (
+  change: (bank: Bank) => Bank = (bank) => bank,
+  latency = 0,
+  countIn = 0
+) => {
   const time = new FakeTime()
   const output = new RecordingOutput(time.clock, latency)
   const saved: Bank[] = []
@@ -25,6 +29,7 @@ const setup = (change: (bank: Bank) => Bank = (bank) => bank, latency = 0) => {
     bank,
     timers: time.timers,
     lookahead: 0.1,
+    countIn,
     onBankChange(next) {
       saved.push(next)
     },
@@ -324,4 +329,71 @@ test('panic silences everything', (t) => {
   const { output, machine } = setup()
   machine.panic()
   t.is(output.stopped, 1)
+})
+
+test('recording from stopped counts in a bar, then records from the downbeat', (t) => {
+  const { output, machine, time } = setup(
+    withPattern({ [KICK]: 'x.......' }),
+    0,
+    1
+  )
+  machine.toggleRecord()
+  t.true(machine.getState().playing)
+  t.is(machine.getState().countingIn, 4)
+  t.is(machine.getState().takeBar, undefined)
+  // Beats at 0.03, 0.53, 1.03 and 1.53 s; the pattern starts at 2.03 s.
+  time.advance(0.6)
+  t.is(machine.getState().countingIn, 3)
+  // A hit during the count-in isn't recorded.
+  machine.padDown(SNARE)
+  t.is(getStep(machine.currentPattern, SNARE, 0), 0)
+  t.is(getStep(machine.currentPattern, SNARE, 4), 0)
+  time.advance(1)
+  t.is(machine.getState().countingIn, 1)
+  t.deepEqual(
+    output.ids().filter((id) => id !== 'snare'),
+    ['click-high', 'click-low', 'click-low', 'click-low']
+  )
+  // Slightly early for the downbeat still lands on it.
+  time.advance(0.4)
+  machine.padDown(SNARE)
+  t.is(getStep(machine.currentPattern, SNARE, 0), 2)
+  time.advance(0.1)
+  t.is(machine.getState().countingIn, undefined)
+  t.is(machine.getState().step, 0)
+  t.is(machine.getState().takeBar, 1)
+  t.true(output.ids().includes('kick'))
+  // Eight steps of pattern later, the take is in its second bar.
+  time.advance(2)
+  t.is(machine.getState().takeBar, 2)
+})
+
+test('the count-in can be two bars, turned off, or called off', (t) => {
+  const two = setup(withPattern({}), 0, 2)
+  two.machine.toggleRecord()
+  t.is(two.machine.getState().countingIn, 8)
+  // REC again during the count-in stops before anything plays.
+  two.machine.toggleRecord()
+  t.false(two.machine.getState().playing)
+  t.false(two.machine.getState().recording)
+  t.is(two.machine.getState().countingIn, undefined)
+
+  const { machine } = setup(withPattern({}), 0, 1)
+  machine.toggleCountIn()
+  t.is(machine.getState().countIn, 0)
+  machine.toggleRecord()
+  t.is(machine.getState().countingIn, undefined)
+  machine.stop()
+  machine.toggleCountIn()
+  t.is(machine.getState().countIn, 1)
+  // REC stays armed after stop, so play counts in again.
+  t.true(machine.getState().recording)
+  machine.play()
+  t.is(machine.getState().countingIn, 4)
+})
+
+test('playing without REC armed never counts in', (t) => {
+  const { machine } = setup(withPattern({}), 0, 1)
+  machine.play()
+  t.is(machine.getState().countingIn, undefined)
 })
