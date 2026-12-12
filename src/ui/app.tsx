@@ -6,7 +6,7 @@ import React, {
   useSyncExternalStore,
 } from 'react'
 import type { InputMode } from '../input/key-tracker.js'
-import type { DrumMachine } from '../machine.js'
+import type { DrumMachine, MachineState } from '../machine.js'
 import { isEmpty, STEPS_PER_BEAT } from '../sequencer/pattern.js'
 import { CannotSuspendError, suspendToShell } from '../terminal.js'
 import { Controls, VIEWS, type View } from './controls.js'
@@ -266,11 +266,7 @@ export default function App({
             {'  '}
             <Text bold>{bank.tempo}</Text> BPM
           </Text>
-          {state.recording ? (
-            <Text bold color="red">
-              {'  ● REC'}
-            </Text>
-          ) : null}
+          <RecordMark state={state} />
           {state.metronome ? <Text color="yellow">{'  click'}</Text> : null}
           {state.noteRepeat ? <Text color="magenta">{'  repeat'}</Text> : null}
           {bank.swing === 50 && inner < 70 ? null : (
@@ -371,4 +367,33 @@ const NARROW_FOOTER: Record<View, string> = {
   pads: 'Space play  Enter rec  Tab view  ? help',
   steps: '. step  , accent  M mute  Tab  ? help',
   sounds: '←→ setting  , . change  Tab  ? help',
+}
+
+/**
+REC in the header, with the beats left while counting in.
+*/
+const RecordMark = ({ state }: { readonly state: MachineState }) => {
+  if (!state.recording) {
+    return null
+  }
+
+  if (state.countingIn !== undefined) {
+    return (
+      <Text>
+        <Text bold color="red">
+          {'  ● REC'}
+        </Text>
+        <Text bold color="yellow">
+          {'  count-in '}
+          {state.countingIn}
+        </Text>
+      </Text>
+    )
+  }
+
+  return (
+    <Text bold color="red">
+      {'  ● REC'}
+    </Text>
+  )
 }

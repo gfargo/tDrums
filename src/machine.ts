@@ -34,6 +34,15 @@ export type MachineState = {
   readonly metronome: boolean
   readonly noteRepeat: boolean
   /**
+  Bars of clicks before recording starts, when play starts with REC armed
+  (0 for none).
+  */
+  readonly countIn: number
+  /**
+  Beats left in the count-in being heard, or undefined when not counting.
+  */
+  readonly countingIn: number | undefined
+  /**
   The step being heard right now, or undefined when stopped.
   */
   readonly step: number | undefined
@@ -81,7 +90,15 @@ export type MachineOptions = {
   Seconds to look ahead when scheduling steps.
   */
   lookahead?: number
+  /**
+  Bars to count in before recording, 0 to 2. Defaults to 1.
+  */
+  countIn?: number
 }
+
+export const COUNT_IN_BARS = [0, 1, 2] as const
+const BEATS_PER_BAR = 4
+const STEPS_PER_BAR = STEPS_PER_BEAT * BEATS_PER_BAR
 
 export const SWING_STEPS = [50, 54, 58, 62, 66, 70] as const
 const FLASH_SECONDS = 0.09
@@ -115,6 +132,10 @@ export class DrumMachine {
   private position = 0
   private schedulingPattern = 0
   private takeStarted = false
+  // Transport steps of clicks before the pattern, for this run.
+  private countInSteps = 0
+  // What the count-in key turns back on.
+  private readonly countInWhenOn: number
   private taps: number[] = []
   private messageTimer: unknown
   private disposed = false
@@ -125,6 +146,8 @@ export class DrumMachine {
     this.samples = options.samples
     this.kitLoader = options.kitLoader ?? inlineKitLoader
     this.onBankChange = options.onBankChange ?? (() => undefined)
+    const countIn = clampCountIn(options.countIn ?? 1)
+    this.countInWhenOn = countIn > 0 ? countIn : 1
     const { bank } = options
     const kit = findKit(bank.kit) ?? KITS[0]!
     this.sounds = this.samples ?? kitSounds(kit)
@@ -135,6 +158,8 @@ export class DrumMachine {
       recording: false,
       metronome: false,
       noteRepeat: false,
+      countIn,
+      countingIn: undefined,
       step: undefined,
       playingPattern: bank.current,
       queued: undefined,
@@ -229,11 +254,18 @@ export class DrumMachine {
 
     this.position = 0
     this.takeStarted = false
+    // With REC armed, a bar of clicks first, so the take starts on the
+    // downbeat.
+    this.countInSteps = this.state.recording
+      ? this.state.countIn * STEPS_PER_BAR
+      : 0
     this.schedulingPattern = this.state.queued ?? this.bank.current
     this.stepPatterns.clear()
     this.skipOnce.clear()
     this.set({
       playing: true,
+      countingIn:
+        this.countInSteps > 0 ? this.countInSteps / STEPS_PER_BEAT : undefined,
       playingPattern: this.schedulingPattern,
       queued: undefined,
       bank: { ...this.bank, current: this.schedulingPattern },
@@ -250,7 +282,13 @@ export class DrumMachine {
     this.clearPending()
     // The next hits recorded start a new take with its own undo step.
     this.takeStarted = false
-    this.set({ playing: false, step: undefined, queued: undefined })
+    this.countInSteps = 0
+    this.set({
+      playing: false,
+      step: undefined,
+      queued: undefined,
+      countingIn: undefined,
+    })
   }
 
   togglePlay(): void {
@@ -271,11 +309,29 @@ export class DrumMachine {
 
   toggleRecord(): void {
     const recording = !this.state.recording
+    if (!recording && this.state.countingIn !== undefined) {
+      // Called off during the count-in: nothing was going to play yet.
+      this.set({ recording })
+      this.stop()
+      return
+    }
+
     this.takeStarted = false
     this.set({ recording })
     if (recording && !this.state.playing) {
       this.play()
     }
+  }
+
+  /**
+  Turn the count-in on or off.
+  */
+  toggleCountIn(): void {
+    const countIn = this.state.countIn > 0 ? 0 : this.countInWhenOn
+    this.set({ countIn })
+    this.showMessage(
+      countIn > 0 ? `Count-in: ${plural(countIn, 'bar')}` : 'Count-in off'
+    )
   }
 
   toggleMetronome(): void {
@@ -532,6 +588,11 @@ export class DrumMachine {
   // Internals --------------------------------------------------------------
 
   private scheduleStep(index: number, time: number): void {
+    if (index < this.countInSteps) {
+      this.scheduleCountIn(index, time)
+      return
+    }
+
     let { length } = this.bank.patterns[this.schedulingPattern]!
     if (this.position >= length) {
       this.position = 0
@@ -589,7 +650,11 @@ export class DrumMachine {
           return
         }
 
-        this.set({ step, playingPattern: patternIndex })
+        this.set({
+          step,
+          playingPattern: patternIndex,
+          countingIn: undefined,
+        })
       },
       Math.max(0, delay)
     )
@@ -602,11 +667,36 @@ export class DrumMachine {
     }
   }
 
+  private scheduleCountIn(index: number, time: number): void {
+    if (index % STEPS_PER_BEAT !== 0) {
+      return
+    }
+
+    this.output.play(
+      index % STEPS_PER_BAR === 0 ? 'click-high' : 'click-low',
+      time,
+      { gain: 0.6 }
+    )
+    const beatsLeft = (this.countInSteps - index) / STEPS_PER_BEAT
+    const delay = (time - this.output.now() + this.output.latency) * 1000
+    const handle = this.timers.set(
+      () => {
+        this.pendingTimers.delete(handle)
+        if (this.state.playing) {
+          this.set({ countingIn: beatsLeft })
+        }
+      },
+      Math.max(0, delay)
+    )
+    this.pendingTimers.add(handle)
+  }
+
   private recordHit(track: number, level: Level, now: number): void {
     // The player heard the beat `latency` after it was scheduled, and played
     // along with what they heard.
     const nearest = this.transport.nearestStep(now - this.output.latency)
-    if (!nearest) {
+    if (!nearest || nearest.index < this.countInSteps) {
+      // Nothing to record into during the count-in.
       return
     }
 
@@ -772,3 +862,9 @@ const skipKey = (pattern: number, track: number, step: number) =>
 
 const clampNumber = (value: number, min: number, max: number) =>
   Math.max(min, Math.min(max, value))
+
+export const clampCountIn = (bars: number): number =>
+  Math.max(0, Math.min(COUNT_IN_BARS.at(-1)!, Math.round(bars)))
+
+const plural = (count: number, word: string) =>
+  `${count} ${word}${count === 1 ? '' : 's'}`

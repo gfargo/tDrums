@@ -299,3 +299,16 @@ test('the start-up notice goes at the first key or after a while', async (t) => 
   t.false(second.lastFrame()?.includes('Sound: pacat failed'))
   second.unmount()
 })
+
+test('the header counts in before recording', async (t) => {
+  const { lastFrame, machine, time, unmount } = renderApp()
+  machine.toggleRecord()
+  await delay(20)
+  t.regex(lastFrame()!, /● REC {2}count-in 4/v)
+  // The count-in bar ends and recording starts on the downbeat.
+  time.advance(2.6)
+  await delay(20)
+  t.notRegex(lastFrame()!, /count-in/v)
+  t.regex(lastFrame()!, /● REC/v)
+  unmount()
+})

@@ -49,6 +49,7 @@ Hold `Shift` while you hit a pad for an accent.
 | --------------------------- | ------------------------------------------------------------ |
 | `Space`                     | Play or stop the pattern                                     |
 | `Enter`                     | Record what you play into the pattern, quantized to the grid |
+| `I`                         | Count-in before recording on or off                          |
 | `1`–`8` / `Shift+1`–`8`     | Switch pattern when this one ends / copy this pattern        |
 | `-` `=` (`Shift`: ±5) / `T` | Tempo down, up / tap tempo                                   |
 | `G`                         | Swing                                                        |
@@ -84,6 +85,10 @@ Hold `Shift` while you hit a pad for an accent.
 The line at the bottom always shows the keys for the screen you're on, and `?` swaps the screen for the full list. In narrow windows the step grid draws one column per step and Sounds shows one setting at a time. tDrums needs at least 44×18; anything smaller shows a note asking for more room while the beat keeps going.
 
 Set `NO_COLOR` to draw without colors. Hits, the cursor and the chosen setting then show in reverse video instead.
+
+### Recording
+
+Press `Enter` to arm recording. From a stop, tDrums counts you in with a bar of clicks first (the header shows the beats left) and starts recording on the downbeat; press `Enter` again during the count-in to call it off. `I` turns the count-in on or off, and `--count-in 2` makes it two bars.
 
 Press `?` at any time for the full list of keys:
 
@@ -130,6 +135,7 @@ Point `--samples` at a folder of WAV files and tDrums uses them in place of the 
 --stream         Custom command that plays raw audio from stdin
 --player         Custom command that plays a .wav file
 --latency        Output latency in seconds, to line up recorded hits
+--count-in       Bars of clicks before recording starts, 0-2 (default 1)
 --loops          With export: how many times to play the pattern (default 1)
 --force          With export: replace the file if it already exists
 ```
