@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0](https://github.com/gfargo/tDrums/compare/v0.5.0...v0.6.0) (2026-12-12)
+
+
+### 🌟 New Features
+
+* play in time with the other apps (--sync) ([1735f47](https://github.com/gfargo/tDrums/commit/1735f47a26fd44e4aab13f2419e947185015ee9d))
+
+
+### 🐞 Bug Fixes
+
+* **deps:** use tSoundKit 0.4.0 for the sync link ([e59229b](https://github.com/gfargo/tDrums/commit/e59229be97275a07f6780ccd59686585c7545065))
+
 ## [0.5.0](https://github.com/gfargo/tDrums/compare/v0.4.0...v0.5.0) (2026-12-12)
 
 
