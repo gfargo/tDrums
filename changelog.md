@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0](https://github.com/gfargo/tDrums/compare/v0.3.1...v0.4.0) (2026-12-12)
+
+
+### 🌟 New Features
+
+* take back recorded hits one at a time ([231bc8e](https://github.com/gfargo/tDrums/commit/231bc8e017170bb8dd939c17f8c6220585ad179e))
+* take back recorded hits one at a time with Shift+U ([b15885f](https://github.com/gfargo/tDrums/commit/b15885f1a5831dd8867888c9122e0b9c3de92564))
+
 ## [0.3.1](https://github.com/gfargo/tDrums/compare/v0.3.0...v0.3.1) (2026-12-12)
 
 
