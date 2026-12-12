@@ -5,14 +5,14 @@ import React, {
   useState,
   useSyncExternalStore,
 } from 'react'
-import type { InputMode } from '../input/key-tracker.js'
+import type { InputMode } from '@gfargo/tsoundkit/key-tracker'
+import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
+import { Box, Text } from '@gfargo/tsoundkit/ink'
 import type { DrumMachine, MachineState } from '../machine.js'
 import { isEmpty, STEPS_PER_BEAT } from '../sequencer/pattern.js'
-import { CannotSuspendError, suspendToShell } from '../terminal.js'
 import { Controls, VIEWS, type View } from './controls.js'
 import Grid, { gridWidth } from './grid.js'
 import Help from './help.js'
-import { Box, Text } from './ink.js'
 import Pads from './pads.js'
 import Sounds, { SOUNDS_WIDTH } from './sounds.js'
 

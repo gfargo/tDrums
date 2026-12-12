@@ -5,7 +5,6 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
-import { CHANNELS, Mixer, type PlayOptions } from './mixer.js'
 import {
   filePlayers,
   isOnPath,
@@ -15,8 +14,9 @@ import {
   type PlayerProgress,
   type FilePlayer,
   type StreamPlayer,
-} from './players.js'
-import { encodeWav, toInt16 } from './wav.js'
+} from '@gfargo/tsoundkit/players'
+import { encodeWav, toInt16 } from '@gfargo/tsoundkit/wav'
+import { CHANNELS, Mixer, type PlayOptions } from './mixer.js'
 
 export const SAMPLE_RATE = 44_100
 
@@ -732,7 +732,7 @@ export const openOutput = async (
     streamCandidates.push(custom)
   } else if (options.fileCommand === undefined) {
     streamCandidates.push(
-      ...streamPlayers(platform).filter(
+      ...streamPlayers(platform, 'tDrums').filter(
         (player) => prefer === undefined || player.name === prefer
       )
     )

@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { render } from 'ink'
+import { commandProblem } from '@gfargo/tsoundkit/players'
 import meow from 'meow'
 import React from 'react'
 import { openOutput } from './audio/output.js'
@@ -108,7 +109,9 @@ const flagProblem =
   checkWholeNumber('pattern', cli.flags.pattern, 1, PATTERN_SLOTS) ??
   checkWholeNumber('loops', cli.flags.loops, 1) ??
   checkWholeNumber('count-in', cli.flags.countIn, 0, 2) ??
-  checkSeconds('latency', cli.flags.latency)
+  checkSeconds('latency', cli.flags.latency) ??
+  commandProblem('--stream', cli.flags.stream) ??
+  commandProblem('--player', cli.flags.player)
 if (flagProblem !== undefined) {
   fail(flagProblem)
 }

@@ -1,4 +1,6 @@
 import React from 'react'
+import { noColor } from '@gfargo/tsoundkit/terminal'
+import { Box, Text } from '@gfargo/tsoundkit/ink'
 import { PADS, type PadId } from '../drums/pads.js'
 import type { PadSettings } from '../drums/sounds.js'
 import {
@@ -7,8 +9,6 @@ import {
   type Level,
   type Pattern,
 } from '../sequencer/pattern.js'
-import { noColor } from '../terminal.js'
-import { Box, Text } from './ink.js'
 import { FAMILY_BRIGHT, FAMILY_COLOR } from './theme.js'
 
 const GLYPH: Record<Level, string> = { 0: '··', 1: '░░', 2: '▓▓', 3: '██' }

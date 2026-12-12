@@ -1,8 +1,8 @@
 import type { Key } from 'ink'
+import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
+import { normalizeKey, type KeyPress } from '@gfargo/tsoundkit/keys'
 import { PATTERN_SLOTS } from '../bank.js'
 import { PADS, trackForKey } from '../drums/pads.js'
-import { KeyTracker, type InputMode } from '../input/key-tracker.js'
-import { normalizeKey, type KeyPress } from '../input/keys.js'
 import type { DrumMachine } from '../machine.js'
 import { STEPS_PER_BEAT } from '../sequencer/pattern.js'
 import {

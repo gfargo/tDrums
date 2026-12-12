@@ -1,6 +1,7 @@
 import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
+import type { KeyPress } from '@gfargo/tsoundkit/keys'
 import { createBank } from '../bank.js'
 import { PADS } from '../drums/pads.js'
 import { DrumMachine } from '../machine.js'
@@ -9,7 +10,6 @@ import App from '../ui/app.js'
 import Grid, { gridWidth } from '../ui/grid.js'
 import { padLabel } from '../ui/pads.js'
 import { Controls } from '../ui/controls.js'
-import type { KeyPress } from '../input/keys.js'
 import { FakeTime, RecordingOutput } from './helpers.js'
 
 const KICK = PADS.findIndex((pad) => pad.id === 'kick')

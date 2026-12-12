@@ -4,13 +4,13 @@ import os from 'node:os'
 import path from 'node:path'
 import type { spawn } from 'node:child_process'
 import test from 'ava'
+import { decodeWav } from '@gfargo/tsoundkit/wav'
 import {
   FileOutput,
   openOutput,
   removeStaleWavFolders,
   SilentOutput,
 } from '../audio/output.js'
-import { decodeWav } from '../audio/wav.js'
 import { FakeTime } from './helpers.js'
 
 const fakeSpawn = () => {

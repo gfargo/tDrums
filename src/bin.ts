@@ -1,22 +1,23 @@
 #!/usr/bin/env node
 import process from 'node:process'
+import { launchProblem } from '@gfargo/tsoundkit/launch'
 
 // React runs in production mode unless asked otherwise. Tests import the app
 // directly and keep development mode.
 process.env['NODE_ENV'] ??= 'production'
 
-// Commands that print and exit, and so work without a terminal.
-const HEADLESS_COMMANDS = new Set(['export'])
-const HEADLESS_FLAGS = new Set(['--help', '--version'])
-
-const argv = process.argv.slice(2)
-const headless = argv.some(
-  (argument) => HEADLESS_FLAGS.has(argument) || HEADLESS_COMMANDS.has(argument)
-)
-
-if (!headless && (!process.stdin.isTTY || !process.stdout.isTTY)) {
-  console.error('tdrums needs an interactive terminal')
-  process.exit(1)
+const problem = launchProblem({
+  name: 'tdrums',
+  words: process.argv.slice(2),
+  stdinIsTerminal: process.stdin.isTTY === true,
+  stdoutIsTerminal: process.stdout.isTTY === true,
+  // `export` prints or writes a file and exits, so it works in a script.
+  plainCommands: ['export'],
+  booleanFlags: ['--force'],
+})
+if (problem === undefined) {
+  await import('./cli.js')
+} else {
+  console.error(problem)
+  process.exitCode = 1
 }
-
-await import('./cli.js')
