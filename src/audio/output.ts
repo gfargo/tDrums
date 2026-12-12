@@ -12,6 +12,7 @@ import {
   parseFilePlayer,
   parseStreamPlayer,
   streamPlayers,
+  type PlayerProgress,
   type FilePlayer,
   type StreamPlayer,
 } from './players.js'
@@ -20,6 +21,33 @@ import { encodeWav, toInt16 } from './wav.js'
 export const SAMPLE_RATE = 44_100
 
 export type Clock = () => number
+
+/**
+How far a player may run ahead of the clock (short of audio) before the
+clock jumps forward to match. Reports come every few hundredths of a
+second, so this keeps small jitter from moving the clock.
+*/
+const PLAYER_SYNC_TOLERANCE = 0.02
+
+/**
+How much audio may wait in front of a player beyond the lead before the
+clock pulls back to drain it.
+*/
+const PLAYER_BACKLOG_TOLERANCE = 0.06
+
+/**
+How much audio, besides the lead, tDrums keeps waiting for a player past
+what it says it has read. With less, SoX's sound broke up on a busy test
+machine.
+*/
+export const READ_HEADROOM = 0.09
+
+/**
+How far ahead of the second a player is playing tDrums writes, when the
+player reports that rather than how much it has read: enough for its sound
+device and the next chunk it decodes, so it never runs dry.
+*/
+export const PLAY_HEADROOM = 0.12
 
 export type Timers = {
   set: (callback: () => void, ms: number) => unknown
@@ -154,6 +182,29 @@ export class StreamOutput implements AudioOutput {
   close(): void {
     this.timers.clearRepeat(this.interval)
     this.sink.close()
+  }
+
+  /**
+  Line the clock up with how far the player has really got. The clock
+  otherwise runs on wall time alone, so audio written before the player
+  starts reading, or while it falls behind, waits in the pipe for good and
+  every sound plays that much late.
+  */
+  syncToPlayer(progress: PlayerProgress): void {
+    const playerSeconds =
+      'readSeconds' in progress
+        ? progress.readSeconds + READ_HEADROOM
+        : 'playingSeconds' in progress
+          ? progress.playingSeconds + PLAY_HEADROOM
+          : (this.mixer.frame - progress.queuedBytes / (CHANNELS * 2)) /
+            this.sampleRate
+    const drift = playerSeconds - this.now()
+    // Catch up at once when the player is short of audio, but pull back only
+    // from a real pile-up: nudging back on every report starves the player
+    // in between and the sound breaks up.
+    if (drift > PLAYER_SYNC_TOLERANCE || drift < -PLAYER_BACKLOG_TOLERANCE) {
+      this.startedAt = this.clock() - playerSeconds
+    }
   }
 
   /**
@@ -557,9 +608,19 @@ const startStreamPlayer = async (
     }
 
     let errorText = ''
+    let partial = ''
     child.stderr?.setEncoding('utf8')
     child.stderr?.on('data', (chunk: string) => {
-      errorText += chunk
+      const lines = (partial + chunk).split(/[\n\r]/v)
+      partial = lines.pop() ?? ''
+      for (const line of lines) {
+        const progress = player.progress?.(line)
+        if (progress) {
+          output.syncToPlayer(progress)
+        } else if (!settled && line.trim() !== '') {
+          errorText += line + '\n'
+        }
+      }
     })
 
     let settled = false
@@ -585,7 +646,8 @@ const startStreamPlayer = async (
       fail(error.message)
     })
     child.once('exit', (code) => {
-      const reason = errorText.trim().split('\n', 1)[0]
+      const lines = errorText.trim().split('\n')
+      const reason = lines.find((line) => /fail|error/iv.test(line)) ?? lines[0]
       fail(
         reason === undefined || reason === ''
           ? `quit with code ${String(code)}`
@@ -595,8 +657,6 @@ const startStreamPlayer = async (
 
     const timer = setTimeout(() => {
       settled = true
-      child.stderr?.removeAllListeners('data')
-      child.stderr?.resume()
       child.once('exit', () => {
         output.onProblem?.(`${player.name} stopped, so there's no sound`)
       })
