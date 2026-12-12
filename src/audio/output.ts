@@ -117,8 +117,22 @@ Something that takes raw 16-bit audio: normally a player's standard input.
 export type Sink = {
   write(chunk: Uint8Array): boolean
   onDrain(callback: () => void): void
+  /**
+  Stop the player now, dropping what it still holds.
+  */
   close(): void
+  /**
+  End the stream but let the player play what it holds, so a fade written
+  last is heard. Sinks without it are closed instead.
+  */
+  finish?(): void
 }
+
+/**
+Seconds over which the sound fades out when the output closes, so quitting
+while a cymbal rings stops without a click.
+*/
+export const CLOSE_FADE_SECONDS = 0.012
 
 export type StreamOutputOptions = {
   name: string
@@ -301,7 +315,27 @@ export class StreamOutput implements AudioOutput {
   close(): void {
     this.isClosed = true
     this.timers.clearRepeat(this.interval)
-    this.sink.close()
+    if (this.blocked || this.stopped) {
+      this.sink.close()
+      return
+    }
+
+    // One last stretch that dies away to silence: cutting a player off
+    // mid-wave clicks.
+    const frames = Math.round(CLOSE_FADE_SECONDS * this.sampleRate)
+    const audio = this.limiter.process(this.mixer.render(frames))
+    for (let frame = 0; frame < frames; frame++) {
+      const gain = 0.5 + 0.5 * Math.cos((Math.PI * (frame + 1)) / frames)
+      audio[frame * CHANNELS] = audio[frame * CHANNELS]! * gain
+      audio[frame * CHANNELS + 1] = audio[frame * CHANNELS + 1]! * gain
+    }
+
+    this.sink.write(this.encoder.encode(audio))
+    if (this.sink.finish) {
+      this.sink.finish()
+    } else {
+      this.sink.close()
+    }
   }
 
   /**
@@ -423,6 +457,14 @@ export const processSink = (child: ChildProcess): Sink => {
     close() {
       stdin.end()
       child.kill()
+    },
+    finish() {
+      // Players stop on their own once they have played everything. One
+      // that does not is stopped a little later, unless tDrums has quit.
+      stdin.end()
+      setTimeout(() => {
+        child.kill()
+      }, 2000).unref()
     },
   }
 }

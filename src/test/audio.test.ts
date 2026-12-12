@@ -57,6 +57,7 @@ const fakeSink = () => {
   const chunks: Uint8Array[] = []
   let full = false
   let drain: (() => void) | undefined
+  const ends = { closed: false, finished: false }
   const sink: Sink = {
     write(chunk) {
       chunks.push(chunk)
@@ -66,12 +67,16 @@ const fakeSink = () => {
       drain = callback
     },
     close() {
-      // Nothing to close.
+      ends.closed = true
+    },
+    finish() {
+      ends.finished = true
     },
   }
   return {
     sink,
     chunks,
+    ends,
     frames: () => chunks.reduce((sum, chunk) => sum + chunk.length, 0) / 4,
     fill(value: boolean) {
       full = value
@@ -88,6 +93,54 @@ const pcmOf = (chunks: Uint8Array[]): number[] =>
       (_, index) => view.getInt16(index * 2, true) / 32_768
     )
   })
+
+test('closing while a sound rings fades it to silence instead of cutting it', (t) => {
+  const time = new FakeTime()
+  const fake = fakeSink()
+  const output = new StreamOutput({
+    name: 'test',
+    sink: fake.sink,
+    clock: time.clock,
+    timers: time.timers,
+  })
+  const tone = Float32Array.from(
+    { length: 44_100 },
+    (_, index) => 0.5 * Math.sin((2 * Math.PI * 440 * index) / 44_100)
+  )
+  output.load('tone', tone)
+  output.play('tone', 0)
+  time.advance(0.2)
+  output.close()
+  t.true(fake.ends.finished, 'the player is left to play the fade')
+  t.false(fake.ends.closed)
+  const left = pcmOf(fake.chunks).filter((_, index) => index % 2 === 0)
+  const tail = left.slice(-1300)
+  let jump = 0
+  for (let index = 1; index < tail.length; index++) {
+    jump = Math.max(jump, Math.abs(tail[index]! - tail[index - 1]!))
+  }
+
+  // The tone moves at most about 0.03 a sample: nothing jumps further, and
+  // the stream ends in silence.
+  t.true(jump < 0.04, String(jump))
+  t.true(Math.abs(left.at(-1)!) < 0.002, String(left.at(-1)))
+})
+
+test('closing a player that has stopped taking audio stops it at once', (t) => {
+  const time = new FakeTime()
+  const fake = fakeSink()
+  const output = new StreamOutput({
+    name: 'test',
+    sink: fake.sink,
+    clock: time.clock,
+    timers: time.timers,
+  })
+  fake.fill(true)
+  time.advance(0.05)
+  output.close()
+  t.true(fake.ends.closed)
+  t.false(fake.ends.finished)
+})
 
 test('loud hits stay under full scale without being clipped', (t) => {
   const time = new FakeTime()
