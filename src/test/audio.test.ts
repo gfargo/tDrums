@@ -7,11 +7,18 @@ import {
   trimSilence,
 } from '../audio/dsp.js'
 import { CHANNELS, Mixer, softClip } from '../audio/mixer.js'
-import { StreamOutput, type Sink } from '../audio/output.js'
 import {
+  PLAY_HEADROOM,
+  READ_HEADROOM,
+  StreamOutput,
+  type Sink,
+} from '../audio/output.js'
+import {
+  ffplayProgress,
   filePlayers,
   parseFilePlayer,
   parseStreamPlayer,
+  soxProgress,
   streamPlayers,
 } from '../audio/players.js'
 import { decodeWav, encodeWav, resample } from '../audio/wav.js'
@@ -296,4 +303,131 @@ test('the stream output waits when the player is full', (t) => {
   time.advance(0.01)
   t.true(fake.frames() > before)
   output.close()
+})
+
+const streamOutput = () => {
+  const time = new FakeTime()
+  const fake = fakeSink()
+  const output = new StreamOutput({
+    name: 'test',
+    sink: fake.sink,
+    clock: time.clock,
+    timers: time.timers,
+    sampleRate: 1000,
+    lead: 0.04,
+  })
+  output.load('beep', ones(10))
+  const firstLoud = () => {
+    let offset = 0
+    for (const chunk of fake.chunks) {
+      const view = new DataView(chunk.buffer, chunk.byteOffset, chunk.length)
+      for (let index = 0; index < chunk.length; index += 4) {
+        if (view.getInt16(index, true) !== 0) {
+          return offset + index / 4
+        }
+      }
+
+      offset += chunk.length / 4
+    }
+
+    return undefined
+  }
+
+  return { time, fake, output, firstLoud }
+}
+
+test('a player that starts reading late does not leave every hit late', (t) => {
+  const { time, fake, output, firstLoud } = streamOutput()
+  // A second of audio goes out, but the player has only read a fifth of it.
+  time.advance(1)
+  output.syncToPlayer({ readSeconds: 0.2 })
+  t.true(Math.abs(output.now() - (0.2 + READ_HEADROOM)) < 1e-9)
+  // Nothing more goes out until the player has caught up.
+  const written = fake.frames()
+  time.advance(0.5)
+  t.is(fake.frames(), written)
+  time.advance(0.5)
+  // From then on the stream stays a little ahead of the player.
+  output.syncToPlayer({ readSeconds: 1.2 })
+  const pressedAt = output.now()
+  output.play('beep', pressedAt)
+  time.advance(0.1)
+  const delay = firstLoud()! / 1000 - pressedAt
+  t.true(delay >= -0.001, `${delay}`)
+  t.true(delay <= 0.04 + 0.001, `${delay}`)
+  output.close()
+})
+
+test('a player with an empty queue gets the next lead of audio at once', (t) => {
+  const { time, fake, output } = streamOutput()
+  time.advance(1)
+  // The player says its queue is empty: it has read everything written.
+  output.syncToPlayer({ queuedBytes: 0 })
+  t.true(Math.abs(output.now() - fake.frames() / 1000) < 1e-9)
+  // A full queue reads as the player being that far behind.
+  output.syncToPlayer({ queuedBytes: 1000 * 4 * 0.5 })
+  t.true(Math.abs(output.now() - (fake.frames() / 1000 - 0.5)) < 1e-9)
+  output.close()
+})
+
+test('small differences from the player leave the clock alone', (t) => {
+  const { time, output } = streamOutput()
+  time.advance(1)
+  const before = output.now()
+  const inStep = before - READ_HEADROOM
+  output.syncToPlayer({ readSeconds: inStep - 0.04 })
+  output.syncToPlayer({ readSeconds: inStep + 0.01 })
+  t.is(output.now(), before)
+  // A player short of audio is caught up at once, a real pile-up drained.
+  output.syncToPlayer({ readSeconds: inStep + 0.05 })
+  t.true(Math.abs(output.now() - (before + 0.05)) < 1e-9)
+  output.syncToPlayer({ readSeconds: inStep - 0.2 })
+  t.true(Math.abs(output.now() - (before - 0.2)) < 1e-9)
+  output.close()
+})
+
+test('a player that reports what it is playing gets headroom past it', (t) => {
+  const { time, fake, output } = streamOutput()
+  time.advance(1)
+  // The player is 0.5 s in, with half a second queued up behind it.
+  output.syncToPlayer({ playingSeconds: 0.5 })
+  t.true(Math.abs(output.now() - (0.5 + PLAY_HEADROOM)) < 1e-9)
+  const written = fake.frames()
+  time.advance(0.3)
+  t.is(fake.frames(), written)
+  time.advance(0.2)
+  t.true(fake.frames() > written)
+  output.close()
+})
+
+test('reads the progress SoX and ffplay print', (t) => {
+  t.deepEqual(
+    soxProgress(
+      'In:0.00% 00:00:01.23 [00:00:00.00] Out:27.1k [      |      ]        Clip:0    '
+    ),
+    { readSeconds: 1.23 }
+  )
+  t.deepEqual(soxProgress('In:0.00% 01:02:03.50 [00:00:00.00] Out:0'), {
+    readSeconds: 3723.5,
+  })
+  t.is(soxProgress('  Encoding: Signed PCM'), undefined)
+  t.is(soxProgress('play FAIL sox: no default audio device'), undefined)
+  t.deepEqual(
+    ffplayProgress(
+      '   1.23 M-A:  0.000 fd=   0 aq=   12KB vq=    0KB sq=    0B f=0/0   '
+    ),
+    { playingSeconds: 1.23 }
+  )
+  t.deepEqual(
+    ffplayProgress(
+      '    nan M-A:    nan fd=   0 aq=    0KB vq=    0KB sq=    0B f=0/0'
+    ),
+    { queuedBytes: 0 }
+  )
+  t.is(ffplayProgress('pipe:: Invalid data found'), undefined)
+  // Both players are asked to report progress, or there'd be none to read.
+  const [sox, ffplay] = streamPlayers('darwin')
+  t.true(sox?.args(44_100, 2).includes('-S'))
+  t.false(sox?.args(44_100, 2).includes('-q'))
+  t.true(ffplay?.args(44_100, 2).includes('-stats'))
 })
