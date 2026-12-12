@@ -1,4 +1,5 @@
-import { realTimers, type AudioOutput, type Timers } from './audio/output.js'
+import { realTimers, type Timers } from '@gfargo/tsoundkit/stream'
+import type { AudioOutput } from './audio/output.js'
 import { PATTERN_SLOTS, type Bank } from './bank.js'
 import { findKit, KITS } from './drums/kits.js'
 import { PADS } from './drums/pads.js'

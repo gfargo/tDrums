@@ -1,4 +1,5 @@
-import type { AudioOutput, Timers } from '../audio/output.js'
+import type { Timers } from '@gfargo/tsoundkit/stream'
+import type { AudioOutput } from '../audio/output.js'
 import type { PlayOptions } from '../audio/mixer.js'
 
 type Pending = {

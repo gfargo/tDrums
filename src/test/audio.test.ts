@@ -1,11 +1,7 @@
 import test from 'ava'
+import type { Sink } from '@gfargo/tsoundkit/stream'
 import { CHANNELS, Mixer } from '../audio/mixer.js'
-import {
-  PLAY_HEADROOM,
-  READ_HEADROOM,
-  StreamOutput,
-  type Sink,
-} from '../audio/output.js'
+import { createStreamOutput } from '../audio/output.js'
 import { FakeTime } from './helpers.js'
 
 const ones = (length: number) => new Float32Array(length).fill(1)
@@ -55,16 +51,14 @@ test('the mixer drops the oldest voice when full', (t) => {
 
 const fakeSink = () => {
   const chunks: Uint8Array[] = []
-  let full = false
-  let drain: (() => void) | undefined
   const ends = { closed: false, finished: false }
   const sink: Sink = {
     write(chunk) {
       chunks.push(chunk)
-      return !full
+      return true
     },
-    onDrain(callback) {
-      drain = callback
+    onDrain() {
+      // Never full.
     },
     close() {
       ends.closed = true
@@ -78,10 +72,6 @@ const fakeSink = () => {
     chunks,
     ends,
     frames: () => chunks.reduce((sum, chunk) => sum + chunk.length, 0) / 4,
-    fill(value: boolean) {
-      full = value
-    },
-    drain: () => drain?.(),
   }
 }
 
@@ -97,7 +87,7 @@ const pcmOf = (chunks: Uint8Array[]): number[] =>
 test('closing while a sound rings fades it to silence instead of cutting it', (t) => {
   const time = new FakeTime()
   const fake = fakeSink()
-  const output = new StreamOutput({
+  const output = createStreamOutput({
     name: 'test',
     sink: fake.sink,
     clock: time.clock,
@@ -126,26 +116,10 @@ test('closing while a sound rings fades it to silence instead of cutting it', (t
   t.true(Math.abs(left.at(-1)!) < 0.002, String(left.at(-1)))
 })
 
-test('closing a player that has stopped taking audio stops it at once', (t) => {
-  const time = new FakeTime()
-  const fake = fakeSink()
-  const output = new StreamOutput({
-    name: 'test',
-    sink: fake.sink,
-    clock: time.clock,
-    timers: time.timers,
-  })
-  fake.fill(true)
-  time.advance(0.05)
-  output.close()
-  t.true(fake.ends.closed)
-  t.false(fake.ends.finished)
-})
-
 test('loud hits stay under full scale without being clipped', (t) => {
   const time = new FakeTime()
   const fake = fakeSink()
-  const output = new StreamOutput({
+  const output = createStreamOutput({
     name: 'test',
     sink: fake.sink,
     clock: time.clock,
@@ -167,7 +141,7 @@ test('loud hits stay under full scale without being clipped', (t) => {
 test('a pad hit at any moment between pumps sounds one lead later', (t) => {
   const time = new FakeTime()
   const fake = fakeSink()
-  const output = new StreamOutput({
+  const output = createStreamOutput({
     name: 'test',
     sink: fake.sink,
     clock: time.clock,
@@ -193,29 +167,10 @@ test('a pad hit at any moment between pumps sounds one lead later', (t) => {
   output.close()
 })
 
-test('the stream output keeps a small lead of audio', (t) => {
-  const time = new FakeTime()
-  const fake = fakeSink()
-  const output = new StreamOutput({
-    name: 'test',
-    sink: fake.sink,
-    clock: time.clock,
-    timers: time.timers,
-    sampleRate: 1000,
-    lead: 0.04,
-  })
-  t.is(fake.frames(), 40)
-  time.advance(0.1)
-  // 100 ms of time plus the 40 ms lead.
-  t.true(Math.abs(fake.frames() - 140) <= 6)
-  t.true(Math.abs(output.now() - 0.1) < 0.001)
-  output.close()
-})
-
 test('the stream output mixes scheduled sounds at the right frame', (t) => {
   const time = new FakeTime()
   const fake = fakeSink()
-  const output = new StreamOutput({
+  const output = createStreamOutput({
     name: 'test',
     sink: fake.sink,
     clock: time.clock,
@@ -247,32 +202,10 @@ test('the stream output mixes scheduled sounds at the right frame', (t) => {
   output.close()
 })
 
-test('the stream output waits when the player is full', (t) => {
+test('the stream output chokes a ringing sound at its time', (t) => {
   const time = new FakeTime()
   const fake = fakeSink()
-  const output = new StreamOutput({
-    name: 'test',
-    sink: fake.sink,
-    clock: time.clock,
-    timers: time.timers,
-    sampleRate: 1000,
-  })
-  fake.fill(true)
-  time.advance(0.02)
-  const before = fake.frames()
-  time.advance(0.1)
-  t.is(fake.frames(), before)
-  fake.fill(false)
-  fake.drain()
-  time.advance(0.01)
-  t.true(fake.frames() > before)
-  output.close()
-})
-
-const streamOutput = () => {
-  const time = new FakeTime()
-  const fake = fakeSink()
-  const output = new StreamOutput({
+  const output = createStreamOutput({
     name: 'test',
     sink: fake.sink,
     clock: time.clock,
@@ -280,86 +213,15 @@ const streamOutput = () => {
     sampleRate: 1000,
     lead: 0.04,
   })
-  output.load('beep', ones(10))
-  const firstLoud = () => {
-    let offset = 0
-    for (const chunk of fake.chunks) {
-      const view = new DataView(chunk.buffer, chunk.byteOffset, chunk.length)
-      for (let index = 0; index < chunk.length; index += 4) {
-        if (view.getInt16(index, true) !== 0) {
-          return offset + index / 4
-        }
-      }
-
-      offset += chunk.length / 4
-    }
-
-    return undefined
-  }
-
-  return { time, fake, output, firstLoud }
-}
-
-test('a player that starts reading late does not leave every hit late', (t) => {
-  const { time, fake, output, firstLoud } = streamOutput()
-  // A second of audio goes out, but the player has only read a fifth of it.
-  time.advance(1)
-  output.syncToPlayer({ readSeconds: 0.2 })
-  t.true(Math.abs(output.now() - (0.2 + READ_HEADROOM)) < 1e-9)
-  // Nothing more goes out until the player has caught up.
-  const written = fake.frames()
-  time.advance(0.5)
-  t.is(fake.frames(), written)
-  time.advance(0.5)
-  // From then on the stream stays a little ahead of the player.
-  output.syncToPlayer({ readSeconds: 1.2 })
-  const pressedAt = output.now()
-  output.play('beep', pressedAt)
-  time.advance(0.1)
-  const delay = firstLoud()! / 1000 - pressedAt
-  t.true(delay >= -0.001, `${delay}`)
-  t.true(delay <= 0.04 + 0.001, `${delay}`)
-  output.close()
-})
-
-test('a player with an empty queue gets the next lead of audio at once', (t) => {
-  const { time, fake, output } = streamOutput()
-  time.advance(1)
-  // The player says its queue is empty: it has read everything written.
-  output.syncToPlayer({ queuedBytes: 0 })
-  t.true(Math.abs(output.now() - fake.frames() / 1000) < 1e-9)
-  // A full queue reads as the player being that far behind.
-  output.syncToPlayer({ queuedBytes: 1000 * 4 * 0.5 })
-  t.true(Math.abs(output.now() - (fake.frames() / 1000 - 0.5)) < 1e-9)
-  output.close()
-})
-
-test('small differences from the player leave the clock alone', (t) => {
-  const { time, output } = streamOutput()
-  time.advance(1)
-  const before = output.now()
-  const inStep = before - READ_HEADROOM
-  output.syncToPlayer({ readSeconds: inStep - 0.04 })
-  output.syncToPlayer({ readSeconds: inStep + 0.01 })
-  t.is(output.now(), before)
-  // A player short of audio is caught up at once, a real pile-up drained.
-  output.syncToPlayer({ readSeconds: inStep + 0.05 })
-  t.true(Math.abs(output.now() - (before + 0.05)) < 1e-9)
-  output.syncToPlayer({ readSeconds: inStep - 0.2 })
-  t.true(Math.abs(output.now() - (before - 0.2)) < 1e-9)
-  output.close()
-})
-
-test('a player that reports what it is playing gets headroom past it', (t) => {
-  const { time, fake, output } = streamOutput()
-  time.advance(1)
-  // The player is 0.5 s in, with half a second queued up behind it.
-  output.syncToPlayer({ playingSeconds: 0.5 })
-  t.true(Math.abs(output.now() - (0.5 + PLAY_HEADROOM)) < 1e-9)
-  const written = fake.frames()
-  time.advance(0.3)
-  t.is(fake.frames(), written)
-  time.advance(0.2)
-  t.true(fake.frames() > written)
+  output.load('openHat', new Float32Array(500).fill(0.5))
+  output.play('openHat', 0.1, { chokeGroup: 'hat' })
+  output.choke('hat', 0.2)
+  time.advance(0.4)
+  const left = pcmOf(fake.chunks).filter((_, index) => index % 2 === 0)
+  const delay = output.limiterDelay
+  t.not(left[150 + delay], 0)
+  // Gone a few milliseconds after the choke, where it would still ring.
+  t.is(left[210 + delay], 0)
+  t.is(left[300 + delay], 0)
   output.close()
 })
