@@ -1,6 +1,6 @@
+import { encodeWav } from '@gfargo/tsoundkit/wav'
 import type { Bank } from './bank.js'
 import { CHANNELS, Mixer } from './audio/mixer.js'
-import { encodeWav } from './audio/wav.js'
 import { PADS } from './drums/pads.js'
 import { shapeSound, type SoundSet } from './drums/sounds.js'
 import { hitsAt } from './hits.js'

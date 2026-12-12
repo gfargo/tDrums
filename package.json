@@ -46,6 +46,7 @@
     "music"
   ],
   "dependencies": {
+    "@gfargo/tsoundkit": "^0.1.0",
     "ink": "^8.0.0",
     "meow": "^14.1.0",
     "react": "^19.3.0"

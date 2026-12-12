@@ -1,7 +1,7 @@
 import test from 'ava'
+import type { KeyName } from '@gfargo/tsoundkit/keys'
 import { createBank } from '../bank.js'
 import { DrumMachine } from '../machine.js'
-import type { KeyName } from '../input/keys.js'
 import { Controls } from '../ui/controls.js'
 import { FakeTime, RecordingOutput } from './helpers.js'
 
