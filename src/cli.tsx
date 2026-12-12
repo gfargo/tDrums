@@ -22,6 +22,7 @@ import {
 } from './drums/sounds.js'
 import { patternToMidi, patternToWav } from './export.js'
 import { DrumMachine } from './machine.js'
+import { checkSeconds, checkWholeNumber } from './options.js'
 import { clampTempo } from './sequencer/transport.js'
 import App from './ui/app.js'
 import { VIEWS } from './ui/controls.js'
@@ -94,6 +95,18 @@ const fail = (message: string): never => {
   process.exit(1)
 }
 
+const flagProblem =
+  checkWholeNumber('pattern', cli.flags.pattern, 1, PATTERN_SLOTS) ??
+  checkWholeNumber('loops', cli.flags.loops, 1) ??
+  checkSeconds('latency', cli.flags.latency)
+if (flagProblem !== undefined) {
+  fail(flagProblem)
+}
+
+if (cli.flags.tempo !== undefined && !Number.isFinite(cli.flags.tempo)) {
+  fail('--tempo needs a number of beats per minute')
+}
+
 const bankFile = path.resolve(cli.flags.bank ?? defaultBankPath())
 const loaded = loadBank(bankFile)
 let { bank } = loaded
@@ -115,7 +128,7 @@ if (cli.flags.tempo !== undefined) {
 if (cli.flags.pattern !== undefined) {
   bank = {
     ...bank,
-    current: Math.max(0, Math.min(PATTERN_SLOTS - 1, cli.flags.pattern - 1)),
+    current: cli.flags.pattern - 1,
   }
 }
 
