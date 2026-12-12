@@ -1,5 +1,10 @@
 import { useApp, useInput, useWindowSize } from 'ink'
-import React, { useEffect, useMemo, useSyncExternalStore } from 'react'
+import React, {
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import type { InputMode } from '../input/key-tracker.js'
 import type { DrumMachine } from '../machine.js'
 import { isEmpty, STEPS_PER_BEAT } from '../sequencer/pattern.js'
@@ -35,6 +40,10 @@ export type AppProps = {
   */
   readonly onExport?: () => string
   readonly notice?: string
+  /**
+  How long the start-up notice stays, in seconds. Any key clears it sooner.
+  */
+  readonly noticeSeconds?: number
 }
 
 const modeText: Record<InputMode, string> = {
@@ -50,6 +59,7 @@ export default function App({
   initialView = 'pads',
   onExport,
   notice,
+  noticeSeconds = 10,
 }: AppProps) {
   const state = useSyncExternalStore(machine.subscribe, machine.getState)
   const { suspendTerminal } = useApp()
@@ -80,7 +90,24 @@ export default function App({
     [controls]
   )
 
+  // The start-up notice (which player, what went wrong) is for the first
+  // moments only: it goes after a while or at the first key.
+  const [showNotice, setShowNotice] = useState(notice !== undefined)
+  useEffect(() => {
+    if (!showNotice) {
+      return
+    }
+
+    const timer = setTimeout(() => {
+      setShowNotice(false)
+    }, noticeSeconds * 1000)
+    return () => {
+      clearTimeout(timer)
+    }
+  }, [showNotice, noticeSeconds])
+
   useInput((input, key) => {
+    setShowNotice(false)
     controls.handleInput(input, key)
   })
 
@@ -203,7 +230,7 @@ export default function App({
     }
   }
 
-  const message = state.message ?? notice
+  const message = state.message ?? (showNotice ? notice : undefined)
   const quitHint = '  Ctrl+C quit'
   let footer = '? or Esc closes help'
   if (!showHelp) {

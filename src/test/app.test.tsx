@@ -264,3 +264,38 @@ test('the grid draws one column per step when narrow', (t) => {
   wide.unmount()
   narrow.unmount()
 })
+
+test('the start-up notice goes at the first key or after a while', async (t) => {
+  const { machine } = makeMachine()
+  const first = render(
+    <App
+      machine={machine}
+      outputName="test"
+      outputKind="silent"
+      notice="Sound: pacat failed"
+    />
+  )
+  await delay(20)
+  t.true(first.lastFrame()?.includes('Sound: pacat failed'))
+  first.stdin.write('?')
+  await delay(20)
+  first.stdin.write('?')
+  await delay(20)
+  t.false(first.lastFrame()?.includes('Sound: pacat failed'))
+  first.unmount()
+
+  const second = render(
+    <App
+      machine={machine}
+      outputName="test"
+      outputKind="silent"
+      notice="Sound: pacat failed"
+      noticeSeconds={0.05}
+    />
+  )
+  await delay(20)
+  t.true(second.lastFrame()?.includes('Sound: pacat failed'))
+  await delay(120)
+  t.false(second.lastFrame()?.includes('Sound: pacat failed'))
+  second.unmount()
+})
