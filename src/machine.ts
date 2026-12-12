@@ -1,4 +1,5 @@
 import { realTimers, type Timers } from '@gfargo/tsoundkit/stream'
+import { UndoHistory } from '@gfargo/tsoundkit/undo'
 import type { AudioOutput } from './audio/output.js'
 import { PATTERN_SLOTS, type Bank } from './bank.js'
 import { findKit, KITS } from './drums/kits.js'
@@ -101,7 +102,26 @@ export type MachineOptions = {
   Bars to count in before recording, 0 to 2. Defaults to 1.
   */
   countIn?: number
+  /**
+  How many recorded hits Shift+U can take back, one at a time (`--undo`).
+  Defaults to 50; 0 turns hit-by-hit undo off.
+  */
+  undoHits?: number
 }
+
+/**
+A hit written by recording, and what the step held before it.
+*/
+type RecordedHit = {
+  pattern: number
+  track: number
+  step: number
+  level: Level
+  previous: Level
+}
+
+export type HitUndo =
+  { result: 'undone'; track: number } | { result: 'nothing' | 'off' }
 
 export const COUNT_IN_BARS = [0, 1, 2] as const
 const BEATS_PER_BAR = 4
@@ -127,6 +147,7 @@ export class DrumMachine {
   private readonly onBankChange: (bank: Bank) => void
   private readonly undoStack: Bank[] = []
   private redoStack: Bank[] = []
+  private readonly hits: UndoHistory<RecordedHit>
   private readonly flashTimers = new Map<number, unknown>()
   private readonly pendingTimers = new Set<unknown>()
   private readonly held = new Map<number, Level>()
@@ -158,6 +179,7 @@ export class DrumMachine {
     this.kitLoader = options.kitLoader ?? inlineKitLoader
     this.onBankChange = options.onBankChange ?? (() => undefined)
     const countIn = clampCountIn(options.countIn ?? 1)
+    this.hits = new UndoHistory(options.undoHits)
     this.countInWhenOn = countIn > 0 ? countIn : 1
     const { bank } = options
     const kit = findKit(bank.kit) ?? KITS[0]!
@@ -563,6 +585,42 @@ export class DrumMachine {
     this.restore(previous)
   }
 
+  /**
+  Take back the newest recorded hit that is still in its pattern: the step
+  goes back to what it held before. `U` brings the hit back.
+  */
+  undoHit(): HitUndo {
+    if (this.hits.budget === 0) {
+      return { result: 'off' }
+    }
+
+    const hit = this.hits.takeBack({
+      isGone: (each) =>
+        getStep(this.bank.patterns[each.pattern]!, each.track, each.step) !==
+        each.level,
+    })
+    if (!hit) {
+      return { result: 'nothing' }
+    }
+
+    const pattern = this.bank.patterns[hit.pattern]!
+    const patterns = this.bank.patterns.with(
+      hit.pattern,
+      setStep(pattern, hit.track, hit.step, hit.previous)
+    )
+    // Hits recorded after this start a new take, with its own undo step.
+    this.takeStarted = false
+    this.updateBank({ ...this.bank, patterns })
+    return { result: 'undone', track: hit.track }
+  }
+
+  /**
+  The most hits Shift+U can take back.
+  */
+  get undoHits(): number {
+    return this.hits.budget
+  }
+
   redo(): void {
     const next = this.redoStack.pop()
     if (!next) {
@@ -763,10 +821,12 @@ export class DrumMachine {
       this.pushUndo()
     }
 
+    const previous = getStep(pattern, track, step)
     const patterns = this.bank.patterns.with(
       patternIndex,
       setStep(pattern, track, step, level)
     )
+    this.hits.add({ pattern: patternIndex, track, step, level, previous })
     this.updateBank({ ...this.bank, patterns }, false)
   }
 

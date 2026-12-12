@@ -414,3 +414,76 @@ test('playing without REC armed never counts in', (t) => {
   machine.play()
   t.is(machine.getState().countingIn, undefined)
 })
+
+test('Shift+U takes back recorded hits one at a time, newest first', (t) => {
+  const { machine, time } = setup(withPattern({}))
+  machine.toggleRecord()
+  time.advance(0.03)
+  machine.padDown(KICK)
+  time.advance(0.25)
+  machine.padDown(SNARE)
+  t.deepEqual(machine.undoHit(), { result: 'undone', track: SNARE })
+  t.is(getStep(machine.currentPattern, SNARE, 2), 0)
+  t.is(getStep(machine.currentPattern, KICK, 0), 2)
+  t.deepEqual(machine.undoHit(), { result: 'undone', track: KICK })
+  t.is(getStep(machine.currentPattern, KICK, 0), 0)
+  t.deepEqual(machine.undoHit(), { result: 'nothing' })
+  // U brings the last hit taken back.
+  machine.undo()
+  t.is(getStep(machine.currentPattern, KICK, 0), 2)
+})
+
+test('taking back a hit restores what the step held before', (t) => {
+  const { machine, time } = setup(withPattern({ [KICK]: 'o.......' }))
+  machine.toggleRecord()
+  time.advance(0.03)
+  machine.padDown(KICK, true)
+  t.is(getStep(machine.currentPattern, KICK, 0), 3)
+  machine.undoHit()
+  t.is(getStep(machine.currentPattern, KICK, 0), 1)
+})
+
+test('hits already removed another way are skipped', (t) => {
+  const { machine, time } = setup(withPattern({}))
+  machine.toggleRecord()
+  time.advance(0.03)
+  machine.padDown(KICK)
+  time.advance(0.25)
+  machine.padDown(SNARE)
+  machine.toggleStep(SNARE, 2)
+  t.deepEqual(machine.undoHit(), { result: 'undone', track: KICK })
+  t.deepEqual(machine.undoHit(), { result: 'nothing' })
+})
+
+test('the hit budget keeps only the newest hits', (t) => {
+  const time = new FakeTime()
+  const output = new RecordingOutput(time.clock, 0)
+  const machine = new DrumMachine({
+    output,
+    bank: withPattern({})({ ...createBank(), tempo: 120 }),
+    timers: time.timers,
+    lookahead: 0.1,
+    countIn: 0,
+    undoHits: 1,
+  })
+  t.is(machine.undoHits, 1)
+  machine.toggleRecord()
+  time.advance(0.03)
+  machine.padDown(KICK)
+  time.advance(0.25)
+  machine.padDown(SNARE)
+  t.deepEqual(machine.undoHit(), { result: 'undone', track: SNARE })
+  t.deepEqual(machine.undoHit(), { result: 'nothing' })
+  t.is(getStep(machine.currentPattern, KICK, 0), 2)
+})
+
+test('an undo budget of 0 turns hit-by-hit undo off', (t) => {
+  const time = new FakeTime()
+  const machine = new DrumMachine({
+    output: new RecordingOutput(time.clock, 0),
+    bank: createBank(),
+    timers: time.timers,
+    undoHits: 0,
+  })
+  t.deepEqual(machine.undoHit(), { result: 'off' })
+})

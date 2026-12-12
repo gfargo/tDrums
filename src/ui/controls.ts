@@ -316,6 +316,24 @@ export class Controls {
     this.onSuspend()
   }
 
+  /**
+  Shift+U: take back the last recorded hit, or undo as usual when
+  hit-by-hit undo is off.
+  */
+  private undoHit(): void {
+    const { machine } = this
+    const taken = machine.undoHit()
+    if (taken.result === 'undone') {
+      machine.showMessage(`Took back a ${PADS[taken.track]!.name} hit`)
+    } else if (taken.result === 'off') {
+      machine.undo()
+    } else {
+      machine.showMessage(
+        'No recorded hits to take back (U undoes the last change)'
+      )
+    }
+  }
+
   private characterCommand(press: KeyPress): void {
     const { char } = press
     const { machine } = this
@@ -380,8 +398,12 @@ export class Controls {
       l() {
         machine.cycleLength(press.shift ? -1 : 1)
       },
-      u() {
-        machine.undo()
+      u: () => {
+        if (press.shift) {
+          this.undoHit()
+        } else {
+          machine.undo()
+        }
       },
       y() {
         machine.redo()

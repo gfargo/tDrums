@@ -61,7 +61,8 @@ Hold `Shift` while you hit a pad for an accent.
 | `.` / `,`                   | Switch a step on or off / cycle accent and ghost notes       |
 | `L` / `Shift+L`             | Longer / shorter pattern (8 to 64 steps)                     |
 | `M` / `Backspace`           | Mute the row / clear the row (the whole pattern in Pads)     |
-| `U` / `Y`                   | Undo / redo                                                  |
+| `U` / `Y`                   | Undo / redo (a whole recording take at a time)               |
+| `Shift+U`                   | Take back the last recorded hit, one hit at a time           |
 | `O`                         | Export the pattern as WAV and MIDI                           |
 | `?`                         | Show or hide the help                                        |
 | `Esc`                       | Silence everything, or close the help                        |
@@ -89,6 +90,8 @@ Set `NO_COLOR` to draw without colors. Hits, the cursor and the chosen setting t
 ### Recording
 
 Press `Enter` to arm recording. From a stop, tDrums counts you in with a bar of clicks first (the header shows the beats left) and starts recording on the downbeat; press `Enter` again during the count-in to call it off. `I` turns the count-in on or off, and `--count-in 2` makes it two bars. While armed, the header shows a dim `● REC`; while recording it turns red and shows which bar of the take you're on.
+
+`U` undoes a whole take at once. To fix one stray hit, press `Shift+U`: it takes back the last recorded hit, then the one before, up to the last 50 hits (`--undo` changes how many; `--undo 0` turns it off).
 
 Press `?` at any time for the full list of keys:
 
@@ -136,6 +139,7 @@ Point `--samples` at a folder of WAV files and tDrums uses them in place of the 
 --player         Custom command that plays a .wav file
 --latency        Output latency in seconds, to line up recorded hits
 --count-in       Bars of clicks before recording starts, 0-2 (default 1)
+--undo           Recorded hits Shift+U can take back, 0-1000 (default 50)
 --loops          With export: how many times to play the pattern (default 1)
 --force          With export: replace the file if it already exists
 ```

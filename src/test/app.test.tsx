@@ -317,3 +317,24 @@ test('the header shows the count-in, then the take bar', async (t) => {
   t.notRegex(lastFrame()!, /bar 1/v)
   unmount()
 })
+
+test('Shift+U takes back a recorded hit and says which', (t) => {
+  const time = new FakeTime()
+  const machine = new DrumMachine({
+    output: new RecordingOutput(time.clock),
+    bank: createBank(),
+    timers: time.timers,
+    countIn: 0,
+  })
+  const controls = new Controls({ machine })
+  controls.handle(named('backspace'))
+  controls.handle(press('u', { shift: true }))
+  t.regex(machine.getState().message ?? '', /No recorded hits/v)
+  machine.toggleRecord()
+  time.advance(0.01)
+  machine.padDown(0)
+  t.is(getStep(machine.currentPattern, 0, 0), 2)
+  controls.handle(press('u', { shift: true }))
+  t.is(getStep(machine.currentPattern, 0, 0), 0)
+  t.is(machine.getState().message, 'Took back a Kick hit')
+})
