@@ -16,7 +16,6 @@ import { PAD_ROWS, PADS, trackForKey } from '../drums/pads.js'
 import { kitSounds, shapeSound } from '../drums/sounds.js'
 import { patternToMidi, patternToWav, renderPattern } from '../export.js'
 import { hitsAt } from '../hits.js'
-import { encodeMidi } from '../sequencer/midi.js'
 import {
   clearTrack,
   createPattern,
@@ -32,6 +31,7 @@ import {
 } from '../sequencer/pattern.js'
 import { clampSwing, clampTempo, Transport } from '../sequencer/transport.js'
 import { FakeTime } from './helpers.js'
+import { readMidi, type ReadNote } from './midi-reader.js'
 
 test('pattern steps toggle and cycle through accent and ghost', (t) => {
   let pattern = createPattern(2, 8)
@@ -310,6 +310,14 @@ test('the bank lives in the usual config folder', (t) => {
     defaultBankPath({}, 'linux', '/home/me'),
     path.join('/home/me', '.config', 'tdrums', 'bank.json')
   )
+  t.is(
+    defaultBankPath(
+      { APPDATA: 'C:\\Users\\me\\AppData\\Roaming' }, // eslint-disable-line @typescript-eslint/naming-convention
+      'win32',
+      'C:\\Users\\me'
+    ),
+    'C:\\Users\\me\\AppData\\Roaming\\tdrums\\bank.json'
+  )
 })
 
 test('muted pads drop out of a step', (t) => {
@@ -337,70 +345,91 @@ test('a pattern renders to audio and WAV', (t) => {
 })
 
 test('a pattern exports as a General MIDI drum track', (t) => {
-  const midi = patternToMidi(createBank(), 0)
-  const text = String.fromCodePoint(...midi.subarray(0, 4))
-  t.is(text, 'MThd')
-  t.is(String.fromCodePoint(...midi.subarray(14, 18)), 'MTrk')
-  // Kick (36) on channel 10 appears as a note-on.
-  t.true(
-    [...midi].some(
-      (byte, index) =>
-        byte === 0x99 && midi[index + 1] === 36 && midi[index + 2]! > 0
+  const bank = { ...createBank(), tempo: 96 }
+  const midi = readMidi(patternToMidi(bank, 0))
+  t.is(midi.format, 0)
+  t.is(midi.tracks, 1)
+  t.is(midi.ticksPerBeat, 96)
+  t.is(midi.tempo, 96)
+  t.is(midi.name, 'tDrums pattern 1')
+  t.deepEqual(midi.timeSignature, [4, 4])
+  // Every hit of the pattern, on channel 10, a sixteenth apart, at the
+  // velocity its level gives, and half a step long.
+  const velocity = { 1: 45, 2: 92, 3: 124 } as const
+  const expected: ReadNote[] = []
+  const pattern = bank.patterns[0]!
+  for (let step = 0; step < pattern.length; step++) {
+    for (const hit of hitsAt(bank, 0, step)) {
+      expected.push({
+        tick: step * 24,
+        channel: 9,
+        note: PADS[hit.track]!.midi,
+        velocity: velocity[hit.level as 1 | 2 | 3],
+        duration: 12,
+      })
+    }
+  }
+
+  const sorted = (notes: ReadNote[]) =>
+    notes.toSorted((a, b) =>
+      a.tick === b.tick ? a.note - b.note : a.tick - b.tick
     )
+  t.true(expected.length > 0)
+  t.deepEqual(sorted(midi.notes), sorted(expected))
+  t.true(midi.notes.some((note) => note.note === 36 && note.tick === 0))
+})
+
+test('a MIDI export swings the offbeat sixteenths', (t) => {
+  const bank = {
+    ...createBank(),
+    swing: 66,
+    patterns: createBank().patterns.with(
+      0,
+      patternFromText(PADS.length, { 6: 'xxxx' })
+    ),
+  }
+  const midi = readMidi(patternToMidi(bank, 0))
+  // 66% swing pushes every second sixteenth about a third of a step late.
+  t.deepEqual(
+    midi.notes.map((note) => note.tick),
+    [0, 32, 48, 80]
   )
 })
 
 test('MIDI note-offs come before note-ons at the same tick', (t) => {
-  const midi = encodeMidi(
-    [
-      { tick: 0, note: 38, velocity: 100, duration: 24 },
-      { tick: 24, note: 38, velocity: 100, duration: 24 },
-    ],
-    120
-  )
-  const bytes = [...midi]
-  const firstOff = bytes.findIndex(
-    (byte, index) => byte === 0x89 && bytes[index + 1] === 38
-  )
-  const secondOn = bytes.findLastIndex(
-    (byte, index) => byte === 0x99 && bytes[index + 1] === 38
-  )
-  t.true(firstOff > 0)
-  t.true(firstOff < secondOn)
+  // Hits on every step of a 32nd-note grid would overlap; at sixteenths a
+  // note ends before the next starts, and nothing is ever left hanging.
+  const midi = readMidi(patternToMidi(createBank(), 4, 2))
+  const open = new Set<number>()
+  const retriggered: number[] = []
+  for (const [, kind, note] of midi.order) {
+    if (kind === 'off') {
+      open.delete(note)
+    } else if (open.has(note)) {
+      retriggered.push(note)
+    } else {
+      open.add(note)
+    }
+  }
+
+  t.deepEqual(retriggered, [])
+  t.is(open.size, 0)
 })
 
 test('a MIDI export ends at the end of the pattern, not the last note', (t) => {
   // One kick on the first step of 16: the track should still last 2 loops.
-  const midi = [...patternToMidi(createBank(), 0, 2)]
-  let index = 22
-  let tick = 0
-  let end = -1
-  const readLength = () => {
-    let value = 0
-    let byte: number
-    do {
-      byte = midi[index++]!
-      value = value * 128 + (byte % 128)
-    } while (byte >= 128)
-
-    return value
+  const bank = {
+    ...createBank(),
+    patterns: createBank().patterns.with(
+      0,
+      patternFromText(PADS.length, { 0: 'x...............' })
+    ),
   }
-
-  while (index < midi.length) {
-    tick += readLength()
-    if (midi[index] === 0xff) {
-      const type = midi[index + 1]
-      index += 2
-      const length = readLength()
-      index += length
-      if (type === 0x2f) {
-        end = tick
-      }
-    } else {
-      index += 3
-    }
-  }
-
-  const pattern = createBank().patterns[0]!
-  t.is(end, pattern.length * 2 * 24)
+  const midi = readMidi(patternToMidi(bank, 0, 2))
+  t.is(midi.notes.length, 2)
+  t.deepEqual(midi.ends, [16 * 2 * 24])
+  t.deepEqual(
+    midi.notes.map((note) => note.tick),
+    [0, 16 * 24]
+  )
 })

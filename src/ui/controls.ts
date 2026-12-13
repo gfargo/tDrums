@@ -1,5 +1,6 @@
 import type { Key } from 'ink'
 import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
+import type { SharedAction } from '@gfargo/tsoundkit/keymap'
 import { normalizeKey, type KeyPress } from '@gfargo/tsoundkit/keys'
 import { PATTERN_SLOTS } from '../bank.js'
 import { PADS, trackForKey } from '../drums/pads.js'
@@ -10,6 +11,7 @@ import {
   SOUND_PARAMETERS,
   type SoundParameter,
 } from './sounds.js'
+import { sharedAction } from './keys.js'
 
 export type View = 'pads' | 'steps' | 'sounds'
 export const VIEWS: readonly View[] = ['pads', 'steps', 'sounds']
@@ -198,44 +200,75 @@ export class Controls {
   }
 
   private command(press: KeyPress): void {
-    if (press.ctrl) {
-      if (press.char === 'z') {
-        this.suspend()
-      }
-
-      return
-    }
-
-    if (press.name === undefined) {
+    const action = sharedAction(press)
+    if (action !== undefined) {
+      this.sharedCommand(action, press)
+    } else if (press.ctrl) {
+      // No other key takes Ctrl.
+    } else if (press.name === undefined) {
       this.characterCommand(press)
     } else {
       this.namedCommand(press)
     }
   }
 
-  private namedCommand(press: KeyPress): void {
+  /**
+  The actions tDrums shares with tPiano and tBand (see keys.ts).
+  */
+  private sharedCommand(action: SharedAction, press: KeyPress): void {
     const { machine } = this
-    const { view } = this.state
-    switch (press.name) {
-      case 'space': {
-        machine.togglePlay()
-        break
-      }
-
-      case 'return': {
+    switch (action) {
+      case 'record': {
         machine.toggleRecord()
         break
       }
 
-      case 'tab': {
-        const index = VIEWS.indexOf(view)
-        const next =
-          (index + (press.shift ? -1 : 1) + VIEWS.length) % VIEWS.length
-        this.set({ view: VIEWS[next]! })
+      case 'playStop': {
+        machine.togglePlay()
         break
       }
 
-      case 'escape': {
+      case 'takeBackNote': {
+        this.undoHit()
+        break
+      }
+
+      case 'clear': {
+        this.clear()
+        break
+      }
+
+      case 'tempoDown':
+      case 'tempoUp': {
+        const step = press.shift ? 5 : 1
+        machine.nudgeTempo(action === 'tempoUp' ? step : -step)
+        break
+      }
+
+      case 'tapTempo': {
+        machine.tapTempo()
+        break
+      }
+
+      case 'click': {
+        machine.toggleMetronome()
+        break
+      }
+
+      case 'exportMidi': {
+        if (this.onExport) {
+          machine.showMessage(this.onExport(), 6)
+        }
+
+        break
+      }
+
+      case 'help': {
+        this.set({ showHelp: !this.state.showHelp })
+        break
+      }
+
+      case 'silence': {
         if (this.state.showHelp) {
           this.set({ showHelp: false })
         } else {
@@ -246,18 +279,46 @@ export class Controls {
         break
       }
 
-      case 'backspace': {
-        if (view === 'pads') {
-          machine.clearPattern()
-          machine.showMessage(
-            `Cleared pattern ${machine.bank.current + 1} (u to undo)`
-          )
-        } else {
-          const { track } = this.cursor
-          machine.clearTrack(track)
-          machine.showMessage(`Cleared ${PADS[track]!.name} (u to undo)`)
-        }
+      case 'suspend': {
+        this.suspend()
+        break
+      }
 
+      // Ink quits on Ctrl+C; tDrums has no layers and no grid to snap to.
+      case 'quit':
+      case 'takeBackLayer':
+      case 'quantize': {
+        break
+      }
+    }
+  }
+
+  /**
+  Backspace or backslash: clear the row on the cursor, or the whole pattern on the
+  Pads screen.
+  */
+  private clear(): void {
+    const { machine } = this
+    if (this.state.view === 'pads') {
+      machine.clearPattern()
+      machine.showMessage(
+        `Cleared pattern ${machine.bank.current + 1} (u to undo)`
+      )
+    } else {
+      const { track } = this.cursor
+      machine.clearTrack(track)
+      machine.showMessage(`Cleared ${PADS[track]!.name} (u to undo)`)
+    }
+  }
+
+  private namedCommand(press: KeyPress): void {
+    const { view } = this.state
+    switch (press.name) {
+      case 'tab': {
+        const index = VIEWS.indexOf(view)
+        const next =
+          (index + (press.shift ? -1 : 1) + VIEWS.length) % VIEWS.length
+        this.set({ view: VIEWS[next]! })
         break
       }
 
@@ -273,6 +334,11 @@ export class Controls {
         break
       }
 
+      // Shared actions, handled before this.
+      case 'backspace':
+      case 'escape':
+      case 'return':
+      case 'space':
       case undefined: {
         break
       }
@@ -365,26 +431,14 @@ export class Controls {
           machine.cycleStep(cursor.track, cursor.step)
         }
       },
-      '-'() {
-        machine.nudgeTempo(press.shift ? -5 : -1)
-      },
-      '='() {
-        machine.nudgeTempo(press.shift ? 5 : 1)
-      },
       '['() {
         machine.cycleKit(-1)
       },
       ']'() {
         machine.cycleKit(1)
       },
-      t() {
-        machine.tapTempo()
-      },
       g() {
         machine.cycleSwing()
-      },
-      b() {
-        machine.toggleMetronome()
       },
       n() {
         machine.toggleNoteRepeat()
@@ -398,23 +452,12 @@ export class Controls {
       l() {
         machine.cycleLength(press.shift ? -1 : 1)
       },
-      u: () => {
-        if (press.shift) {
-          this.undoHit()
-        } else {
-          machine.undo()
-        }
+      u() {
+        // Shift+U is the shared take-back key.
+        machine.undo()
       },
       y() {
         machine.redo()
-      },
-      o: () => {
-        if (this.onExport) {
-          machine.showMessage(this.onExport(), 6)
-        }
-      },
-      '/': () => {
-        this.set({ showHelp: !this.state.showHelp })
       },
     }
     actions[char]?.()

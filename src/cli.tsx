@@ -9,10 +9,12 @@ import {
   MAX_UNDO_STEPS,
   undoBudgetProblem,
 } from '@gfargo/tsoundkit/undo'
+import { updateSettings } from '@gfargo/tsoundkit/settings'
 import { joinSync } from '@gfargo/tsoundkit/sync'
 import meow from 'meow'
 import React from 'react'
 import { openOutput } from './audio/output.js'
+import { Calibration } from './calibrate.js'
 import {
   defaultBankPath,
   loadBank,
@@ -36,7 +38,9 @@ import {
 import { DrumMachine } from './machine.js'
 import { checkSeconds, checkWholeNumber } from './options.js'
 import { clampTempo } from './sequencer/transport.js'
+import { defaultSettingsPath, readSettings, startOptions } from './settings.js'
 import { SYNC_APP, type BeatLink } from './sync.js'
+import Calibrate from './ui/calibrate.js'
 import App from './ui/app.js'
 import { VIEWS } from './ui/controls.js'
 import { HELP_SECTIONS } from './ui/help.js'
@@ -64,6 +68,8 @@ const cli = meow(
     --undo           Recorded hits Shift+U can take back, 0-${MAX_UNDO_STEPS} (default ${DEFAULT_UNDO_STEPS})
     --sync           Play in time with tPiano, tDrums or tBand running with
                      --sync in another terminal
+    --calibrate      Measure the output latency first: tap along to a few
+                     bars of clicks, and the result is saved as the latency
     --loops          With export: how many times to play the pattern (default 1)
     --force          With export: replace the file if it already exists
 
@@ -73,6 +79,12 @@ const cli = meow(
     plays each hit through afplay (macOS), pw-play/paplay (Linux) or
     PowerShell (Windows), with looser timing. Install SoX for the best sound:
     brew install sox, apt install sox, or winget install sox.
+
+  Settings
+    Defaults for --output, --stream, --player, --latency, --count-in, --undo
+    and --view can be kept in ${defaultSettingsPath()}
+    as JSON, e.g. {"output": "sox", "latency": 0.06, "view": "steps"}.
+    Flags typed on the command line win over the file.
 
   Playing together
     Start tDrums, tPiano or tBand with --sync in separate terminals. The
@@ -108,10 +120,12 @@ ${HELP_SECTIONS.map(
       player: { type: 'string' },
       latency: { type: 'number' },
       loops: { type: 'number', default: 1 },
-      countIn: { type: 'number', default: 1 },
-      undo: { type: 'number', default: DEFAULT_UNDO_STEPS },
+      // Left without defaults, so the settings file can set them.
+      countIn: { type: 'number' },
+      undo: { type: 'number' },
       force: { type: 'boolean', default: false },
       sync: { type: 'boolean', default: false },
+      calibrate: { type: 'boolean', default: false },
     },
   }
 )
@@ -126,7 +140,9 @@ const flagProblem =
   checkWholeNumber('pattern', cli.flags.pattern, 1, PATTERN_SLOTS) ??
   checkWholeNumber('loops', cli.flags.loops, 1) ??
   checkWholeNumber('count-in', cli.flags.countIn, 0, 2) ??
-  undoBudgetProblem(cli.flags.undo) ??
+  (cli.flags.undo === undefined
+    ? undefined
+    : undoBudgetProblem(cli.flags.undo)) ??
   checkSeconds('latency', cli.flags.latency) ??
   commandProblem('--stream', cli.flags.stream) ??
   commandProblem('--player', cli.flags.player)
@@ -137,6 +153,10 @@ if (flagProblem !== undefined) {
 if (cli.flags.tempo !== undefined && !Number.isFinite(cli.flags.tempo)) {
   fail('--tempo needs a number of beats per minute')
 }
+
+const settingsFile = defaultSettingsPath()
+const { settings, problems: settingsProblems } = readSettings(settingsFile)
+const options = startOptions(settings, cli.flags)
 
 const bankFile = path.resolve(cli.flags.bank ?? defaultBankPath())
 const loaded = loadBank(bankFile)
@@ -163,7 +183,7 @@ if (cli.flags.pattern !== undefined) {
   }
 }
 
-const notices: string[] = []
+const notices: string[] = [...settingsProblems]
 if (loaded.problem !== undefined) {
   notices.push(loaded.problem)
 }
@@ -241,7 +261,74 @@ if (
   fail(`--view needs one of: ${VIEWS.join(', ')}`)
 }
 
-const initialView = VIEWS.find((view) => view === cli.flags.view) ?? 'pads'
+const initialView = options.view
+
+/**
+The latency check (`--calibrate`), before the main screen. Saves what it
+measures as the latency setting and returns it, or undefined when it was
+skipped or didn't measure.
+*/
+const calibrate = async (): Promise<number | undefined> => {
+  const { output } = await openOutput({
+    prefer: options.output,
+    streamCommand: options.stream,
+    fileCommand: options.player,
+    latency: options.latency,
+  })
+  if (output.kind !== 'stream') {
+    output.close()
+    notices.push(
+      'The latency check needs a streaming player such as SoX; see --help'
+    )
+    return undefined
+  }
+
+  const calibration = new Calibration({
+    output,
+    save(measured) {
+      try {
+        updateSettings(settingsFile, { latency: measured })
+        return `Saved as the latency in ${settingsFile}`
+      } catch (error) {
+        return `Couldn't save it to ${settingsFile}: ${(error as Error).message}`
+      }
+    },
+  })
+  let latency: number | undefined
+  let quit = false
+  const screen = render(
+    <Calibrate
+      calibration={calibration}
+      onDone={(measured) => {
+        latency = measured
+        screen.unmount()
+      }}
+      onQuit={() => {
+        quit = true
+        screen.unmount()
+      }}
+    />,
+    { alternateScreen: true, exitOnCtrlC: false }
+  )
+  await screen.waitUntilExit()
+  calibration.stop()
+  output.close()
+  if (quit) {
+    process.exit(0)
+  }
+
+  return latency
+}
+
+if (cli.flags.calibrate) {
+  // Ink asks the terminal about key-release support as it starts; raw mode
+  // first keeps the answer off the screen.
+  if (process.stdin.isTTY) {
+    process.stdin.setRawMode(true)
+  }
+
+  options.latency = (await calibrate()) ?? options.latency
+}
 
 /**
 Join tPiano and tBand (`--sync`). Without them, play on its own.
@@ -261,10 +348,10 @@ const joinOthers = async (): Promise<BeatLink | undefined> => {
 
 const [{ output, problems }, link] = await Promise.all([
   openOutput({
-    prefer: cli.flags.output,
-    streamCommand: cli.flags.stream,
-    fileCommand: cli.flags.player,
-    latency: cli.flags.latency,
+    prefer: options.output,
+    streamCommand: options.stream,
+    fileCommand: options.player,
+    latency: options.latency,
   }),
   joinOthers(),
 ])
@@ -297,8 +384,8 @@ const machine = new DrumMachine({
   bank,
   samples,
   kitLoader,
-  countIn: cli.flags.countIn,
-  undoHits: cli.flags.undo,
+  countIn: options.countIn,
+  undoHits: options.undo,
   sync: link,
   onBankChange(next) {
     latestBank = next

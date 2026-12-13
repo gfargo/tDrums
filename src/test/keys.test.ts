@@ -1,0 +1,185 @@
+import test from 'ava'
+import { helpRows, keyClashes, SHARED_KEYS } from '@gfargo/tsoundkit/keymap'
+import type { KeyPress } from '@gfargo/tsoundkit/keys'
+import { createBank } from '../bank.js'
+import { DrumMachine } from '../machine.js'
+import { getStep, isEmpty } from '../sequencer/pattern.js'
+import { Controls, type View } from '../ui/controls.js'
+import { HELP_SECTIONS } from '../ui/help.js'
+import { APP_KEYS, KEYS, sharedAction } from '../ui/keys.js'
+import { FakeTime, RecordingOutput } from './helpers.js'
+
+const press = (char: string, change: Partial<KeyPress> = {}): KeyPress => ({
+  char,
+  name: undefined,
+  shift: false,
+  ctrl: false,
+  meta: false,
+  type: undefined,
+  ...change,
+})
+
+const named = (name: KeyPress['name'], change: Partial<KeyPress> = {}) =>
+  press('', { name, ...change })
+
+const setup = (initialView: View = 'pads') => {
+  const time = new FakeTime()
+  const output = new RecordingOutput(time.clock)
+  const machine = new DrumMachine({
+    output,
+    bank: createBank(),
+    timers: time.timers,
+    countIn: 0,
+  })
+  let exports = 0
+  const controls = new Controls({
+    machine,
+    initialView,
+    onExport() {
+      exports++
+      return 'exported'
+    },
+  })
+  return { time, machine, controls, exports: () => exports }
+}
+
+test('no tDrums key lands on a shared one, and no two shared keys clash', (t) => {
+  t.deepEqual(keyClashes(KEYS), [])
+  t.deepEqual(keyClashes({ ...KEYS, ...APP_KEYS }), [])
+})
+
+test('the shared keys tDrums keeps where the other apps have them', (t) => {
+  for (const action of [
+    'record',
+    'playStop',
+    'tempoDown',
+    'tempoUp',
+    'silence',
+    'suspend',
+    'quit',
+  ] as const) {
+    t.deepEqual(
+      KEYS[action]?.keys,
+      SHARED_KEYS[action].keys,
+      `${action} keeps its key`
+    )
+  }
+
+  // Not in tDrums: no layers, and steps are always on the grid.
+  t.is(KEYS.takeBackLayer, undefined)
+  t.is(KEYS.quantize, undefined)
+  t.is(sharedAction(press('8')), undefined)
+  t.is(sharedAction(press('5')), undefined)
+})
+
+test('the shared tap, export, clear and help keys work beside the old ones', (t) => {
+  t.is(sharedAction(press('0')), 'tapTempo')
+  t.is(sharedAction(press('t')), 'tapTempo')
+  t.is(sharedAction(press('t', { shift: true })), 'tapTempo')
+  t.is(sharedAction(press('9')), 'exportMidi')
+  t.is(sharedAction(press('o')), 'exportMidi')
+  t.is(sharedAction(press('\\')), 'clear')
+  t.is(sharedAction(named('backspace')), 'clear')
+  t.is(sharedAction(named('backspace', { shift: true })), 'clear')
+  t.is(sharedAction(press('/', { shift: true })), 'help')
+  t.is(sharedAction(press('/')), 'help')
+  t.is(sharedAction(press('b')), 'click')
+  t.is(sharedAction(press('u', { shift: true })), 'takeBackNote')
+  t.is(sharedAction(press('u')), undefined)
+  // Ctrl makes a different key; Alt is read as the key itself, as before.
+  t.is(sharedAction(press('t', { ctrl: true })), undefined)
+  t.is(sharedAction(press('t', { meta: true })), 'tapTempo')
+  t.is(sharedAction(press('z', { ctrl: true })), 'suspend')
+})
+
+test('0 and T both tap the tempo', (t) => {
+  const { time, machine, controls } = setup()
+  controls.handle(press('0'))
+  time.advance(0.5)
+  controls.handle(press('t'))
+  t.is(machine.bank.tempo, 120)
+  time.advance(0.6)
+  controls.handle(press('0'))
+  t.is(machine.bank.tempo, 109)
+})
+
+test('B turns the click on and off; 5 and 8 still pick patterns', (t) => {
+  const { machine, controls } = setup()
+  controls.handle(press('b'))
+  t.true(machine.getState().metronome)
+  controls.handle(press('5'))
+  t.is(machine.bank.current, 4)
+  t.true(machine.getState().metronome)
+  controls.handle(press('8'))
+  t.is(machine.bank.current, 7)
+  controls.handle(press('b'))
+  t.false(machine.getState().metronome)
+})
+
+test('9 and O both export', (t) => {
+  const { machine, controls, exports } = setup()
+  controls.handle(press('9'))
+  controls.handle(press('o'))
+  t.is(exports(), 2)
+  t.is(machine.getState().message, 'exported')
+  // Shift+9 is not the export key.
+  controls.handle(press('9', { shift: true }))
+  t.is(exports(), 2)
+})
+
+test('\\ clears like Backspace: the row on Steps, the pattern on Pads', (t) => {
+  const { machine, controls } = setup('steps')
+  t.false(isEmpty(machine.currentPattern))
+  t.not(getStep(machine.currentPattern, 0, 0), 0)
+  controls.handle(press('\\'))
+  t.is(getStep(machine.currentPattern, 0, 0), 0)
+  t.false(isEmpty(machine.currentPattern))
+  controls.handle(press('u'))
+  t.not(getStep(machine.currentPattern, 0, 0), 0)
+  controls.handle(named('tab', { shift: true }))
+  t.is(controls.getState().view, 'pads')
+  controls.handle(press('\\'))
+  t.true(isEmpty(machine.currentPattern))
+  controls.handle(press('u'))
+  controls.handle(named('backspace'))
+  t.true(isEmpty(machine.currentPattern))
+})
+
+test('? and / both open the help, and Esc closes it', (t) => {
+  const { controls } = setup()
+  controls.handle(press('/', { shift: true }))
+  t.true(controls.getState().showHelp)
+  controls.handle(press('/'))
+  t.false(controls.getState().showHelp)
+  controls.handle(press('/'))
+  controls.handle(named('escape'))
+  t.false(controls.getState().showHelp)
+})
+
+test('the help lists the shared keys from the key map', (t) => {
+  const rows = HELP_SECTIONS.flatMap(([, keys]) => keys)
+  const has = (keys: string, label: string) =>
+    rows.some(([key, what]) => key === keys && what === label)
+  const labels = new Map(
+    helpRows(KEYS).map((row) => [row.action, row] as const)
+  )
+  for (const action of [
+    'playStop',
+    'record',
+    'tapTempo',
+    'clear',
+    'exportMidi',
+    'silence',
+    'help',
+    'suspend',
+    'quit',
+  ] as const) {
+    const row = labels.get(action)!
+    t.true(has(row.keys, row.label), `${action} is in the help`)
+  }
+
+  t.true(has('0, T', 'tap the tempo'))
+  t.true(has('9, O', 'export WAV and MIDI'))
+  t.true(has('?, /', 'this help'))
+  t.true(rows.some(([key]) => key === 'G  B  N'))
+})

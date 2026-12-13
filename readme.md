@@ -46,29 +46,31 @@ Hold `Shift` while you hit a pad for an accent.
 
 ![The Pads screen lighting up as a pattern plays and pads are hit on top](media/tdrums-pads.gif)
 
-| Keys                        | What they do                                                 |
-| --------------------------- | ------------------------------------------------------------ |
-| `Space`                     | Play or stop the pattern                                     |
-| `Enter`                     | Record what you play into the pattern, quantized to the grid |
-| `I`                         | Count-in before recording on or off                          |
-| `1`–`8` / `Shift+1`–`8`     | Switch pattern when this one ends / copy this pattern        |
-| `-` `=` (`Shift`: ±5) / `T` | Tempo down, up / tap tempo                                   |
-| `G`                         | Swing                                                        |
-| `B`                         | Metronome click                                              |
-| `N`                         | Note repeat: hold a pad while playing to roll it             |
-| `[` `]`                     | Previous / next kit                                          |
-| `Tab` / `Shift+Tab`         | Switch between the Pads, Steps and Sounds screens            |
-| Arrows                      | Move the cursor (`Shift`: four steps at a time)              |
-| `.` / `,`                   | Switch a step on or off / cycle accent and ghost notes       |
-| `L` / `Shift+L`             | Longer / shorter pattern (8 to 64 steps)                     |
-| `M` / `Backspace`           | Mute the row / clear the row (the whole pattern in Pads)     |
-| `U` / `Y`                   | Undo / redo (a whole recording take at a time)               |
-| `Shift+U`                   | Take back the last recorded hit, one hit at a time           |
-| `O`                         | Export the pattern as WAV and MIDI                           |
-| `?`                         | Show or hide the help                                        |
-| `Esc`                       | Silence everything, or close the help                        |
-| `Ctrl+Z`                    | Suspend to the shell (`fg` brings it back)                   |
-| `Ctrl+C`                    | Quit (your patterns are saved)                               |
+| Keys                               | What they do                                                 |
+| ---------------------------------- | ------------------------------------------------------------ |
+| `Space`                            | Play or stop the pattern                                     |
+| `Enter`                            | Record what you play into the pattern, quantized to the grid |
+| `I`                                | Count-in before recording on or off                          |
+| `1`–`8` / `Shift+1`–`8`            | Switch pattern when this one ends / copy this pattern        |
+| `-` `=` (`Shift`: ±5) / `0` or `T` | Tempo down, up / tap tempo                                   |
+| `G`                                | Swing                                                        |
+| `B`                                | Metronome click                                              |
+| `N`                                | Note repeat: hold a pad while playing to roll it             |
+| `[` `]`                            | Previous / next kit                                          |
+| `Tab` / `Shift+Tab`                | Switch between the Pads, Steps and Sounds screens            |
+| Arrows                             | Move the cursor (`Shift`: four steps at a time)              |
+| `.` / `,`                          | Switch a step on or off / cycle accent and ghost notes       |
+| `L` / `Shift+L`                    | Longer / shorter pattern (8 to 64 steps)                     |
+| `M` / `Backspace` or `\`           | Mute the row / clear the row (the whole pattern in Pads)     |
+| `U` / `Y`                          | Undo / redo (a whole recording take at a time)               |
+| `Shift+U`                          | Take back the last recorded hit, one hit at a time           |
+| `O` or `9`                         | Export the pattern as WAV and MIDI                           |
+| `?` (or `/`)                       | Show or hide the help                                        |
+| `Esc`                              | Silence everything, or close the help                        |
+| `Ctrl+Z`                           | Suspend to the shell (`fg` brings it back)                   |
+| `Ctrl+C`                           | Quit (your patterns are saved)                               |
+
+The keys tDrums shares with [tPiano](https://github.com/gfargo/tPiano) and [tBand](https://github.com/gfargo/tBand) come from one key map in [tSoundKit](https://github.com/gfargo/tSoundKit), so `Space`, `Enter`, `-` `=`, `0` (tap tempo), `9` (export), `\` (clear), `?`, `Esc` and `Ctrl+Z` are on the same keys in each. A few differ: `Backspace` clears here, as it always has, so the last recorded hit comes back with `Shift+U` instead; `T`, `O` and `/` still work beside `0`, `9` and `?`; and the click stays on `B`, because `5` picks pattern 5.
 
 ### Screens
 
@@ -142,11 +144,45 @@ Point `--samples` at a folder of WAV files and tDrums uses them in place of the 
 --count-in       Bars of clicks before recording starts, 0-2 (default 1)
 --undo           Recorded hits Shift+U can take back, 0-1000 (default 50)
 --sync           Play in time with tPiano, tDrums or tBand running with --sync in another terminal
+--calibrate      Measure the output latency first, by tapping along to a click, and save it
 --loops          With export: how many times to play the pattern (default 1)
 --force          With export: replace the file if it already exists
 ```
 
 Your eight patterns, tempo, kit and sound settings are saved to `bank.json` in your config folder (`~/.config/tdrums` on Linux, `~/Library/Application Support/tdrums` on macOS, `%APPDATA%\tdrums` on Windows) whenever you change them.
+
+### Settings
+
+To skip typing the same flags every time, put them in `settings.json` in the same folder:
+
+| Platform | File                                                 |
+| -------- | ---------------------------------------------------- |
+| Linux    | `~/.config/tdrums/settings.json`                     |
+| macOS    | `~/Library/Application Support/tdrums/settings.json` |
+| Windows  | `%APPDATA%\tdrums\settings.json`                     |
+
+If `XDG_CONFIG_HOME` is set, the folder is `$XDG_CONFIG_HOME/tdrums` on any platform.
+
+```json
+{
+  "output": "sox",
+  "latency": 0.062,
+  "countIn": 2,
+  "view": "steps"
+}
+```
+
+| Key       | Same as      | Value                                            |
+| --------- | ------------ | ------------------------------------------------ |
+| `output`  | `--output`   | A player name, or `none`                         |
+| `stream`  | `--stream`   | A command that plays raw audio from stdin        |
+| `player`  | `--player`   | A command that plays a .wav file                 |
+| `latency` | `--latency`  | Output latency in seconds                        |
+| `countIn` | `--count-in` | Bars of clicks before recording, 0 to 2          |
+| `undo`    | `--undo`     | Recorded hits `Shift+U` can take back, 0 to 1000 |
+| `view`    | `--view`     | Screen to start on: `pads`, `steps` or `sounds`  |
+
+Every key is optional, and a flag typed on the command line wins over the file. `tdrums --calibrate` writes `latency` for you (see [Sound](#sound)) and leaves the rest of the file as it was. tPiano and tBand read the same `output`, `stream`, `player` and `latency` keys from their own folders. The tempo, kit and patterns aren't settings: the bank already remembers them. If a value isn't right, tDrums says so when it starts and uses its default for that one.
 
 ### Exporting
 
@@ -201,7 +237,7 @@ tdrums --stream "pacat --raw --format=s16le --rate={rate} --channels={channels}"
 tdrums --player "mpv --no-video --really-quiet {file}"
 ```
 
-If recorded hits land a little late, tell tDrums how much your output lags with `--latency 0.05`.
+If recorded hits land a little late, measure how much your output lags with `tdrums --calibrate`. Before the main screen opens, tDrums plays four bars of clicks: listen to the first four, then tap `Space` (or any pad key) on each click you hear. It shows the latency it measured and saves it as `latency` in your [settings file](#settings), so every later start uses it. If fewer than eight taps land near a click, or they're too uneven, it says so and saves nothing; `R` tries again and `Esc` skips the check. You can also set it by hand with `--latency 0.05`.
 
 ## Development
 

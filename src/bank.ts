@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
+import { configDirectory } from '@gfargo/tsoundkit/settings'
 import { defaultPadSettings, type PadSettings } from './drums/sounds.js'
 import { PADS, padIndex, type PadId } from './drums/pads.js'
 import {
@@ -181,25 +182,20 @@ export const parseBank = (value: unknown): Bank => {
 }
 
 /**
-Where the bank is saved: `$XDG_CONFIG_HOME/tdrums/bank.json`, or the
-platform's usual config folder.
+Where the bank is saved: `bank.json` in tDrums's config folder, next to the
+settings file. That is `$XDG_CONFIG_HOME/tdrums`, or the platform's usual
+config folder.
 */
 export const defaultBankPath = (
   environment: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform,
   home = os.homedir()
 ): string => {
-  let base = environment['XDG_CONFIG_HOME']
-  if (base === undefined || base === '') {
-    base =
-      platform === 'win32'
-        ? (environment['APPDATA'] ?? path.join(home, 'AppData', 'Roaming'))
-        : platform === 'darwin'
-          ? path.join(home, 'Library', 'Application Support')
-          : path.join(home, '.config')
-  }
-
-  return path.join(base, 'tdrums', 'bank.json')
+  const directory = configDirectory('tdrums', { environment, platform, home })
+  return (platform === 'win32' ? path.win32 : path.posix).join(
+    directory,
+    'bank.json'
+  )
 }
 
 export type LoadedBank = { bank: Bank; problem?: string; isNew: boolean }

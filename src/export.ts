@@ -1,11 +1,16 @@
 import { Limiter } from '@gfargo/tsoundkit/dsp'
+import {
+  DEFAULT_TICKS_PER_BEAT as TICKS_PER_BEAT,
+  DRUM_CHANNEL,
+  encodeMidi,
+  type MidiNote,
+} from '@gfargo/tsoundkit/midi'
 import { encodeWav } from '@gfargo/tsoundkit/wav'
 import type { Bank } from './bank.js'
 import { CHANNELS, Mixer } from './audio/mixer.js'
 import { PADS } from './drums/pads.js'
 import { shapeSound, type SoundSet } from './drums/sounds.js'
 import { hitsAt } from './hits.js'
-import { encodeMidi, TICKS_PER_BEAT, type MidiNote } from './sequencer/midi.js'
 import { STEPS_PER_BEAT, type Level } from './sequencer/pattern.js'
 import { Transport } from './sequencer/transport.js'
 import { SYNTH_RATE } from './drums/synth.js'
@@ -97,9 +102,11 @@ export const patternToMidi = (
     }
   }
 
-  return encodeMidi(notes, bank.tempo, 9, {
+  return encodeMidi([{ channel: DRUM_CHANNEL, notes }], {
+    tempo: bank.tempo,
+    ticksPerBeat: TICKS_PER_BEAT,
     name: `tDrums pattern ${patternIndex + 1}`,
-    length: pattern.length * loops * stepTicks,
+    end: pattern.length * loops * stepTicks,
   })
 }
 
