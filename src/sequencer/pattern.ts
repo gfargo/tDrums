@@ -567,7 +567,8 @@ export const setLength = (pattern: Pattern, length: number): Pattern => ({
 /**
 Repeat the visible steps to fill a longer pattern, so doubling a one-bar
 loop gives two identical bars to vary. Rows with their own length keep it,
-and keep repeating inside the longer pattern.
+and keep repeating inside the longer pattern. A row longer than the pattern
+it was shortened to keeps the steps it hid.
 */
 export const extendPattern = (pattern: Pattern, length: number): Pattern => {
   const next = Math.max(1, Math.min(MAX_STEPS, Math.round(length)))
@@ -575,16 +576,21 @@ export const extendPattern = (pattern: Pattern, length: number): Pattern => {
     return setLength(pattern, next)
   }
 
-  const repeat = <T>(row: readonly T[]) =>
-    row.map((item, step) =>
-      step >= pattern.length && step < next ? row[step % pattern.length]! : item
+  const repeat = <T>(row: readonly T[], track: number) => {
+    const own = Math.max(pattern.length, pattern.rowLength?.[track] ?? 0)
+    return row.map((item, step) =>
+      step >= own && step < next ? row[step % pattern.length]! : item
     )
+  }
+
   return {
     length: next,
-    tracks: pattern.tracks.map((row) => repeat(row)),
-    ...(pattern.chance && { chance: pattern.chance.map((row) => repeat(row)) }),
+    tracks: pattern.tracks.map((row, track) => repeat(row, track)),
+    ...(pattern.chance && {
+      chance: pattern.chance.map((row, track) => repeat(row, track)),
+    }),
     ...(pattern.ratchet && {
-      ratchet: pattern.ratchet.map((row) => repeat(row)),
+      ratchet: pattern.ratchet.map((row, track) => repeat(row, track)),
     }),
     ...(pattern.rowLength && { rowLength: pattern.rowLength }),
   }

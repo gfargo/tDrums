@@ -114,6 +114,43 @@ test('a short row keeps its length as the pattern changes', (t) => {
   t.is(rowLength(clearTrack(pattern, 0), 0), 12)
 })
 
+test('shortening a pattern, then lengthening it, leaves a longer row its own steps', (t) => {
+  let pattern = patternFromText(
+    PADS.length,
+    { [KICK]: 'x...x...x...x...', [HAT]: 'x..x..x...x.' },
+    16
+  )
+  pattern = setRatchet(setChance(pattern, HAT, 10, 50), HAT, 10, 2)
+  pattern = setRowLength(pattern, HAT, 12)
+  const back = extendPattern(extendPattern(pattern, 8), 16)
+  t.is(rowLength(back, HAT), 12)
+  t.is(rowText(back, HAT), rowText(pattern, HAT))
+  t.is(getChance(back, HAT, 10), 50)
+  t.is(getRatchet(back, HAT, 10), 2)
+  // A row without its own length still repeats what was heard.
+  t.is(rowText(back, KICK), rowText(pattern, KICK))
+})
+
+test('L after Shift+L gives a short row back as it was', (t) => {
+  let pattern = patternFromText(PADS.length, { [HAT]: 'x..x..x...x.' }, 16)
+  pattern = setRowLength(pattern, HAT, 12)
+  const machine = new DrumMachine({
+    output: new RecordingOutput(new FakeTime().clock),
+    bank: withPattern(createBank(), pattern),
+    countIn: 0,
+  })
+  const controls = new Controls({ machine })
+  controls.handle(press('l', { shift: true }))
+  controls.handle(press('l', { shift: true }))
+  t.is(machine.currentPattern.length, 8)
+  controls.handle(press('l'))
+  controls.handle(press('l'))
+  t.is(machine.currentPattern.length, 16)
+  const before = withPattern(createBank(), pattern)
+  const after = withPattern(createBank(), machine.currentPattern)
+  t.is(played(after, 16), played(before, 16))
+})
+
 test('a short row repeats inside the pattern as it plays', (t) => {
   let pattern = patternFromText(
     PADS.length,
