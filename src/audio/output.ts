@@ -29,6 +29,12 @@ import { CHANNELS, Mixer, type PlayOptions } from './mixer.js'
 export const SAMPLE_RATE = 44_100
 
 /**
+Seconds of audio the stream keeps mixed ahead of its clock. A sound played
+by hand waits this long; one scheduled further ahead doesn't.
+*/
+export const LEAD = 0.04
+
+/**
 Where sounds go. Times are in seconds on the output's own clock (`now()`),
 so a sequencer can schedule hits slightly ahead and have them land exactly.
 */
@@ -39,6 +45,21 @@ export type AudioOutput = {
   Estimated seconds between scheduling a sound for `now()` and hearing it.
   */
   readonly latency: number
+  /**
+  Seconds from the time a sound is scheduled for to hearing it, for a sound
+  scheduled far enough ahead. Less than `latency` by the stream's lead, which
+  only a sound asked for now waits.
+  */
+  readonly heardDelay: number
+  /**
+  Seconds a sound spends inside tDrums (the limiter) before the player gets
+  it. Part of any delay measured by tapping along.
+  */
+  readonly mixDelay: number
+  /**
+  When a sound asked for at `time` is heard, on the output's clock.
+  */
+  heardAt(time: number): number
   /**
   Called if the output stops working after it started.
   */
@@ -74,7 +95,11 @@ export class StreamOutput implements AudioOutput {
   */
   constructor(
     readonly mixer: Mixer,
-    readonly stream: AudioStream
+    readonly stream: AudioStream,
+    /**
+    The stream's lead, in seconds.
+    */
+    readonly lead: number = LEAD
   ) {}
 
   get name(): string {
@@ -83,6 +108,26 @@ export class StreamOutput implements AudioOutput {
 
   get latency(): number {
     return this.stream.latency
+  }
+
+  /**
+  The limiter and the player's own delay. A frame scheduled ahead is mixed
+  at its time, so it doesn't wait the lead that `latency` counts.
+  */
+  get heardDelay(): number {
+    return this.stream.latency - this.lead
+  }
+
+  get mixDelay(): number {
+    return this.stream.renderDelay / this.stream.sampleRate
+  }
+
+  /**
+  Anything asked for sooner than the lead plays one lead from now, as
+  `play` does.
+  */
+  heardAt(time: number): number {
+    return Math.max(time, this.now() + this.lead) + this.heardDelay
   }
 
   /**
@@ -160,13 +205,15 @@ export const createStreamOutput = (
 ): StreamOutput => {
   const { sampleRate = SAMPLE_RATE, ...streamOptions } = options
   const mixer = new Mixer(sampleRate)
+  const lead = streamOptions.lead ?? LEAD
   const stream = new AudioStream({
     ...streamOptions,
+    lead,
     renderer: mixer,
     sampleRate,
     channels: CHANNELS,
   })
-  return new StreamOutput(mixer, stream)
+  return new StreamOutput(mixer, stream, lead)
 }
 
 const VELOCITY_LAYERS = [0.35, 0.6, 0.8, 1] as const
@@ -246,6 +293,11 @@ export class FileOutput implements AudioOutput {
   readonly kind = 'file'
   readonly name: string
   readonly latency = 0.06
+  /**
+  A player starts when its sound is due, so nothing is mixed ahead.
+  */
+  readonly heardDelay = 0.06
+  readonly mixDelay = 0
   private readonly files = new Map<string, string[]>()
   private readonly running = new Set<{ child: ChildProcess; group?: string }>()
   private readonly pending = new Set<unknown>()
@@ -278,6 +330,10 @@ export class FileOutput implements AudioOutput {
 
   now(): number {
     return this.clock() - this.startedAt
+  }
+
+  heardAt(time: number): number {
+    return Math.max(time, this.now()) + this.latency
   }
 
   load(id: string, sound: Float32Array): void {
@@ -414,6 +470,8 @@ export class SilentOutput implements AudioOutput {
   readonly kind = 'silent'
   readonly name = 'off'
   readonly latency = 0
+  readonly heardDelay = 0
+  readonly mixDelay = 0
   private readonly startedAt: number
 
   constructor(private readonly clock: Clock = realClock) {
@@ -422,6 +480,10 @@ export class SilentOutput implements AudioOutput {
 
   now(): number {
     return this.clock() - this.startedAt
+  }
+
+  heardAt(time: number): number {
+    return Math.max(time, this.now())
   }
 
   load(): void {
@@ -592,6 +654,7 @@ const openStreamOutput = async (
     renderer: mixer,
     sampleRate: SAMPLE_RATE,
     channels: CHANNELS,
+    lead: LEAD,
     players,
     available: installed,
     // Holds for whichever player takes over later, too.

@@ -7,6 +7,7 @@ import {
   type SyncChange,
   type SyncGrid,
 } from '@gfargo/tsoundkit/sync'
+import { createStreamOutput, SAMPLE_RATE } from '../audio/output.js'
 import { createBank, type Bank } from '../bank.js'
 import { PADS } from '../drums/pads.js'
 import { DrumMachine } from '../machine.js'
@@ -20,7 +21,13 @@ import {
   type BeatLink,
 } from '../sync.js'
 import App, { MIN_COLUMNS } from '../ui/app.js'
-import { FakeTime, RecordingOutput, type PlayedHit } from './helpers.js'
+import {
+  FakeTime,
+  fakeSink,
+  pcmOf,
+  RecordingOutput,
+  type PlayedHit,
+} from './helpers.js'
 
 const KICK = PADS.findIndex((pad) => pad.id === 'kick')
 
@@ -175,6 +182,61 @@ test('play starts on the next bar of the grid, allowing for latency', (t) => {
   const [first] = kicks(output)
   t.true(near(first!.time, 2.25))
   t.true(near(heard(first!, link), 7.3))
+})
+
+test('through a stream, bars are heard on the grid, as tPiano hears them', (t) => {
+  // A player heard 50 ms after it's sent sound, behind a 40 ms lead. tPiano
+  // puts a frame scheduled for t at t + latency - lead.
+  const time = new FakeTime()
+  const fake = fakeSink()
+  const output = createStreamOutput({
+    name: 'test',
+    sink: fake.sink,
+    clock: time.clock,
+    timers: time.timers,
+    lead: 0.04,
+    sinkLatency: 0.05,
+  })
+  const link = new FakeLink(time, {
+    grid: { tempo: 120, beatsPerBar: 4, anchor: 5.3 },
+    role: 'leader',
+    offset: 5,
+  })
+  const machine = new DrumMachine({
+    output,
+    bank: kickEvery('x...............')({ ...createBank(), tempo: 120 }),
+    timers: time.timers,
+    lookahead: 0.1,
+    countIn: 0,
+    sync: link,
+  })
+  time.advance(1)
+  machine.play()
+  time.advance(3.5)
+  machine.stop()
+  output.close()
+  // Where the kicks start in what the player was sent, heard 50 ms on. The
+  // last one still rings quietly when the next starts.
+  const left = pcmOf(fake.chunks).filter((_, index) => index % 2 === 0)
+  const starts: number[] = []
+  for (const [frame, value] of left.entries()) {
+    if (Math.abs(value) <= 0.01) {
+      continue
+    }
+
+    const quietBefore = left
+      .slice(Math.max(0, frame - 2000), frame)
+      .every((sample) => Math.abs(sample) <= 0.01)
+    if (quietBefore) {
+      starts.push(frame / SAMPLE_RATE + 0.05 + link.offset)
+    }
+  }
+
+  t.is(starts.length, 2, String(starts))
+  t.true(near(starts[0]!, 7.3, 0.001), String(starts))
+  t.true(near(starts[1]!, 9.3, 0.001), String(starts))
+  const tPianoHeard = output.latency - 0.04
+  t.true(near(output.heardDelay, tPianoHeard))
 })
 
 test('a start too close to the next bar waits for the one after', (t) => {

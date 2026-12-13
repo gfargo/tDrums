@@ -877,7 +877,7 @@ export class DrumMachine {
     }
 
     // Move the playhead and light the pads when the step is actually heard.
-    const delay = (time - this.output.now() + this.output.latency) * 1000
+    const delay = (this.output.heardAt(time) - this.output.now()) * 1000
     const handle = this.timers.set(
       () => {
         this.pendingTimers.delete(handle)
@@ -912,9 +912,10 @@ export class DrumMachine {
   /**
   Add to a time a sound is scheduled for to get when it's heard, on the
   link's clock. Worked out each time: the output's clock can be nudged.
+  Steps are scheduled ahead, so they don't wait the stream's lead.
   */
   private gridShift(): number {
-    return this.link!.now - this.output.now() + this.output.latency
+    return this.link!.now - this.output.now() + this.output.heardDelay
   }
 
   /**
@@ -961,7 +962,7 @@ export class DrumMachine {
       { gain: 0.6 }
     )
     const beatsLeft = (this.countInSteps - index) / STEPS_PER_BEAT
-    const delay = (time - this.output.now() + this.output.latency) * 1000
+    const delay = (this.output.heardAt(time) - this.output.now()) * 1000
     const handle = this.timers.set(
       () => {
         this.pendingTimers.delete(handle)
@@ -975,9 +976,9 @@ export class DrumMachine {
   }
 
   private recordHit(track: number, level: Level, now: number): void {
-    // The player heard the beat `latency` after it was scheduled, and played
+    // The player heard each step `heardDelay` after its time, and played
     // along with what they heard.
-    const heard = now - this.output.latency
+    const heard = now - this.output.heardDelay
     const nearest = this.transport.nearestStep(heard)
     if (
       !nearest ||
@@ -1043,7 +1044,7 @@ export class DrumMachine {
   private flash(tracks: number[], time: number): void {
     const delay = Math.max(
       0,
-      (time - this.output.now() + this.output.latency) * 1000
+      (this.output.heardAt(time) - this.output.now()) * 1000
     )
     const light = () => {
       const active = new Set(this.state.active)

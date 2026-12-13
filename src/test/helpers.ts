@@ -1,4 +1,4 @@
-import type { Timers } from '@gfargo/tsoundkit/stream'
+import type { Sink, Timers } from '@gfargo/tsoundkit/stream'
 import type { AudioOutput } from '../audio/output.js'
 import type { PlayOptions } from '../audio/mixer.js'
 
@@ -88,13 +88,30 @@ export class RecordingOutput implements AudioOutput {
   readonly choked: Array<{ group: string; time: number }> = []
   stopped = 0
 
+  readonly mixDelay: number
+
+  /**
+  Nothing is mixed ahead, so a scheduled sound is heard `latency` after its
+  time, as one asked for now is.
+  */
   constructor(
     private readonly clock: () => number,
-    readonly latency = 0
-  ) {}
+    readonly latency = 0,
+    options: { mixDelay?: number } = {}
+  ) {
+    this.mixDelay = options.mixDelay ?? 0
+  }
+
+  get heardDelay(): number {
+    return this.latency
+  }
 
   now(): number {
     return this.clock()
+  }
+
+  heardAt(time: number): number {
+    return Math.max(time, this.clock()) + this.latency
   }
 
   load(id: string, sound: Float32Array): void {
@@ -123,3 +140,44 @@ export class RecordingOutput implements AudioOutput {
       .map((hit) => hit.id)
   }
 }
+
+/**
+A player that takes everything it's sent, and keeps it.
+*/
+export const fakeSink = () => {
+  const chunks: Uint8Array[] = []
+  const ends = { closed: false, finished: false }
+  const sink: Sink = {
+    write(chunk) {
+      chunks.push(chunk)
+      return true
+    },
+    onDrain() {
+      // Never full.
+    },
+    close() {
+      ends.closed = true
+    },
+    finish() {
+      ends.finished = true
+    },
+  }
+  return {
+    sink,
+    chunks,
+    ends,
+    frames: () => chunks.reduce((sum, chunk) => sum + chunk.length, 0) / 4,
+  }
+}
+
+/**
+The samples a fake player was sent, channels interleaved.
+*/
+export const pcmOf = (chunks: Uint8Array[]): number[] =>
+  chunks.flatMap((chunk) => {
+    const view = new DataView(chunk.buffer, chunk.byteOffset, chunk.byteLength)
+    return Array.from(
+      { length: chunk.length / 2 },
+      (_, index) => view.getInt16(index * 2, true) / 32_768
+    )
+  })
