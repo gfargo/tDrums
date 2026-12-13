@@ -1,0 +1,118 @@
+import {
+  formatBinding,
+  keyMap,
+  matchesBinding,
+  type ActionKeys,
+  type KeyMap,
+  type SharedAction,
+} from '@gfargo/tsoundkit/keymap'
+import type { KeyPress } from '@gfargo/tsoundkit/keys'
+import { PADS } from '../drums/pads.js'
+
+/**
+The keys tDrums shares with tPiano and tBand, from tSoundKit's key map, with
+tDrums's own changes:
+
+- Backspace clears the row (the whole pattern on the Pads screen), as it
+  always has, alongside the shared `\`; Shift+U takes back the last hit.
+- T still taps the tempo, B still turns the click on and off, O still
+  exports and `/` still opens the help, beside the shared 0, 9 and ?.
+- 5 and 8 pick patterns, so the click stays on B, and there is no snap to
+  a grid: steps are always on it.
+- tDrums has no layers to take back.
+*/
+export const KEYS = keyMap({
+  record: { label: 'record what you play' },
+  playStop: { label: 'play / stop' },
+  takeBackNote: {
+    keys: [{ char: 'u', shift: true }],
+    label: 'take back the last hit',
+  },
+  takeBackLayer: undefined,
+  clear: {
+    keys: [{ char: '\\', shift: false }, { name: 'backspace' }],
+    label: 'clear row or pattern',
+  },
+  tempoDown: { label: 'tempo down (Shift: 5)' },
+  tempoUp: { label: 'tempo up (Shift: 5)' },
+  tapTempo: {
+    keys: [{ char: '0', shift: false }, { char: 't' }],
+    label: 'tap the tempo',
+  },
+  click: { keys: [{ char: 'b' }], label: 'click on / off' },
+  quantize: undefined,
+  exportMidi: {
+    keys: [{ char: '9', shift: false }, { char: 'o' }],
+    label: 'export WAV and MIDI',
+  },
+  help: {
+    keys: [
+      { char: '/', shift: true },
+      { char: '/', shift: false },
+    ],
+    label: 'this help',
+  },
+  silence: { label: 'silence, or close help' },
+  suspend: { label: 'suspend (fg comes back)' },
+  quit: { label: 'quit (saves patterns)' },
+})
+
+/**
+The keys only tDrums has, for checking that none lands on a shared one.
+*/
+export const APP_KEYS: Record<string, ActionKeys> = {
+  pads: {
+    keys: PADS.map((pad) => ({ char: pad.key })),
+    label: 'play',
+  },
+  patterns: {
+    keys: ['1', '2', '3', '4', '5', '6', '7', '8'].map((char) => ({ char })),
+    label: 'switch or copy pattern',
+  },
+  move: {
+    keys: [
+      { name: 'up' },
+      { name: 'down' },
+      { name: 'left' },
+      { name: 'right' },
+    ],
+    label: 'move',
+  },
+  screens: { keys: [{ name: 'tab' }], label: 'next / previous screen' },
+  step: { keys: [{ char: '.' }, { char: ',' }], label: 'step, accent, sound' },
+  kits: { keys: [{ char: '[' }, { char: ']' }], label: 'kit' },
+  swing: { keys: [{ char: 'g' }], label: 'swing' },
+  repeat: { keys: [{ char: 'n' }], label: 'note repeat' },
+  countIn: { keys: [{ char: 'i' }], label: 'count-in' },
+  mute: { keys: [{ char: 'm' }], label: 'mute' },
+  length: { keys: [{ char: 'l' }], label: 'pattern length' },
+  undo: { keys: [{ char: 'u', shift: false }], label: 'undo' },
+  redo: { keys: [{ char: 'y' }], label: 'redo' },
+}
+
+/**
+The shared action a key press stands for, if any.
+*/
+export const sharedAction = (press: KeyPress): SharedAction | undefined => {
+  // Alt+key has always done what the key does in tDrums.
+  const plain = { ...press, meta: false }
+  for (const [action, { keys }] of Object.entries(KEYS)) {
+    if (keys.some((binding) => matchesBinding(binding, plain))) {
+      return action as SharedAction
+    }
+  }
+
+  return undefined
+}
+
+/**
+How the help writes a shared action's keys: `0, T`.
+*/
+export const keysFor = (action: keyof KeyMap): string =>
+  (KEYS[action]?.keys ?? []).map((binding) => formatBinding(binding)).join(', ')
+
+/**
+A shared action's help label.
+*/
+export const labelFor = (action: keyof KeyMap): string =>
+  KEYS[action]?.label ?? ''

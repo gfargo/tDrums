@@ -46,29 +46,31 @@ Hold `Shift` while you hit a pad for an accent.
 
 ![The Pads screen lighting up as a pattern plays and pads are hit on top](media/tdrums-pads.gif)
 
-| Keys                        | What they do                                                 |
-| --------------------------- | ------------------------------------------------------------ |
-| `Space`                     | Play or stop the pattern                                     |
-| `Enter`                     | Record what you play into the pattern, quantized to the grid |
-| `I`                         | Count-in before recording on or off                          |
-| `1`–`8` / `Shift+1`–`8`     | Switch pattern when this one ends / copy this pattern        |
-| `-` `=` (`Shift`: ±5) / `T` | Tempo down, up / tap tempo                                   |
-| `G`                         | Swing                                                        |
-| `B`                         | Metronome click                                              |
-| `N`                         | Note repeat: hold a pad while playing to roll it             |
-| `[` `]`                     | Previous / next kit                                          |
-| `Tab` / `Shift+Tab`         | Switch between the Pads, Steps and Sounds screens            |
-| Arrows                      | Move the cursor (`Shift`: four steps at a time)              |
-| `.` / `,`                   | Switch a step on or off / cycle accent and ghost notes       |
-| `L` / `Shift+L`             | Longer / shorter pattern (8 to 64 steps)                     |
-| `M` / `Backspace`           | Mute the row / clear the row (the whole pattern in Pads)     |
-| `U` / `Y`                   | Undo / redo (a whole recording take at a time)               |
-| `Shift+U`                   | Take back the last recorded hit, one hit at a time           |
-| `O`                         | Export the pattern as WAV and MIDI                           |
-| `?`                         | Show or hide the help                                        |
-| `Esc`                       | Silence everything, or close the help                        |
-| `Ctrl+Z`                    | Suspend to the shell (`fg` brings it back)                   |
-| `Ctrl+C`                    | Quit (your patterns are saved)                               |
+| Keys                               | What they do                                                 |
+| ---------------------------------- | ------------------------------------------------------------ |
+| `Space`                            | Play or stop the pattern                                     |
+| `Enter`                            | Record what you play into the pattern, quantized to the grid |
+| `I`                                | Count-in before recording on or off                          |
+| `1`–`8` / `Shift+1`–`8`            | Switch pattern when this one ends / copy this pattern        |
+| `-` `=` (`Shift`: ±5) / `0` or `T` | Tempo down, up / tap tempo                                   |
+| `G`                                | Swing                                                        |
+| `B`                                | Metronome click                                              |
+| `N`                                | Note repeat: hold a pad while playing to roll it             |
+| `[` `]`                            | Previous / next kit                                          |
+| `Tab` / `Shift+Tab`                | Switch between the Pads, Steps and Sounds screens            |
+| Arrows                             | Move the cursor (`Shift`: four steps at a time)              |
+| `.` / `,`                          | Switch a step on or off / cycle accent and ghost notes       |
+| `L` / `Shift+L`                    | Longer / shorter pattern (8 to 64 steps)                     |
+| `M` / `Backspace` or `\`           | Mute the row / clear the row (the whole pattern in Pads)     |
+| `U` / `Y`                          | Undo / redo (a whole recording take at a time)               |
+| `Shift+U`                          | Take back the last recorded hit, one hit at a time           |
+| `O` or `9`                         | Export the pattern as WAV and MIDI                           |
+| `?` (or `/`)                       | Show or hide the help                                        |
+| `Esc`                              | Silence everything, or close the help                        |
+| `Ctrl+Z`                           | Suspend to the shell (`fg` brings it back)                   |
+| `Ctrl+C`                           | Quit (your patterns are saved)                               |
+
+The keys tDrums shares with [tPiano](https://github.com/gfargo/tPiano) and [tBand](https://github.com/gfargo/tBand) come from one key map in [tSoundKit](https://github.com/gfargo/tSoundKit), so `Space`, `Enter`, `-` `=`, `0` (tap tempo), `9` (export), `\` (clear), `?`, `Esc` and `Ctrl+Z` are on the same keys in each. A few differ: `Backspace` clears here, as it always has, so the last recorded hit comes back with `Shift+U` instead; `T`, `O` and `/` still work beside `0`, `9` and `?`; and the click stays on `B`, because `5` picks pattern 5.
 
 ### Screens
 

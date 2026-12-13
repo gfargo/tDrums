@@ -1,8 +1,16 @@
 import React from 'react'
+import type { KeyMap } from '@gfargo/tsoundkit/keymap'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
+import { keysFor, labelFor } from './keys.js'
+
+const shared = (action: keyof KeyMap): readonly [string, string] => [
+  keysFor(action),
+  labelFor(action),
+]
 
 /**
-Every key, grouped. The `--help` text lists them too.
+Every key, grouped. The keys tDrums shares with tPiano and tBand come from
+the shared key map (keys.ts). The `--help` text lists them too.
 */
 export const HELP_SECTIONS: ReadonlyArray<
   readonly [string, ReadonlyArray<readonly [string, string]>]
@@ -11,12 +19,12 @@ export const HELP_SECTIONS: ReadonlyArray<
     'Play',
     [
       ['QWER ASDF ZXCV', 'play (Shift: accent)'],
-      ['Space', 'play / stop'],
-      ['Enter', 'record what you play'],
+      shared('playStop'),
+      shared('record'),
       ['I', 'count-in on / off'],
-      ['- =', 'tempo (Shift: ±5)'],
-      ['T', 'tap the tempo'],
-      ['G  B  N', 'swing, click, repeat'],
+      [`${keysFor('tempoDown')} ${keysFor('tempoUp')}`, 'tempo (Shift: ±5)'],
+      shared('tapTempo'),
+      [`G  ${keysFor('click')}  N`, 'swing, click, repeat'],
       ['[ ]', 'previous / next kit'],
     ],
   ],
@@ -28,8 +36,9 @@ export const HELP_SECTIONS: ReadonlyArray<
       ['Arrows', 'move (Shift ←→: a beat)'],
       ['. ,', 'step on/off, accent'],
       ['L  Shift+L', 'longer / shorter'],
-      ['M  Backspace', 'mute / clear the row'],
-      ['U  Y', 'undo / redo (Shift+U: last hit)'],
+      ['M', 'mute the row'],
+      shared('clear'),
+      ['U  Y', `undo / redo (${keysFor('takeBackNote')}: last hit)`],
     ],
   ],
   [
@@ -37,11 +46,11 @@ export const HELP_SECTIONS: ReadonlyArray<
     [
       ['Tab  Shift+Tab', 'next / previous screen'],
       [', .', 'sound value (Shift: ×4)'],
-      ['O', 'export WAV and MIDI'],
-      ['Esc', 'silence, or close help'],
-      ['?', 'this help'],
-      ['Ctrl+Z', 'suspend (fg comes back)'],
-      ['Ctrl+C', 'quit (saves patterns)'],
+      shared('exportMidi'),
+      shared('silence'),
+      shared('help'),
+      shared('suspend'),
+      shared('quit'),
     ],
   ],
 ]
