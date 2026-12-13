@@ -440,6 +440,7 @@ const machine = new DrumMachine({
   samplesFromSettings: samplesFrom?.from === 'settings',
   kitLoader,
   countIn: options.countIn,
+  clickVolume: options.clickVolume,
   undoHits: options.undo,
   sync: link,
   onBankChange(next) {
@@ -468,6 +469,10 @@ showSaveProblem = (message) => {
   machine.showMessage(message, 30)
 }
 
+// Where the export key saves: the exportFolder setting, or the folder tDrums
+// started in.
+const exportFolder = settings.exportFolder ?? process.cwd()
+
 /**
 The export key: the WAV a second of audio at a time, so the screen and the
 beat carry on while it's written, then the MIDI.
@@ -485,17 +490,28 @@ const onExport = async (): Promise<string> => {
   const base = freeExportBase(
     `${what.base}-${timestamp()}`,
     ['wav', 'mid'],
-    (file) => fs.existsSync(path.resolve(file))
+    (file) => fs.existsSync(path.resolve(exportFolder, file))
   )
   try {
     const wav = await chainToWavInSlices(current, machine.soundSet, what.chain)
-    await fs.promises.writeFile(path.resolve(`${base}.wav`), wav, {
-      flag: 'wx',
-    })
-    writeExport(path.resolve(`${base}.mid`), current, what.chain, {
-      name: what.name,
-    })
-    return `Saved ${base}.wav and .mid in ${process.cwd()}`
+    // The exportFolder setting may name a folder that isn't there yet.
+    await fs.promises.mkdir(exportFolder, { recursive: true })
+    await fs.promises.writeFile(
+      path.resolve(exportFolder, `${base}.wav`),
+      wav,
+      {
+        flag: 'wx',
+      }
+    )
+    writeExport(
+      path.resolve(exportFolder, `${base}.mid`),
+      current,
+      what.chain,
+      {
+        name: what.name,
+      }
+    )
+    return `Saved ${base}.wav and .mid in ${exportFolder}`
   } catch (error) {
     return `Export failed: ${(error as Error).message}`
   }

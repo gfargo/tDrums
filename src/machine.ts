@@ -58,6 +58,19 @@ import {
 } from './sequencer/transport.js'
 import { alignBar, syncedStart, syncStatus, type BeatLink } from './sync.js'
 
+/**
+How loud the metronome clicks unless the clickVolume setting says.
+*/
+export const DEFAULT_CLICK_VOLUME = 0.5
+
+// The count-in clicks this much louder than the metronome.
+const COUNT_IN_LIFT = 1.2
+
+const clampClickVolume = (volume: number | undefined): number =>
+  volume !== undefined && Number.isFinite(volume)
+    ? Math.max(0, Math.min(1, volume))
+    : DEFAULT_CLICK_VOLUME
+
 export type MachineState = {
   readonly bank: Bank
   readonly playing: boolean
@@ -152,6 +165,11 @@ export type MachineOptions = {
   Bars to count in before recording, 0 to 2. Defaults to 1.
   */
   countIn?: number
+  /**
+  How loud the metronome clicks, from 0 to 1. The count-in plays a little
+  louder, so the take's start stands out. Defaults to 0.5.
+  */
+  clickVolume?: number
   /**
   How many recorded hits Shift+U can take back, one at a time (`--undo`).
   Defaults to 50; 0 turns hit-by-hit undo off.
@@ -268,6 +286,8 @@ export class DrumMachine {
   // The row Shift+P copied, for P to paste. Not saved.
   private copiedRow: { track: number; row: Row } | undefined
   private disposed = false
+  // How loud the metronome clicks; the count-in is a little louder.
+  private readonly clickGain: number
 
   constructor(options: MachineOptions) {
     this.output = options.output
@@ -279,6 +299,7 @@ export class DrumMachine {
     this.random = options.random ?? Math.random
     this.later = options.later ?? setImmediate
     const countIn = clampCountIn(options.countIn ?? 1)
+    this.clickGain = clampClickVolume(options.clickVolume)
     this.hits = new UndoHistory(options.undoHits)
     this.countInWhenOn = countIn > 0 ? countIn : 1
     const { bank } = options
@@ -1181,7 +1202,7 @@ export class DrumMachine {
 
     if (this.state.metronome && step % STEPS_PER_BEAT === 0) {
       this.output.play(step === 0 ? 'click-high' : 'click-low', time, {
-        gain: 0.5,
+        gain: this.clickGain,
       })
     }
 
@@ -1280,7 +1301,7 @@ export class DrumMachine {
     this.output.play(
       index % STEPS_PER_BAR === 0 ? 'click-high' : 'click-low',
       time,
-      { gain: 0.6 }
+      { gain: Math.min(1, this.clickGain * COUNT_IN_LIFT) }
     )
     const beatsLeft = (this.countInSteps - index) / STEPS_PER_BEAT
     const delay = (this.output.heardAt(time) - this.output.now()) * 1000

@@ -201,18 +201,20 @@ If `XDG_CONFIG_HOME` is set, the folder is `$XDG_CONFIG_HOME/tdrums` on any plat
 }
 ```
 
-| Key       | Same as      | Value                                            |
-| --------- | ------------ | ------------------------------------------------ |
-| `output`  | `--output`   | A player name, or `none`                         |
-| `stream`  | `--stream`   | A command that plays raw audio from stdin        |
-| `player`  | `--player`   | A command that plays a .wav file                 |
-| `latency` | `--latency`  | Output latency in seconds                        |
-| `countIn` | `--count-in` | Bars of clicks before recording, 0 to 2          |
-| `undo`    | `--undo`     | Recorded hits `Shift+U` can take back, 0 to 1000 |
-| `view`    | `--view`     | Screen to start on: `pads`, `steps` or `sounds`  |
-| `samples` | `--samples`  | A folder of your own WAV files                   |
+| Key            | Same as      | Value                                                                                   |
+| -------------- | ------------ | --------------------------------------------------------------------------------------- |
+| `output`       | `--output`   | A player name, or `none`                                                                |
+| `stream`       | `--stream`   | A command that plays raw audio from stdin                                               |
+| `player`       | `--player`   | A command that plays a .wav file                                                        |
+| `latency`      | `--latency`  | Output latency in seconds                                                               |
+| `countIn`      | `--count-in` | Bars of clicks before recording, 0 to 2                                                 |
+| `undo`         | `--undo`     | Recorded hits `Shift+U` can take back, 0 to 1000                                        |
+| `view`         | `--view`     | Screen to start on: `pads`, `steps` or `sounds`                                         |
+| `samples`      | `--samples`  | A folder of your own WAV files                                                          |
+| `clickVolume`  |              | How loud the metronome clicks, 0 to 1 (0.5 unless set); the count-in is a little louder |
+| `exportFolder` |              | Where the export key saves (the folder you started in unless set)                       |
 
-Every key is optional, and a flag typed on the command line wins over the file. `tdrums --calibrate` writes `latency` for you (see [Sound](#sound)) and leaves the rest of the file as it was. tPiano and tBand read the same `output`, `stream`, `player` and `latency` keys from their own folders. In `samples`, `~` is your home folder, and a relative folder starts from the settings file's folder. The tempo, kit and patterns aren't settings: the bank already remembers them. If a value isn't right, or a key isn't one of these (a typo such as `count-in` for `countIn`), tDrums says so when it starts and uses its default for that one. A `samples` folder that can't be read, or has no matching files, is reported the same way as with `--samples`, and the kit plays.
+Every key is optional, and a flag typed on the command line wins over the file. `tdrums --calibrate` writes `latency` for you (see [Sound](#sound)) and leaves the rest of the file as it was. tPiano and tBand read the same `output`, `stream`, `player` and `latency` keys from their own folders. In `samples` and `exportFolder`, `~` is your home folder, and a relative folder starts from the settings file's folder. The tempo, kit and patterns aren't settings: the bank already remembers them. If a value isn't right, or a key isn't one of these (a typo such as `count-in` for `countIn`), tDrums says so when it starts and uses its default for that one. A `samples` folder that can't be read, or has no matching files, is reported the same way as with `--samples`, and the kit plays.
 
 ### Exporting
 
@@ -225,7 +227,7 @@ tdrums export song.wav --song       # the whole song, pattern after pattern
 
 Steps with a chance under 100 % are decided the same way on every export, so exporting a pattern twice gives the same files, and the WAV and MIDI files of one export agree; each loop of `--loops` decides afresh. Ratchets are written as their quick hits. A pad with its own sample exports with that sample; if the file is gone, the export uses the kit's sound and says so.
 
-Export writes `.wav` or `.mid` files only, and won't replace a file that's already there unless you add `--force`. `--loops` goes up to 256, and a WAV file can last at most 20 minutes, as it's built in memory; a longer export says so and writes nothing (a `.mid` file has no such limit). `O` inside tDrums writes both files next to where you started it, with a new name each time; the beat and the screen carry on while it does, and the message line says `Exporting…` until it's done.
+Export writes `.wav` or `.mid` files only, and won't replace a file that's already there unless you add `--force`. `--loops` goes up to 256, and a WAV file can last at most 20 minutes, as it's built in memory; a longer export says so and writes nothing (a `.mid` file has no such limit). `O` inside tDrums writes both files next to where you started it (or in the `exportFolder` setting's folder), with a new name each time; the beat and the screen carry on while it does, and the message line says `Exporting…` until it's done.
 
 ### Playing with tPiano and tBand
 
