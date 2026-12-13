@@ -34,7 +34,7 @@ const xoConfig = [
   },
   {
     // Noise generators, WAV and MIDI encoding work on bits and bytes.
-    files: ['src/audio/**', 'src/sequencer/midi.ts', 'src/drums/synth.ts'],
+    files: ['src/audio/**', 'src/test/midi-reader.ts', 'src/drums/synth.ts'],
     rules: { 'no-bitwise': 'off' },
   },
   {
