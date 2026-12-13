@@ -44,6 +44,18 @@ test('--version and --help work without a terminal', (t) => {
   t.regex(help.stdout, /tdrums export/v)
 })
 
+test('--help says where the settings file is', (t) => {
+  const help = spawnSync(process.execPath, [bin, '--help'], {
+    encoding: 'utf8',
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    env: { ...process.env, XDG_CONFIG_HOME: '/somewhere' },
+  })
+  t.is(help.status, 0)
+  t.true(
+    help.stdout.includes(path.join('/somewhere', 'tdrums', 'settings.json'))
+  )
+})
+
 test('export works without a terminal', (t) => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-cli-test-'))
   const file = path.join(folder, 'beat.mid')

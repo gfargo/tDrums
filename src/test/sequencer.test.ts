@@ -310,6 +310,14 @@ test('the bank lives in the usual config folder', (t) => {
     defaultBankPath({}, 'linux', '/home/me'),
     path.join('/home/me', '.config', 'tdrums', 'bank.json')
   )
+  t.is(
+    defaultBankPath(
+      { APPDATA: 'C:\\Users\\me\\AppData\\Roaming' }, // eslint-disable-line @typescript-eslint/naming-convention
+      'win32',
+      'C:\\Users\\me'
+    ),
+    'C:\\Users\\me\\AppData\\Roaming\\tdrums\\bank.json'
+  )
 })
 
 test('muted pads drop out of a step', (t) => {

@@ -36,6 +36,7 @@ import {
 import { DrumMachine } from './machine.js'
 import { checkSeconds, checkWholeNumber } from './options.js'
 import { clampTempo } from './sequencer/transport.js'
+import { defaultSettingsPath, readSettings, startOptions } from './settings.js'
 import { SYNC_APP, type BeatLink } from './sync.js'
 import App from './ui/app.js'
 import { VIEWS } from './ui/controls.js'
@@ -74,6 +75,12 @@ const cli = meow(
     PowerShell (Windows), with looser timing. Install SoX for the best sound:
     brew install sox, apt install sox, or winget install sox.
 
+  Settings
+    Defaults for --output, --stream, --player, --latency, --count-in, --undo
+    and --view can be kept in ${defaultSettingsPath()}
+    as JSON, e.g. {"output": "sox", "latency": 0.06, "view": "steps"}.
+    Flags typed on the command line win over the file.
+
   Playing together
     Start tDrums, tPiano or tBand with --sync in separate terminals. The
     first one leads and the others follow its beat; play starts on the next
@@ -108,8 +115,9 @@ ${HELP_SECTIONS.map(
       player: { type: 'string' },
       latency: { type: 'number' },
       loops: { type: 'number', default: 1 },
-      countIn: { type: 'number', default: 1 },
-      undo: { type: 'number', default: DEFAULT_UNDO_STEPS },
+      // Left without defaults, so the settings file can set them.
+      countIn: { type: 'number' },
+      undo: { type: 'number' },
       force: { type: 'boolean', default: false },
       sync: { type: 'boolean', default: false },
     },
@@ -126,7 +134,9 @@ const flagProblem =
   checkWholeNumber('pattern', cli.flags.pattern, 1, PATTERN_SLOTS) ??
   checkWholeNumber('loops', cli.flags.loops, 1) ??
   checkWholeNumber('count-in', cli.flags.countIn, 0, 2) ??
-  undoBudgetProblem(cli.flags.undo) ??
+  (cli.flags.undo === undefined
+    ? undefined
+    : undoBudgetProblem(cli.flags.undo)) ??
   checkSeconds('latency', cli.flags.latency) ??
   commandProblem('--stream', cli.flags.stream) ??
   commandProblem('--player', cli.flags.player)
@@ -137,6 +147,10 @@ if (flagProblem !== undefined) {
 if (cli.flags.tempo !== undefined && !Number.isFinite(cli.flags.tempo)) {
   fail('--tempo needs a number of beats per minute')
 }
+
+const settingsFile = defaultSettingsPath()
+const { settings, problems: settingsProblems } = readSettings(settingsFile)
+const options = startOptions(settings, cli.flags)
 
 const bankFile = path.resolve(cli.flags.bank ?? defaultBankPath())
 const loaded = loadBank(bankFile)
@@ -163,7 +177,7 @@ if (cli.flags.pattern !== undefined) {
   }
 }
 
-const notices: string[] = []
+const notices: string[] = [...settingsProblems]
 if (loaded.problem !== undefined) {
   notices.push(loaded.problem)
 }
@@ -241,7 +255,7 @@ if (
   fail(`--view needs one of: ${VIEWS.join(', ')}`)
 }
 
-const initialView = VIEWS.find((view) => view === cli.flags.view) ?? 'pads'
+const initialView = options.view
 
 /**
 Join tPiano and tBand (`--sync`). Without them, play on its own.
@@ -261,10 +275,10 @@ const joinOthers = async (): Promise<BeatLink | undefined> => {
 
 const [{ output, problems }, link] = await Promise.all([
   openOutput({
-    prefer: cli.flags.output,
-    streamCommand: cli.flags.stream,
-    fileCommand: cli.flags.player,
-    latency: cli.flags.latency,
+    prefer: options.output,
+    streamCommand: options.stream,
+    fileCommand: options.player,
+    latency: options.latency,
   }),
   joinOthers(),
 ])
@@ -297,8 +311,8 @@ const machine = new DrumMachine({
   bank,
   samples,
   kitLoader,
-  countIn: cli.flags.countIn,
-  undoHits: cli.flags.undo,
+  countIn: options.countIn,
+  undoHits: options.undo,
   sync: link,
   onBankChange(next) {
     latestBank = next

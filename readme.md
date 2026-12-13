@@ -148,6 +148,39 @@ Point `--samples` at a folder of WAV files and tDrums uses them in place of the 
 
 Your eight patterns, tempo, kit and sound settings are saved to `bank.json` in your config folder (`~/.config/tdrums` on Linux, `~/Library/Application Support/tdrums` on macOS, `%APPDATA%\tdrums` on Windows) whenever you change them.
 
+### Settings
+
+To skip typing the same flags every time, put them in `settings.json` in the same folder:
+
+| Platform | File                                                 |
+| -------- | ---------------------------------------------------- |
+| Linux    | `~/.config/tdrums/settings.json`                     |
+| macOS    | `~/Library/Application Support/tdrums/settings.json` |
+| Windows  | `%APPDATA%\tdrums\settings.json`                     |
+
+If `XDG_CONFIG_HOME` is set, the folder is `$XDG_CONFIG_HOME/tdrums` on any platform.
+
+```json
+{
+  "output": "sox",
+  "latency": 0.062,
+  "countIn": 2,
+  "view": "steps"
+}
+```
+
+| Key       | Same as      | Value                                            |
+| --------- | ------------ | ------------------------------------------------ |
+| `output`  | `--output`   | A player name, or `none`                         |
+| `stream`  | `--stream`   | A command that plays raw audio from stdin        |
+| `player`  | `--player`   | A command that plays a .wav file                 |
+| `latency` | `--latency`  | Output latency in seconds                        |
+| `countIn` | `--count-in` | Bars of clicks before recording, 0 to 2          |
+| `undo`    | `--undo`     | Recorded hits `Shift+U` can take back, 0 to 1000 |
+| `view`    | `--view`     | Screen to start on: `pads`, `steps` or `sounds`  |
+
+Every key is optional, and a flag typed on the command line wins over the file. tPiano and tBand read the same `output`, `stream`, `player` and `latency` keys from their own folders. The tempo, kit and patterns aren't settings: the bank already remembers them. If a value isn't right, tDrums says so when it starts and uses its default for that one.
+
 ### Exporting
 
 ```bash
