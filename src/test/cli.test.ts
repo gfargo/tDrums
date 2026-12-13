@@ -5,6 +5,7 @@ import process from 'node:process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'ava'
+import { createBank, saveBank } from '../bank.js'
 
 const cli = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -65,4 +66,60 @@ test('export works without a terminal', (t) => {
   t.is(result.status, 0)
   t.true(fs.existsSync(file))
   fs.rmSync(folder, { recursive: true, force: true })
+})
+
+test('a .mid export says nothing about samples, as MIDI has no sounds', (t) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-cli-test-'))
+  t.teardown(() => {
+    fs.rmSync(folder, { recursive: true, force: true })
+  })
+  const bank = createBank()
+  const bankFile = path.join(folder, 'bank.json')
+  saveBank(bankFile, {
+    ...bank,
+    pads: {
+      ...bank.pads,
+      closedHat: {
+        ...bank.pads.closedHat,
+        sample: path.join(folder, 'gone.wav'),
+      },
+    },
+  })
+  const exported = (name: string) =>
+    spawnSync(
+      process.execPath,
+      [bin, 'export', path.join(folder, name), '--bank', bankFile],
+      { encoding: 'utf8' }
+    )
+  const midi = exported('beat.mid')
+  t.is(midi.status, 0, midi.stderr)
+  t.is(midi.stderr, '')
+  const wav = exported('beat.wav')
+  t.is(wav.status, 0, wav.stderr)
+  t.regex(wav.stderr, /Using the kit's sound for Hat \(gone\.wav/v)
+})
+
+test('--song without export says where it goes', (t) => {
+  const result = spawnSync(process.execPath, [cli, '--song'], {
+    encoding: 'utf8',
+  })
+  t.is(result.status, 1)
+  t.regex(result.stderr, /--song goes with export/v)
+})
+
+test('--song before export still works without a terminal', (t) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-cli-test-'))
+  t.teardown(() => {
+    fs.rmSync(folder, { recursive: true, force: true })
+  })
+  const bankFile = path.join(folder, 'bank.json')
+  saveBank(bankFile, { ...createBank(), song: [0, 1] })
+  const file = path.join(folder, 'song.mid')
+  const result = spawnSync(
+    process.execPath,
+    [bin, '--song', 'export', file, '--bank', bankFile],
+    { encoding: 'utf8' }
+  )
+  t.is(result.status, 0, result.stderr)
+  t.regex(result.stdout, /Wrote the song \(1 2\)/v)
 })

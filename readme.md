@@ -280,9 +280,9 @@ yarn lint     # prettier and xo
 
 The parts that don't touch the screen are kept separate so they can be reused by bigger instruments later:
 
-- `src/audio` holds the mixer, WAV encoding and the streaming and file outputs.
-- `src/input` turns terminal key events into press, repeat and release, in kitty and legacy terminals alike.
-- `src/sequencer` holds patterns, the lookahead transport with swing, and MIDI export.
+- `src/audio` holds the mixer and the streaming and file outputs.
+- `src/sequencer` holds patterns and the lookahead transport with swing; `src/export.ts` writes WAV and MIDI.
+- Key press, repeat and release (in kitty and legacy terminals alike), WAV and MIDI encoding and the shared key map come from [tSoundKit](https://github.com/gfargo/tSoundKit); `src/ui/keys.ts` holds tDrums's own keys.
 - `src/machine.ts` is the drum machine itself, with no UI: the Ink app in `src/ui` only renders its state and sends it keys.
 
 ## Releasing

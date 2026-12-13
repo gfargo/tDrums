@@ -286,7 +286,8 @@ if (cli.input[0] === 'export') {
   }
 
   const sounds = soundsFor(bank)
-  if (sounds.problems.length > 0) {
+  // MIDI holds no sounds, so a sample that can't be loaded doesn't matter.
+  if (exportFormat(file) === 'wav' && sounds.problems.length > 0) {
     console.error(sampleProblemText(sounds.problems))
   }
 
@@ -308,6 +309,10 @@ if (cli.input[0] === 'export') {
   process.exit(0)
 } else if (cli.input.length > 0) {
   fail(`Unknown command "${cli.input[0]}". Run tdrums --help.`)
+} else if (cli.flags.song) {
+  fail(
+    '--song goes with export: tdrums export [file] --song. In tDrums, K plays the song.'
+  )
 }
 
 if (
