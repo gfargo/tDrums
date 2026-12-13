@@ -108,6 +108,10 @@ export const APP_KEYS: Record<string, ActionKeys> = {
     keys: [{ char: 'j' }, { char: 'k' }],
     label: 'add to / play the song',
   },
+  rowEnd: {
+    keys: [{ char: '\\', shift: true }],
+    label: 'end the row here',
+  },
   kits: { keys: [{ char: '[' }, { char: ']' }], label: 'kit' },
   swing: { keys: [{ char: 'g' }], label: 'swing' },
   repeat: { keys: [{ char: 'n' }], label: 'note repeat' },

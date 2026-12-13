@@ -471,6 +471,18 @@ export class Controls {
           machine.toggleSong()
         }
       },
+      '\\'() {
+        // Shift+\ (|) ends the row on the cursor; plain \ clears.
+        if (!press.shift) {
+          return
+        }
+
+        if (view === 'steps') {
+          machine.setRowEnd(cursor.track, cursor.step)
+        } else {
+          machine.showMessage('| ends a row on the Steps screen')
+        }
+      },
       '['() {
         machine.cycleKit(-1)
       },

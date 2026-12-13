@@ -89,6 +89,18 @@ test('pads play on key press and report releases in kitty terminals', async (t) 
   unmount()
 })
 
+test('pads hit together in one read all play', async (t) => {
+  const { stdin, output, lastFrame, unmount } = renderApp()
+  await delay(20)
+  stdin.write('zc') // Kick and closed hat, in a terminal without key events
+  await delay(20)
+  t.deepEqual(output.ids(), ['kick', 'closedHat'])
+  stdin.write('ll') // Two presses of L in one read: 16 to 24 to 32 steps
+  await delay(20)
+  t.true(lastFrame()?.includes('of 32'))
+  unmount()
+})
+
 test('legacy terminals still play pads', async (t) => {
   const { stdin, lastFrame, output, unmount } = renderApp()
   await delay(20)

@@ -1,3 +1,4 @@
+import { clickSounds } from '@gfargo/tsoundkit/click'
 import { realTimers, type Timers } from '@gfargo/tsoundkit/stream'
 import { TapTempo } from '@gfargo/tsoundkit/tempo'
 import { UndoHistory } from '@gfargo/tsoundkit/undo'
@@ -9,12 +10,12 @@ import { inlineKitLoader, type KitLoader } from './drums/kit-loader.js'
 import {
   cachedKitSounds,
   kitSounds,
-  metronomeSounds,
   shapeSound,
   TunedSounds,
   type PadSettings,
   type SoundSet,
 } from './drums/sounds.js'
+import { SYNTH_RATE } from './drums/synth.js'
 import { hitsAt, padHit, ratchetOffsets } from './hits.js'
 import {
   clearPattern,
@@ -31,6 +32,9 @@ import {
   hitCount,
   LENGTHS,
   pasteTrack,
+  rowLength,
+  rowStep,
+  setRowLength,
   setStep,
   shiftTrack,
   STEPS_PER_BEAT,
@@ -288,7 +292,7 @@ export class DrumMachine {
       this.followGrid()
     })
 
-    const clicks = metronomeSounds()
+    const clicks = clickSounds(SYNTH_RATE)
     this.output.load('click-high', clicks.high)
     this.output.load('click-low', clicks.low)
     this.loadSounds()
@@ -652,7 +656,16 @@ export class DrumMachine {
     this.updateBank({ ...this.bank, patterns })
   }
 
-  toggleStep(track: number, step: number): void {
+  /**
+  Which of a row's own steps an edit on a step of the pattern changes: past
+  a short row's end, the step it repeats there.
+  */
+  private ownStep(track: number, step: number): number {
+    return rowStep(this.currentPattern, track, step)
+  }
+
+  toggleStep(track: number, at: number): void {
+    const step = this.ownStep(track, at)
     this.editPattern((pattern) => toggleStep(pattern, track, step))
     const level = getStep(this.currentPattern, track, step)
     if (level > 0 && !this.state.playing) {
@@ -660,7 +673,8 @@ export class DrumMachine {
     }
   }
 
-  cycleStep(track: number, step: number): void {
+  cycleStep(track: number, at: number): void {
+    const step = this.ownStep(track, at)
     this.editPattern((pattern) => cycleStep(pattern, track, step))
     const level = getStep(this.currentPattern, track, step)
     if (level > 0 && !this.state.playing) {
@@ -672,7 +686,8 @@ export class DrumMachine {
   Step a step's chance through 100, 75, 50 and 25 %, switching it on if
   it's off.
   */
-  cycleChance(track: number, step: number, direction: 1 | -1 = 1): void {
+  cycleChance(track: number, at: number, direction: 1 | -1 = 1): void {
+    const step = this.ownStep(track, at)
     this.editPattern((pattern) => cycleChance(pattern, track, step, direction))
     const chance = getChance(this.currentPattern, track, step)
     this.showMessage(
@@ -686,7 +701,8 @@ export class DrumMachine {
   Step a step's ratchet through 1 to 4 quick hits, switching it on if it's
   off.
   */
-  cycleRatchet(track: number, step: number, direction: 1 | -1 = 1): void {
+  cycleRatchet(track: number, at: number, direction: 1 | -1 = 1): void {
+    const step = this.ownStep(track, at)
     this.editPattern((pattern) => cycleRatchet(pattern, track, step, direction))
     const count = getRatchet(this.currentPattern, track, step)
     this.showMessage(
@@ -703,7 +719,7 @@ export class DrumMachine {
   }
 
   /**
-  Move a row a step later (1) or earlier (-1), wrapping round the pattern.
+  Move a row a step later (1) or earlier (-1), wrapping round its length.
   */
   shiftTrack(track: number, by: 1 | -1): void {
     this.editPattern((pattern) => shiftTrack(pattern, track, by))
@@ -715,7 +731,12 @@ export class DrumMachine {
   */
   copyTrack(track: number): void {
     const pattern = this.currentPattern
-    this.copiedRow = { track, row: getRow(pattern, track, pattern.length) }
+    const length = rowLength(pattern, track)
+    const row = getRow(pattern, track, length)
+    this.copiedRow = {
+      track,
+      row: length < pattern.length ? { ...row, rowLength: length } : row,
+    }
     this.showMessage(`Copied the ${PADS[track]!.name} row (P pastes it)`)
   }
 
@@ -741,10 +762,10 @@ export class DrumMachine {
 
   /**
   Spread one more (1) or one fewer (-1) hit than the row has evenly over
-  the pattern: a Euclidean rhythm.
+  its length: a Euclidean rhythm.
   */
   spreadHits(track: number, change: 1 | -1): void {
-    const { length } = this.currentPattern
+    const length = rowLength(this.currentPattern, track)
     const hits = Math.max(
       0,
       Math.min(length, hitCount(this.currentPattern, track) + change)
@@ -752,6 +773,27 @@ export class DrumMachine {
     this.editPattern((pattern) => fillEuclidean(pattern, track, hits))
     this.showMessage(
       `${PADS[track]!.name}: ${plural(hits, 'hit')} spread over ${length} steps`
+    )
+  }
+
+  /**
+  End a row on a step, so it plays that many steps and starts again inside
+  the pattern. On the row's last step already, or the pattern's, the row
+  runs the whole pattern again.
+  */
+  setRowEnd(track: number, step: number): void {
+    const pattern = this.currentPattern
+    const { name } = PADS[track]!
+    const end = Math.max(1, Math.min(pattern.length, step + 1))
+    const length =
+      end === rowLength(pattern, track) || end === pattern.length
+        ? pattern.length
+        : end
+    this.editPattern((current) => setRowLength(current, track, length))
+    this.showMessage(
+      length === pattern.length
+        ? `${name} row: the whole pattern (${pattern.length} steps)`
+        : `${name} row: ${length} steps, repeating inside ${pattern.length}`
     )
   }
 
@@ -1002,7 +1044,7 @@ export class DrumMachine {
     }
 
     // Move the playhead and light the pads when the step is actually heard.
-    const delay = (time - this.output.now() + this.output.latency) * 1000
+    const delay = (this.output.heardAt(time) - this.output.now()) * 1000
     const handle = this.timers.set(
       () => {
         this.pendingTimers.delete(handle)
@@ -1043,9 +1085,10 @@ export class DrumMachine {
   /**
   Add to a time a sound is scheduled for to get when it's heard, on the
   link's clock. Worked out each time: the output's clock can be nudged.
+  Steps are scheduled ahead, so they don't wait the stream's lead.
   */
   private gridShift(): number {
-    return this.link!.now - this.output.now() + this.output.latency
+    return this.link!.now - this.output.now() + this.output.heardDelay
   }
 
   /**
@@ -1092,7 +1135,7 @@ export class DrumMachine {
       { gain: 0.6 }
     )
     const beatsLeft = (this.countInSteps - index) / STEPS_PER_BEAT
-    const delay = (time - this.output.now() + this.output.latency) * 1000
+    const delay = (this.output.heardAt(time) - this.output.now()) * 1000
     const handle = this.timers.set(
       () => {
         this.pendingTimers.delete(handle)
@@ -1106,9 +1149,9 @@ export class DrumMachine {
   }
 
   private recordHit(track: number, level: Level, now: number): void {
-    // The player heard the beat `latency` after it was scheduled, and played
+    // The player heard each step `heardDelay` after its time, and played
     // along with what they heard.
-    const heard = now - this.output.latency
+    const heard = now - this.output.heardDelay
     const nearest = this.transport.nearestStep(heard)
     if (
       !nearest ||
@@ -1171,10 +1214,12 @@ export class DrumMachine {
   private writeRecorded(
     patternIndex: number,
     track: number,
-    step: number,
+    at: number,
     level: Level
   ): void {
     const pattern = this.bank.patterns[patternIndex]!
+    // A hit past a short row's end lands on the step the row plays there.
+    const step = rowStep(pattern, track, at)
     if (getStep(pattern, track, step) >= level) {
       return
     }
@@ -1205,7 +1250,7 @@ export class DrumMachine {
   private flash(tracks: number[], time: number): void {
     const delay = Math.max(
       0,
-      (time - this.output.now() + this.output.latency) * 1000
+      (this.output.heardAt(time) - this.output.now()) * 1000
     )
     const light = () => {
       const active = new Set(this.state.active)

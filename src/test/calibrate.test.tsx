@@ -7,8 +7,9 @@ import {
   COUNTED_CLICKS,
   LEAD_IN_CLICKS,
 } from '../calibrate.js'
+import { createStreamOutput } from '../audio/output.js'
 import Calibrate from '../ui/calibrate.js'
-import { FakeTime, RecordingOutput } from './helpers.js'
+import { FakeTime, fakeSink, RecordingOutput } from './helpers.js'
 
 const BEAT = 60 / CALIBRATION_TEMPO
 
@@ -17,9 +18,9 @@ const delay = async (ms: number) =>
     setTimeout(resolve, ms)
   })
 
-const setup = (latency = 0) => {
+const setup = (latency = 0, mixDelay = 0) => {
   const time = new FakeTime()
-  const output = new RecordingOutput(time.clock, latency)
+  const output = new RecordingOutput(time.clock, latency, { mixDelay })
   const saved: number[] = []
   const calibration = new Calibration({
     output,
@@ -75,6 +76,55 @@ test('taps a steady 70 ms behind the clicks measure 70 ms', (t) => {
   t.is(taps, COUNTED_CLICKS)
   t.true(result?.ok)
   t.is(result?.ok ? result.latency : undefined, 0.07)
+})
+
+test('the time clicks spend in the limiter is taken off what is saved', (t) => {
+  const context = setup(0, 0.0016)
+  context.calibration.start()
+  tapAlong(context, 0.07)
+  const { result } = context.calibration.getState()
+  t.is(result?.ok ? result.latency : undefined, 0.068)
+  t.deepEqual(context.saved, [0.068])
+})
+
+test("a saved check is the player's own delay, whatever the stream's lead", (t) => {
+  for (const lead of [0.04, 0.15]) {
+    const time = new FakeTime()
+    const output = createStreamOutput({
+      name: 'test',
+      sink: fakeSink().sink,
+      clock: time.clock,
+      timers: time.timers,
+      lead,
+      sinkLatency: 0.05,
+    })
+    const clicks: number[] = []
+    const play = output.play.bind(output)
+    output.play = (id, at, options) => {
+      clicks.push(at)
+      play(id, at, options)
+    }
+
+    const saved: number[] = []
+    const calibration = new Calibration({
+      output,
+      timers: time.timers,
+      save(measured) {
+        saved.push(measured)
+        return ''
+      },
+    })
+    calibration.start()
+    // Tap as each click is heard: after the limiter and the player's 50 ms.
+    for (const click of clicks.slice(LEAD_IN_CLICKS)) {
+      time.advance(click + output.mixDelay + 0.05 - output.now())
+      calibration.tap()
+    }
+
+    time.advance(2 * BEAT)
+    t.deepEqual(saved, [0.05], `lead ${lead}`)
+    output.close()
+  }
 })
 
 test('too few taps say so instead of giving a number', (t) => {
