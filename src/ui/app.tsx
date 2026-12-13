@@ -5,7 +5,6 @@ import React, {
   useState,
   useSyncExternalStore,
 } from 'react'
-import type { InputMode } from '@gfargo/tsoundkit/key-tracker'
 import { splitKeys } from '@gfargo/tsoundkit/keys'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
@@ -21,7 +20,7 @@ import {
 } from '../sequencer/pattern.js'
 import { Controls, VIEWS, type View } from './controls.js'
 import Grid, { gridWidth, PageStrip, pageText } from './grid.js'
-import Help from './help.js'
+import Help, { helpLayout } from './help.js'
 import Pads from './pads.js'
 import Sounds, { NUMBERS_WIDTH, SOUNDS_WIDTH } from './sounds.js'
 
@@ -58,12 +57,6 @@ export type AppProps = {
   Where pads' samples are picked from. Defaults to the working folder.
   */
   readonly sampleFolder?: string
-}
-
-const modeText: Record<InputMode, string> = {
-  unknown: 'waiting for the first key',
-  native: 'reported by your terminal',
-  estimated: "estimated (this terminal doesn't report key releases)",
 }
 
 export default function App({
@@ -262,7 +255,17 @@ export default function App({
 
   const message = state.message ?? (showNotice ? notice : undefined)
   const quitHint = '  Ctrl+C quit'
+  const help = {
+    width: inner,
+    height: height - 3,
+    mode,
+    syncText: state.sync,
+  }
   let footer = '? or Esc closes help'
+  if (showHelp && helpLayout(help).pages.length > 1) {
+    footer = `PgUp PgDn pages  ${footer}`
+  }
+
   if (!showHelp) {
     footer = FOOTER[view].length <= inner ? FOOTER[view] : NARROW_FOOTER[view]
   }
@@ -319,12 +322,7 @@ export default function App({
       </Box>
       {showHelp ? (
         <Box flexDirection="column" flexGrow={1} overflow="hidden">
-          <Help
-            width={inner}
-            height={height - 3}
-            modeText={modeText[mode]}
-            syncText={state.sync}
-          />
+          <Help {...help} />
         </Box>
       ) : (
         <>

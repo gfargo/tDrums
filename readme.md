@@ -73,7 +73,7 @@ Hold `Shift` while you hit a pad for an accent.
 | `U` / `Y`                          | Undo / redo (a whole recording take at a time)               |
 | `Shift+U`                          | Take back the last recorded hit, one hit at a time           |
 | `O` or `9`                         | Export the pattern (the song in song mode) as WAV and MIDI   |
-| `?` (or `/`)                       | Show or hide the help                                        |
+| `?` (or `/`)                       | Show or hide the help (`Page Up` / `Page Down`: its pages)   |
 | `Esc`                              | Silence everything, or close the help                        |
 | `Ctrl+Z`                           | Suspend to the shell (`fg` brings it back)                   |
 | `Ctrl+C`                           | Quit (your patterns are saved)                               |
@@ -115,7 +115,7 @@ Press `Enter` to arm recording. From a stop, tDrums counts you in with a bar of 
 
 `U` undoes a whole take at once. To fix one stray hit, press `Shift+U`: it takes back the last recorded hit, then the one before, up to the last 50 hits (`--undo` changes how many; `--undo 0` turns it off).
 
-Press `?` at any time for the full list of keys:
+Press `?` at any time for the full list of keys. In a small window the list goes on over more pages: `Page Up` and `Page Down` turn them, and the arrows still move the cursor.
 
 ![The tDrums help screen, with the keys grouped into Play, Pattern and Screens](media/tdrums-help.png)
 

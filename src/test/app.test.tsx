@@ -6,7 +6,7 @@ import { createBank } from '../bank.js'
 import { PADS } from '../drums/pads.js'
 import { DrumMachine } from '../machine.js'
 import { getStep } from '../sequencer/pattern.js'
-import App, { padsLayout } from '../ui/app.js'
+import App, { MIN_COLUMNS, MIN_ROWS, padsLayout } from '../ui/app.js'
 import Grid, { beatLabel, gridWidth, pageMarks, pageText } from '../ui/grid.js'
 import Pads, { padLabel, padRowText } from '../ui/pads.js'
 import { NUMBERS_WIDTH, parameterText, SOUNDS_WIDTH } from '../ui/sounds.js'
@@ -142,26 +142,120 @@ test('Tab switches screens and help opens with ?', async (t) => {
   stdin.write('?')
   await delay(20)
   t.true(lastFrame()?.includes('export WAV and MIDI'))
-  t.true(lastFrame()?.includes('Key release:'))
+  t.true(lastFrame()?.includes('Key releases:'))
   stdin.write('\u{1B}')
   await delay(60)
   t.false(lastFrame()?.includes('export WAV and MIDI'))
   unmount()
 })
 
+const helpRowsShown = (frame: string) => {
+  const lines = frame.split('\n')
+  return HELP_SECTIONS.flatMap(([, keys]) => keys).filter(([key, what]) =>
+    lines.some((line) => line.includes(`${key}  `) && line.includes(what))
+  )
+}
+
 test('every help label fits in full at 80 columns', (t) => {
   // An 80-column window leaves the help 78, in two columns.
   const { lastFrame, unmount } = render(
-    <Help width={78} height={60} modeText="estimated" />
+    <Help width={78} height={60} mode="estimated" />
   )
   const frame = lastFrame() ?? ''
-  for (const [, keys] of HELP_SECTIONS) {
-    for (const [key, what] of keys) {
-      t.true(frame.includes(`${key.padEnd(14)} ${what}`), `${key}: ${what}`)
-    }
-  }
-
+  t.is(helpRowsShown(frame).length, HELP_SECTIONS.flatMap(([, k]) => k).length)
   t.false(frame.includes('…'))
+  t.false(frame.includes('more below'))
+  t.true(frame.includes('Key releases: estimated in this terminal'))
+  unmount()
+})
+
+/**
+Make the test terminal this size.
+*/
+const resize = (
+  stdout: NodeJS.EventEmitter,
+  columns: number,
+  rows: number
+): void => {
+  Object.defineProperties(stdout, {
+    columns: { value: columns },
+    rows: { value: rows },
+  })
+  stdout.emit('resize')
+}
+
+const pageDown = '\u{1B}[6~'
+const pageUp = '\u{1B}[5~'
+
+for (const [columns, rows] of [
+  [100, 30],
+  [80, 24],
+  [60, 20],
+  [MIN_COLUMNS, MIN_ROWS],
+] as const) {
+  test(`every key in the help can be reached at ${columns}x${rows}`, async (t) => {
+    const { stdin, stdout, lastFrame, unmount } = renderApp()
+    resize(stdout, columns, rows)
+    await delay(20)
+    stdin.write('?')
+    await delay(20)
+    const shown = new Set<string>()
+    let frame = lastFrame() ?? ''
+    const pages = Number(
+      /page 1 of (?<pages>\d+)/v.exec(frame)?.groups?.['pages'] ?? 1
+    )
+    for (let page = 1; ; page++) {
+      t.true(frame.split('\n').length <= rows, `page ${page} fits`)
+      for (const [key] of helpRowsShown(frame)) {
+        shown.add(key)
+      }
+
+      if (page === pages) {
+        break
+      }
+
+      t.regex(frame, /PgUp PgDn pages {2}\? or Esc closes help/v)
+      stdin.write(pageDown)
+      // eslint-disable-next-line no-await-in-loop -- one page at a time
+      await delay(20)
+      frame = lastFrame() ?? ''
+      t.true(frame.includes(`page ${page + 1} of ${pages}`))
+    }
+
+    t.is(shown.size, HELP_SECTIONS.flatMap(([, keys]) => keys).length)
+    if (pages === 1) {
+      t.false(frame.includes('PgUp PgDn'))
+    } else {
+      // Past the last page it stays there; Page Up goes back.
+      stdin.write(pageDown)
+      await delay(20)
+      t.true(lastFrame()?.includes(`page ${pages} of ${pages}`))
+      stdin.write(pageUp)
+      await delay(20)
+      t.true(lastFrame()?.includes(`page ${pages - 1} of ${pages}`))
+    }
+
+    unmount()
+  })
+}
+
+test('the arrows move the cursor, not the help pages', async (t) => {
+  const { stdin, stdout, lastFrame, machine, unmount } = renderApp()
+  resize(stdout, 60, 20)
+  await delay(20)
+  stdin.write('\t')
+  await delay(20)
+  stdin.write('?')
+  await delay(20)
+  t.true(lastFrame()?.includes('page 1 of'))
+  stdin.write('\u{1B}[B')
+  await delay(20)
+  t.true(lastFrame()?.includes('page 1 of'))
+  // The cursor went down a row: the step lands there.
+  const before = getStep(machine.currentPattern, 1, 0)
+  stdin.write('.')
+  await delay(20)
+  t.not(getStep(machine.currentPattern, 1, 0), before)
   unmount()
 })
 

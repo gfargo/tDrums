@@ -1,6 +1,14 @@
-import React from 'react'
+import { useInput } from 'ink'
+import React, { useState } from 'react'
+import type { InputMode } from '@gfargo/tsoundkit/key-tracker'
 import type { KeyMap } from '@gfargo/tsoundkit/keymap'
-import { Box, Text } from '@gfargo/tsoundkit/ink'
+import {
+  HelpScreen,
+  helpPageStep,
+  KEY_RELEASE_TEXT,
+  layoutHelp,
+  type HelpLayout,
+} from '@gfargo/tsoundkit/ink'
 import { keysFor, labelFor } from './keys.js'
 
 const shared = (action: keyof KeyMap): readonly [string, string] => [
@@ -65,126 +73,67 @@ export const HELP_SECTIONS: ReadonlyArray<
 export type HelpProps = {
   readonly width: number
   readonly height: number
-  readonly modeText: string
+  /**
+  How key releases are being read.
+  */
+  readonly mode: InputMode
   /**
   How the link to the other apps stands, with `--sync`.
   */
   readonly syncText?: string
 }
 
-type Row = {
-  readonly title?: string
-  readonly key?: string
-  readonly what?: string
-}
-
-const COLUMN = 38
+const helpNotes = (syncText: string | undefined): string[] =>
+  syncText === undefined ? [] : [`${syncText}; tempo changes reach every app`]
 
 /**
-Lays the groups out in as many columns as fit, top to bottom. A group moves
-to the next column rather than start on its last lines, and when even the
-last column runs out the final line points to `--help`. Exported for tests.
+How the help is laid out in this much room: its columns and pages. The app
+uses it to say when there are more pages.
 */
-export const helpColumns = (
-  width: number,
-  height: number
-): { columns: Row[][]; clipped: boolean } => {
-  const count = Math.max(1, Math.min(3, Math.floor(width / COLUMN)))
-  const columns: Row[][] = [[]]
-  let clipped = false
-  const room = () => height - columns.at(-1)!.length
-  const add = (row: Row) => {
-    if (room() <= 0) {
-      if (columns.length === count) {
-        clipped = true
-        return
-      }
-
-      columns.push([])
-    }
-
-    columns.at(-1)!.push(row)
-  }
-
-  for (const [title, keys] of HELP_SECTIONS) {
-    const current = columns.at(-1)!
-    if (current.length > 0) {
-      // Each group gets its own column while there are columns to spare,
-      // and never starts with only a line or two left.
-      if (columns.length < count) {
-        columns.push([])
-      } else if (room() >= 4) {
-        add({})
-      } else {
-        clipped = true
-        break
-      }
-    }
-
-    add({ title })
-    for (const [key, what] of keys) {
-      add({ key, what })
-    }
-  }
-
-  if (clipped) {
-    const last = columns.at(-1)!
-    const more = { what: '… more keys in tdrums --help' }
-    if (room() > 0) {
-      last.push(more)
-    } else {
-      last[last.length - 1] = more
-    }
-  }
-
-  return { columns, clipped }
-}
-
-/**
-Every key, in as many columns as the window allows.
-*/
-export default function Help({ width, height, modeText, syncText }: HelpProps) {
-  // The last lines say how key releases are being read, and how sync stands.
-  const { columns } = helpColumns(
+export const helpLayout = ({
+  width,
+  height,
+  mode,
+  syncText,
+}: HelpProps): HelpLayout =>
+  layoutHelp(HELP_SECTIONS, {
     width,
-    height - (syncText === undefined ? 1 : 2)
+    height,
+    notes: [...helpNotes(syncText), KEY_RELEASE_TEXT[mode]],
+  })
+
+/**
+Every key, in as many columns as fit, on as many pages as the height needs.
+The arrows move the cursor even while the help is open, so only Page Up and
+Page Down turn its pages.
+*/
+export default function Help(props: HelpProps) {
+  const { width, height, mode, syncText } = props
+  const pages = helpLayout(props).pages.length
+  const [page, setPage] = useState(0)
+  useInput(
+    (_input, key) => {
+      // ↑ ↓ stay with the cursor.
+      const step = key.pageUp || key.pageDown ? helpPageStep(key) : 0
+      if (step !== 0) {
+        // The window may have grown since, leaving fewer pages.
+        setPage((previous) =>
+          Math.max(0, Math.min(pages - 1, Math.min(previous, pages - 1) + step))
+        )
+      }
+    },
+    { isActive: pages > 1 }
   )
-  const columnWidth = Math.floor(width / Math.max(1, columns.length))
+
   return (
-    <Box flexDirection="column">
-      <Box>
-        {columns.map((rows, index) => (
-          <Box key={index} flexDirection="column" width={columnWidth}>
-            {rows.map((row, line) => (
-              <Text key={line} wrap="truncate-end">
-                {row.title === undefined ? null : <Text bold>{row.title}</Text>}
-                {row.key === undefined ? null : (
-                  <Text bold color="redBright">
-                    {row.key.padEnd(14)}
-                  </Text>
-                )}
-                {row.what === undefined ? (
-                  row.title === undefined ? (
-                    ' '
-                  ) : null
-                ) : (
-                  <Text dimColor={row.key === undefined}>
-                    {row.key === undefined ? row.what : ` ${row.what}`}
-                  </Text>
-                )}
-              </Text>
-            ))}
-          </Box>
-        ))}
-      </Box>
-      <Text dimColor wrap="truncate-end">
-        Key release: {modeText}
-      </Text>
-      {syncText === undefined ? null : (
-        <Text dimColor wrap="truncate-end">
-          {syncText}; tempo changes reach every app
-        </Text>
-      )}
-    </Box>
+    <HelpScreen
+      sections={HELP_SECTIONS}
+      width={width}
+      height={height}
+      keyColor="redBright"
+      keyRelease={mode}
+      notes={helpNotes(syncText)}
+      page={page}
+    />
   )
 }

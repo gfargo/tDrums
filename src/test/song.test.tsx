@@ -35,7 +35,7 @@ import { DrumMachine, songText } from '../machine.js'
 import { getStep, patternFromText, setRowLength } from '../sequencer/pattern.js'
 import App, { SongStrip, songWindow } from '../ui/app.js'
 import { Controls } from '../ui/controls.js'
-import { helpColumns } from '../ui/help.js'
+import { helpLayout } from '../ui/help.js'
 import { FakeTime, RecordingOutput } from './helpers.js'
 import { readMidi } from './midi-reader.js'
 
@@ -548,10 +548,15 @@ test('without a song the screen is as it was', async (t) => {
 })
 
 test('the help and --help list the song keys', (t) => {
-  const { columns } = helpColumns(98, 26)
-  const rows = columns.flat()
-  t.true(rows.some((row) => row.key === 'J  Shift+J'))
-  t.true(rows.some((row) => row.key === 'K  Shift+K'))
+  const { pages } = helpLayout({ width: 98, height: 26, mode: 'native' })
+  const keys = new Set(
+    pages
+      .flat()
+      .flat()
+      .map((line) => (line.kind === 'key' ? line.keys.trim() : ''))
+  )
+  t.true(keys.has('J  Shift+J'))
+  t.true(keys.has('K  Shift+K'))
   const help = spawnSync(process.execPath, [bin, '--help'], {
     encoding: 'utf8',
   })
