@@ -3,7 +3,7 @@ import { realTimers, type Timers } from '@gfargo/tsoundkit/stream'
 import { TapTempo } from '@gfargo/tsoundkit/tempo'
 import { UndoHistory } from '@gfargo/tsoundkit/undo'
 import type { AudioOutput } from './audio/output.js'
-import { PATTERN_SLOTS, type Bank } from './bank.js'
+import { PATTERN_SLOTS, SONG_LENGTH, type Bank } from './bank.js'
 import { findKit, KITS } from './drums/kits.js'
 import { PADS } from './drums/pads.js'
 import { inlineKitLoader, type KitLoader } from './drums/kit-loader.js'
@@ -85,6 +85,15 @@ export type MachineState = {
   */
   readonly queued: number | undefined
   /**
+  Whether play goes through the song instead of looping one pattern.
+  */
+  readonly songMode: boolean
+  /**
+  Where in the song the pattern being heard is, from 0, while the song
+  plays.
+  */
+  readonly songPosition: number | undefined
+  /**
   Tracks sounding right now, for lighting pads.
   */
   readonly active: ReadonlySet<number>
@@ -163,6 +172,12 @@ export const COUNT_IN_BARS = [0, 1, 2] as const
 const BEATS_PER_BAR = 4
 const STEPS_PER_BAR = STEPS_PER_BEAT * BEATS_PER_BAR
 
+/**
+A song as the screen numbers its patterns: `1 1 2 3`.
+*/
+export const songText = (song: readonly number[]): string =>
+  song.map((slot) => slot + 1).join(' ')
+
 export const SWING_STEPS = [50, 54, 58, 62, 66, 70] as const
 const FLASH_SECONDS = 0.09
 /**
@@ -203,6 +218,10 @@ export class DrumMachine {
 
   private position = 0
   private schedulingPattern = 0
+  // Where in the song the pattern being scheduled is; -1 before the first.
+  private songIndex = 0
+  // Until the first step of the pattern after any count-in is scheduled.
+  private firstStep = true
   private takeStarted = false
   // Transport steps of clicks before the pattern, for this run.
   private countInSteps = 0
@@ -243,6 +262,8 @@ export class DrumMachine {
       step: undefined,
       playingPattern: bank.current,
       queued: undefined,
+      songMode: false,
+      songPosition: undefined,
       active: new Set(),
       kitName,
       canUndo: false,
@@ -292,6 +313,14 @@ export class DrumMachine {
 
   get currentPattern(): Pattern {
     return this.bank.patterns[this.bank.current]!
+  }
+
+  /**
+  Whether the song is what plays: song mode is on and the song has
+  patterns.
+  */
+  get songPlaying(): boolean {
+    return this.state.songMode && this.bank.song.length > 0
   }
 
   get outputLatency(): number {
@@ -352,6 +381,13 @@ export class DrumMachine {
       ? this.state.countIn * STEPS_PER_BAR
       : 0
     this.schedulingPattern = this.state.queued ?? this.bank.current
+    this.firstStep = true
+    // The song always plays from the top.
+    if (this.songPlaying) {
+      this.songIndex = 0
+      this.schedulingPattern = this.bank.song[0]!
+    }
+
     this.stepPatterns.clear()
     this.skipOnce.clear()
     this.set({
@@ -361,6 +397,7 @@ export class DrumMachine {
       takeBar: undefined,
       playingPattern: this.schedulingPattern,
       queued: undefined,
+      songPosition: this.songPlaying ? 0 : undefined,
       bank: { ...this.bank, current: this.schedulingPattern },
     })
     let at = this.output.now() + 0.03
@@ -397,6 +434,7 @@ export class DrumMachine {
       queued: undefined,
       countingIn: undefined,
       takeBar: undefined,
+      songPosition: undefined,
     })
   }
 
@@ -498,6 +536,12 @@ export class DrumMachine {
       return
     }
 
+    if (this.state.songMode) {
+      // Picking a pattern goes back to looping one.
+      this.set({ songMode: false, songPosition: undefined })
+      this.showMessage(`Song mode off: pattern ${index + 1}`)
+    }
+
     if (this.state.playing) {
       this.set({
         queued: index === this.schedulingPattern ? undefined : index,
@@ -509,6 +553,87 @@ export class DrumMachine {
 
     this.set({ playingPattern: index, bank: { ...this.bank, current: index } })
     this.onBankChange(this.bank)
+  }
+
+  // Song -------------------------------------------------------------------
+
+  /**
+  Add the pattern being edited to the end of the song.
+  */
+  addToSong(): void {
+    const { song } = this.bank
+    if (song.length >= SONG_LENGTH) {
+      this.showMessage(`The song is full (${SONG_LENGTH} patterns)`)
+      return
+    }
+
+    this.updateBank({ ...this.bank, song: [...song, this.bank.current] })
+    this.showMessage(`Song: ${songText(this.bank.song)}`)
+  }
+
+  /**
+  Take the last pattern off the end of the song.
+  */
+  removeFromSong(): void {
+    const { song } = this.bank
+    if (song.length === 0) {
+      this.showMessage('The song is empty: J adds this pattern to it')
+      return
+    }
+
+    this.updateBank({ ...this.bank, song: song.slice(0, -1) })
+    this.showMessage(
+      this.bank.song.length > 0
+        ? `Song: ${songText(this.bank.song)}`
+        : 'The song is empty'
+    )
+  }
+
+  clearSong(): void {
+    if (this.bank.song.length === 0) {
+      this.showMessage('The song is empty: J adds this pattern to it')
+      return
+    }
+
+    this.updateBank({ ...this.bank, song: [] })
+    this.showMessage('Cleared the song (u to undo)')
+  }
+
+  /**
+  Play the song instead of one pattern, or go back. While playing, the song
+  starts from the top when the pattern playing ends.
+  */
+  toggleSong(): void {
+    if (this.state.songMode) {
+      this.set({ songMode: false, songPosition: undefined })
+      this.showMessage(
+        this.state.playing
+          ? `Song mode off: pattern ${this.schedulingPattern + 1} loops`
+          : 'Song mode off'
+      )
+      return
+    }
+
+    const { song } = this.bank
+    if (song.length === 0) {
+      this.showMessage('The song is empty: J adds this pattern to it')
+      return
+    }
+
+    if (this.state.playing) {
+      this.songIndex = -1
+      this.set({ songMode: true, queued: undefined })
+      this.showMessage(`Song mode: ${songText(song)}, after this pattern`)
+      return
+    }
+
+    this.set({
+      songMode: true,
+      playingPattern: song[0]!,
+      bank: { ...this.bank, current: song[0]! },
+    })
+    this.onBankChange(this.bank)
+    this.showMessage(`Song mode: ${songText(song)}`)
   }
 
   copyPatternTo(index: number): void {
@@ -862,19 +987,20 @@ export class DrumMachine {
       return
     }
 
-    let { length } = this.bank.patterns[this.schedulingPattern]!
-    if (this.position >= length) {
+    if (this.position >= this.bank.patterns[this.schedulingPattern]!.length) {
       this.position = 0
     }
 
-    if (this.position === 0 && this.state.queued !== undefined) {
-      this.schedulingPattern = this.state.queued
-      this.set({ queued: undefined })
-      length = this.bank.patterns[this.schedulingPattern]!.length
+    if (this.position === 0) {
+      this.startPattern()
     }
 
+    this.firstStep = false
+    const { length } = this.bank.patterns[this.schedulingPattern]!
     const step = this.position
     const patternIndex = this.schedulingPattern
+    const songPosition =
+      this.songPlaying && this.songIndex >= 0 ? this.songIndex : undefined
     this.stepPatterns.set(index, { pattern: patternIndex, step })
     this.stepPatterns.delete(index - 256)
     this.position = (step + 1) % length
@@ -937,6 +1063,12 @@ export class DrumMachine {
           playingPattern: patternIndex,
           countingIn: undefined,
           takeBar,
+          songPosition,
+          // The song shows each pattern as it's heard.
+          ...(songPosition !== undefined &&
+            this.bank.current !== patternIndex && {
+              bank: { ...this.bank, current: patternIndex },
+            }),
         })
       },
       Math.max(0, delay)
@@ -1035,10 +1167,7 @@ export class DrumMachine {
     if (!nearest.scheduled) {
       // The next step hasn't been scheduled yet: it's this pattern's next
       // position, and it must not play the hit a second time.
-      const pattern =
-        this.state.queued !== undefined && this.position === 0
-          ? this.state.queued
-          : this.schedulingPattern
+      const pattern = this.nextPattern()
       target = { pattern, step: this.position }
       this.skipOnce.add(skipKey(pattern, track, this.position))
     }
@@ -1046,6 +1175,40 @@ export class DrumMachine {
     if (target) {
       this.writeRecorded(target.pattern, track, target.step, level)
     }
+  }
+
+  /**
+  A pattern starts: the one waiting, or the song's next.
+  */
+  private startPattern(): void {
+    if (this.state.queued !== undefined) {
+      this.schedulingPattern = this.state.queued
+      this.set({ queued: undefined })
+    } else if (!this.firstStep && this.songPlaying) {
+      const { song } = this.bank
+      this.songIndex = (this.songIndex + 1) % song.length
+      this.schedulingPattern = song[this.songIndex]!
+    }
+  }
+
+  /**
+  The pattern the next step to be scheduled comes from.
+  */
+  private nextPattern(): number {
+    if (this.position !== 0 || this.firstStep) {
+      return this.schedulingPattern
+    }
+
+    if (this.state.queued !== undefined) {
+      return this.state.queued
+    }
+
+    if (this.songPlaying) {
+      const { song } = this.bank
+      return song[(this.songIndex + 1) % song.length]!
+    }
+
+    return this.schedulingPattern
   }
 
   private writeRecorded(
@@ -1186,6 +1349,7 @@ export class DrumMachine {
     const bank = {
       ...this.bank,
       patterns: snapshot.patterns,
+      song: snapshot.song,
       pads: snapshot.pads,
     }
     this.set({ bank })

@@ -18,23 +18,53 @@ import { SYNTH_RATE } from './drums/synth.js'
 const MIDI_VELOCITY: Record<Level, number> = { 0: 0, 1: 45, 2: 92, 3: 124 }
 
 /**
-Which hits an export plays on each step, `loops` times through. Steps with
-a chance under 100 % are decided by a seeded random stream, so the same
-pattern always exports the same hits, and the WAV and MIDI files of one
-export agree.
+Pattern slots to export one after another: one pattern `loops` times, or
+the song `loops` times through.
+*/
+export type Chain = readonly number[]
+
+/**
+One pattern, `loops` times.
+*/
+export const repeatPattern = (patternIndex: number, loops = 1): Chain =>
+  Array.from({ length: loops }, () => patternIndex)
+
+/**
+The song, `loops` times through.
+*/
+export const songChain = (bank: Bank, loops = 1): Chain =>
+  Array.from({ length: loops }, () => bank.song).flat()
+
+/**
+How many steps a chain of patterns lasts.
+*/
+const chainSteps = (bank: Bank, chain: Chain): number =>
+  chain.reduce((sum, slot) => sum + bank.patterns[slot]!.length, 0)
+
+/**
+Which hits an export of a chain plays on each step. Steps with a chance
+under 100 % are decided by a seeded random stream, so the same chain always
+exports the same hits, and the WAV and MIDI files of one export agree.
+*/
+export const chainHits = (bank: Bank, chain: Chain, seed = 1): Hit[][] => {
+  const random = seededRandom(seed)
+  return chain.flatMap((slot) =>
+    Array.from({ length: bank.patterns[slot]!.length }, (_, step) =>
+      hitsAt(bank, slot, step, random)
+    )
+  )
+}
+
+/**
+Which hits an export of one pattern plays on each step, `loops` times
+through.
 */
 export const exportedHits = (
   bank: Bank,
   patternIndex = bank.current,
   loops = 1,
   seed = 1
-): Hit[][] => {
-  const pattern = bank.patterns[patternIndex]!
-  const random = seededRandom(seed)
-  return Array.from({ length: pattern.length * loops }, (_, index) =>
-    hitsAt(bank, patternIndex, index % pattern.length, random)
-  )
-}
+): Hit[][] => chainHits(bank, repeatPattern(patternIndex, loops), seed)
 
 /**
 Render a pattern to stereo audio, `loops` times through, plus the tail of
@@ -45,8 +75,17 @@ export const renderPattern = (
   sounds: SoundSet,
   patternIndex = bank.current,
   loops = 1
+): Float32Array => renderChain(bank, sounds, repeatPattern(patternIndex, loops))
+
+/**
+Render patterns one after another to stereo audio, as playback chains them
+(swing runs on across them), plus the tail of the last hits.
+*/
+export const renderChain = (
+  bank: Bank,
+  sounds: SoundSet,
+  chain: Chain
 ): Float32Array => {
-  const pattern = bank.patterns[patternIndex]!
   const mixer = new Mixer(SYNTH_RATE)
   const shaped = PADS.map((pad) =>
     shapeSound(sounds.sounds[pad.id], bank.pads[pad.id])
@@ -59,15 +98,11 @@ export const renderPattern = (
       // Only used for its timing maths.
     },
   })
-  const steps = pattern.length * loops
+  const steps = chainSteps(bank, chain)
   const stepTime = (index: number) =>
     index * transport.stepDuration + transport.swingOffset(index)
   let tail = 0
-  for (const [index, hits] of exportedHits(
-    bank,
-    patternIndex,
-    loops
-  ).entries()) {
+  for (const [index, hits] of chainHits(bank, chain).entries()) {
     const time = stepTime(index)
     const span = stepTime(index + 1) - time
     for (const hit of hits) {
@@ -98,12 +133,10 @@ export const patternToWav = (
   sounds: SoundSet,
   patternIndex = bank.current,
   loops = 1
-) =>
-  encodeWav(
-    renderPattern(bank, sounds, patternIndex, loops),
-    SYNTH_RATE,
-    CHANNELS
-  )
+) => chainToWav(bank, sounds, repeatPattern(patternIndex, loops))
+
+export const chainToWav = (bank: Bank, sounds: SoundSet, chain: Chain) =>
+  encodeWav(renderChain(bank, sounds, chain), SYNTH_RATE, CHANNELS)
 
 /**
 The pattern as General MIDI drum notes on channel 10, with swing.
@@ -112,18 +145,24 @@ export const patternToMidi = (
   bank: Bank,
   patternIndex = bank.current,
   loops = 1
-) => {
-  const pattern = bank.patterns[patternIndex]!
+) =>
+  chainToMidi(
+    bank,
+    repeatPattern(patternIndex, loops),
+    `tDrums pattern ${patternIndex + 1}`
+  )
+
+/**
+Patterns one after another as General MIDI drum notes on channel 10, with
+swing.
+*/
+export const chainToMidi = (bank: Bank, chain: Chain, name = 'tDrums song') => {
   const stepTicks = TICKS_PER_BEAT / STEPS_PER_BEAT
   const swingTicks = ((bank.swing / 100) * 2 - 1) * stepTicks
   const notes: MidiNote[] = []
   const stepTick = (index: number) =>
     index * stepTicks + (index % 2 === 1 ? swingTicks : 0)
-  for (const [index, hits] of exportedHits(
-    bank,
-    patternIndex,
-    loops
-  ).entries()) {
+  for (const [index, hits] of chainHits(bank, chain).entries()) {
     const tick = stepTick(index)
     const span = stepTick(index + 1) - tick
     for (const hit of hits) {
@@ -142,8 +181,8 @@ export const patternToMidi = (
   return encodeMidi([{ channel: DRUM_CHANNEL, notes }], {
     tempo: bank.tempo,
     ticksPerBeat: TICKS_PER_BEAT,
-    name: `tDrums pattern ${patternIndex + 1}`,
-    end: pattern.length * loops * stepTicks,
+    name,
+    end: chainSteps(bank, chain) * stepTicks,
   })
 }
 

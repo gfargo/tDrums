@@ -457,6 +457,20 @@ export class Controls {
       h() {
         machine.spreadHits(cursor.track, press.shift ? -1 : 1)
       },
+      j() {
+        if (press.shift) {
+          machine.removeFromSong()
+        } else {
+          machine.addToSong()
+        }
+      },
+      k() {
+        if (press.shift) {
+          machine.clearSong()
+        } else {
+          machine.toggleSong()
+        }
+      },
       '\\'() {
         // Shift+\ (|) ends the row on the cursor; plain \ clears.
         if (!press.shift) {

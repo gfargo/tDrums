@@ -13,6 +13,7 @@ Play twelve pads on your keyboard, program patterns on a step grid, record loops
 
 - **Twelve pads** on the left of your keyboard, with accents, hi-hat choke and note repeat
 - **A step sequencer** with eight saved patterns, 8 to 64 steps, ghost notes, swing and tap tempo
+- **Song mode** that chains patterns into an arrangement, plays it and exports it
 - **Loop recording** that lines your hits up with what you heard, and undoes a whole take at once
 - **Four synthesized kits**, or your own WAV samples matched to pads by name
 - **Tight timing** from a built-in mixer that streams to one audio player
@@ -57,6 +58,8 @@ Hold `Shift` while you hit a pad for an accent.
 | `B`                                | Metronome click                                              |
 | `N`                                | Note repeat: hold a pad while playing to roll it             |
 | `[` `]`                            | Previous / next kit                                          |
+| `J` / `Shift+J`                    | Add this pattern to the song / take the last one off         |
+| `K` / `Shift+K`                    | Play the song instead of one pattern, or back / clear song   |
 | `Tab` / `Shift+Tab`                | Switch between the Pads, Steps and Sounds screens            |
 | Arrows                             | Move the cursor (`Shift`: four steps at a time)              |
 | `.` / `,`                          | Switch a step on or off / cycle accent and ghost notes       |
@@ -69,7 +72,7 @@ Hold `Shift` while you hit a pad for an accent.
 | `M` / `Backspace` or `\`           | Mute the row / clear the row (the whole pattern in Pads)     |
 | `U` / `Y`                          | Undo / redo (a whole recording take at a time)               |
 | `Shift+U`                          | Take back the last recorded hit, one hit at a time           |
-| `O` or `9`                         | Export the pattern as WAV and MIDI                           |
+| `O` or `9`                         | Export the pattern (the song in song mode) as WAV and MIDI   |
 | `?` (or `/`)                       | Show or hide the help                                        |
 | `Esc`                              | Silence everything, or close the help                        |
 | `Ctrl+Z`                           | Suspend to the shell (`fg` brings it back)                   |
@@ -111,6 +114,14 @@ Press `Enter` to arm recording. From a stop, tDrums counts you in with a bar of 
 Press `?` at any time for the full list of keys:
 
 ![The tDrums help screen, with the keys grouped into Play, Pattern and Screens](media/tdrums-help.png)
+
+### Songs
+
+A song is a chain of patterns played in order, such as `1 1 2 3`, then from the top. Pick a pattern with `1`–`8` and press `J` to add it to the end of the song; `Shift+J` takes the last one off and `Shift+K` clears the song (`U` undoes any of them). The song is saved with your patterns, up to 32 of them.
+
+Once there's a song, a strip under the pattern line shows it (beside the screen names in shorter windows). `K` turns song mode on: the header shows `song`, `Space` plays the song from the top, and the strip marks the pattern being heard while the screen follows it. Turned on while a pattern plays, the song starts when that pattern ends. `K` again, or picking a pattern with `1`–`8`, goes back to looping one pattern. Recording in song mode writes into whichever pattern is playing.
+
+In song mode, `O` exports the whole song as WAV and MIDI. From the command line, `tdrums export song.wav --song` does the same, `--loops` times through.
 
 ### Kits
 
@@ -157,7 +168,8 @@ Point `--samples` at a folder of WAV files and tDrums uses them in place of the 
 --undo           Recorded hits Shift+U can take back, 0-1000 (default 50)
 --sync           Play in time with tPiano, tDrums or tBand running with --sync in another terminal
 --calibrate      Measure the output latency first, by tapping along to a click, and save it
---loops          With export: how many times to play the pattern (default 1)
+--loops          With export: how many times to play the pattern or song (default 1)
+--song           With export: write the song instead of the current pattern
 --force          With export: replace the file if it already exists
 ```
 
@@ -202,6 +214,7 @@ Every key is optional, and a flag typed on the command line wins over the file. 
 tdrums export beat.wav              # render the current pattern
 tdrums export beat.wav --loops 4    # play it four times
 tdrums export beat.mid              # a General MIDI drum track for your DAW
+tdrums export song.wav --song       # the whole song, pattern after pattern
 ```
 
 Steps with a chance under 100 % are decided the same way on every export, so exporting a pattern twice gives the same files, and the WAV and MIDI files of one export agree; each loop of `--loops` decides afresh. Ratchets are written as their quick hits.
