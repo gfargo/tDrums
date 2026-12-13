@@ -138,7 +138,7 @@ In song mode, `O` exports the whole song as WAV and MIDI. From the command line,
 
 ### Your own samples
 
-Point `--samples` at a folder of WAV files and tDrums uses them in place of the synthesized sounds. Files are matched to pads by name, so `kick.wav`, `bd.wav` or `BassDrum.wav` all land on the kick. Pads without a file keep the kit's own sound. To put one file on one pad instead, pick it on the Sounds screen (see [Screens](#screens)); a pad's own sample wins over `--samples`.
+Point `--samples` at a folder of WAV files and tDrums uses them in place of the synthesized sounds. Files are matched to pads by name, so `kick.wav`, `bd.wav` or `BassDrum.wav` all land on the kick. Pads without a file keep the kit's own sound. To put one file on one pad instead, pick it on the Sounds screen (see [Screens](#screens)); a pad's own sample wins over `--samples`. Files over 20 seconds keep the kit's sound too, and tDrums says why as it starts.
 
 | Pad      | File names                                          |
 | -------- | --------------------------------------------------- |

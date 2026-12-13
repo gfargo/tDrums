@@ -102,6 +102,24 @@ test('pads hit together in one read all play', async (t) => {
   unmount()
 })
 
+test('a pad and Enter or Space in one read both act', async (t) => {
+  const first = renderApp()
+  await delay(20)
+  // Without key events, a pad and Enter typed together arrive as "q\r".
+  first.stdin.write('q\r')
+  await delay(20)
+  t.is(first.output.ids()[0], 'rim')
+  t.true(first.machine.getState().recording)
+  first.unmount()
+  const second = renderApp()
+  await delay(20)
+  second.stdin.write('z ')
+  await delay(20)
+  t.is(second.output.ids()[0], 'kick')
+  t.true(second.machine.getState().playing)
+  second.unmount()
+})
+
 test('legacy terminals still play pads', async (t) => {
   const { stdin, lastFrame, output, unmount } = renderApp()
   await delay(20)

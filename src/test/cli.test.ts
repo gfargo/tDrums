@@ -5,7 +5,9 @@ import process from 'node:process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'ava'
+import { launchProblem } from '@gfargo/tsoundkit/launch'
 import { createBank, saveBank } from '../bank.js'
+import { LAUNCH } from '../flags.js'
 
 const cli = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -55,6 +57,55 @@ test('--help says where the settings file is', (t) => {
   t.true(
     help.stdout.includes(path.join('/somewhere', 'tdrums', 'settings.json'))
   )
+})
+
+const withoutTerminal = (words: string[]) =>
+  launchProblem({
+    ...LAUNCH,
+    words,
+    stdinIsTerminal: false,
+    stdoutIsTerminal: false,
+  })
+
+test('yes/no flags before export never take it as their value', (t) => {
+  for (const words of [
+    ['--song', 'export'],
+    ['--sync', 'export'],
+    ['--calibrate', 'export'],
+    ['--force', 'export'],
+    ['--no-sync', 'export'],
+    ['--no-force', 'export', 'beat.wav'],
+    ['--song', 'true', 'export'],
+    ['--kit', 'Circuit', '--song', 'export'],
+    ['-k', 'Circuit', 'export'],
+    ['--count-in', '1', 'export'],
+  ]) {
+    t.is(withoutTerminal(words), undefined, words.join(' '))
+  }
+
+  // The full-screen app still needs a terminal.
+  t.is(withoutTerminal([]), 'tdrums needs an interactive terminal')
+  t.is(withoutTerminal(['--sync']), 'tdrums needs an interactive terminal')
+  // Here `export` is the kit's name.
+  t.is(
+    withoutTerminal(['--kit', 'export']),
+    'tdrums needs an interactive terminal'
+  )
+})
+
+test('export after a yes/no flag works without a terminal', (t) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-cli-test-'))
+  t.teardown(() => {
+    fs.rmSync(folder, { recursive: true, force: true })
+  })
+  const file = path.join(folder, 'beat.mid')
+  const result = spawnSync(
+    process.execPath,
+    [bin, '--calibrate', 'export', file, '--bank', path.join(folder, 'b.json')],
+    { encoding: 'utf8' }
+  )
+  t.is(result.status, 0, result.stderr)
+  t.true(fs.existsSync(file))
 })
 
 test('export works without a terminal', (t) => {

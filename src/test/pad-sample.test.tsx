@@ -13,15 +13,17 @@ import { KITS } from '../drums/kits.js'
 import {
   listWavs,
   loadPadSample,
-  MAX_SAMPLE_SECONDS,
   SAMPLE_CACHE_SIZE,
   sampleChoices,
   sampleProblemText,
-  wavSeconds,
   withPadSamples,
 } from '../drums/pad-samples.js'
 import { PADS } from '../drums/pads.js'
-import { kitSounds } from '../drums/sounds.js'
+import {
+  kitSounds,
+  loadSampleDirectory,
+  MAX_SAMPLE_SECONDS,
+} from '../drums/sounds.js'
 import { SYNTH_RATE } from '../drums/synth.js'
 import { DrumMachine } from '../machine.js'
 import App from '../ui/app.js'
@@ -116,8 +118,7 @@ test('a pad sample is resampled to the synth rate, and bad files say why', (t) =
 })
 
 /**
-A WAV header and `bytes` of data, in an encoding tDrums can't decode, so a
-file is only refused for its length if the header is read first.
+A WAV header and `bytes` of data, in an encoding tDrums can't decode.
 */
 const adpcmWav = (rate: number, bytes: number) => {
   const file = Buffer.alloc(44 + bytes)
@@ -136,23 +137,43 @@ const adpcmWav = (rate: number, bytes: number) => {
   return file
 }
 
-test('a long WAV is turned down from its header, before it is decoded', (t) => {
-  const { directory, write } = sampleFolder(t)
+test('a WAV in an encoding tDrums cannot play says so, long or short', (t) => {
+  const { directory } = sampleFolder(t)
   const long = path.join(directory, 'long.wav')
   fs.writeFileSync(long, adpcmWav(8000, 8000 * (MAX_SAMPLE_SECONDS + 1)))
-  t.throws(() => loadPadSample(long), { message: /longer than/v })
+  t.throws(() => loadPadSample(long), { message: /unsupported/v })
   const short = path.join(directory, 'short.wav')
   fs.writeFileSync(short, adpcmWav(8000, 8000))
   t.throws(() => loadPadSample(short), { message: /unsupported/v })
-  t.is(wavSeconds(write('half.wav', 11_025)), 0.5)
+  // A stereo file is as long as its frames, not its samples: these hold
+  // more than the limit's worth of samples, in less than its length.
+  const seconds = MAX_SAMPLE_SECONDS / 2 + 2
   const stereo = path.join(directory, 'stereo.wav')
-  fs.writeFileSync(stereo, encodeWav(new Float32Array(8000).fill(0.1), 4000, 2))
-  t.is(wavSeconds(stereo), 1)
-  // A file cut short is as long as what it holds.
-  const cut = path.join(directory, 'cut.wav')
-  fs.writeFileSync(cut, adpcmWav(8000, 8000 * 30).subarray(0, 44 + 4000))
-  t.is(wavSeconds(cut), 0.5)
-  t.throws(() => wavSeconds(path.join(directory, 'gone.wav')))
+  fs.writeFileSync(
+    stereo,
+    encodeWav(new Float32Array(4000 * seconds * 2), 4000, 2)
+  )
+  t.is(loadPadSample(stereo).length, seconds * SYNTH_RATE)
+  t.throws(() => loadPadSample(directory), { message: 'not a file' })
+  // A file too big to read is turned down by its size alone.
+  const huge = path.join(directory, 'huge.wav')
+  fs.writeFileSync(huge, '')
+  fs.truncateSync(huge, 64 * 1024 * 1024 + 1)
+  t.throws(() => loadPadSample(huge), { message: 'too big for a pad' })
+})
+
+test('--samples turns down long files the same way, and keeps the rest', (t) => {
+  const { directory, write } = sampleFolder(t)
+  write('snare.wav', 2205)
+  write('kick.wav', 8000 * (MAX_SAMPLE_SECONDS + 1), 8000)
+  const loaded = loadSampleDirectory(directory, KITS[0])
+  t.deepEqual(loaded.found, ['snare'])
+  t.deepEqual(loaded.problems, [
+    `kick.wav: longer than ${MAX_SAMPLE_SECONDS} seconds`,
+  ])
+  // The kick keeps the kit's sound; the snare is the file.
+  t.is(loaded.set.sounds.kick, kitSounds(KITS[0]!).sounds.kick)
+  t.is(loaded.set.sounds.snare.length, Math.round((2205 * SYNTH_RATE) / 22_050))
 })
 
 test('a file that cannot be used is passed over from memory until it changes', (t) => {

@@ -1,8 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { fadeEdges } from '@gfargo/tsoundkit/dsp'
 import {
-  decodeWav,
+  loadOneShot,
   resample,
   resampledLength,
   resampleInto,
@@ -84,6 +83,36 @@ export const storeKitSounds = (set: SoundSet): SoundSet => {
   return set
 }
 
+/**
+The longest sample a pad takes, in seconds: a drum hit, not a song.
+*/
+export const MAX_SAMPLE_SECONDS = 20
+
+/**
+Bigger files aren't read at all.
+*/
+const MAX_SAMPLE_BYTES = 64 * 1024 * 1024
+
+/**
+A WAV file made ready for a pad: mixed to mono, at tDrums's rate, with soft
+edges. The header is checked first, so a long file is turned down without
+reading all of it. Throws with a short reason when the file can't be used.
+*/
+export const loadSample = (file: string): Float32Array => {
+  try {
+    return loadOneShot(file, SYNTH_RATE, {
+      maxSeconds: MAX_SAMPLE_SECONDS,
+      maxBytes: MAX_SAMPLE_BYTES,
+    })
+  } catch (error) {
+    if ((error as Error).message === 'too big') {
+      throw new Error('too big for a pad', { cause: error })
+    }
+
+    throw error
+  }
+}
+
 const canonical = (name: string) =>
   name.toLowerCase().replaceAll(/[^\da-z]/gv, '')
 
@@ -128,13 +157,7 @@ export const loadSampleDirectory = (
     }
 
     try {
-      const wav = decodeWav(fs.readFileSync(path.join(directory, file)))
-      sounds[pad.id] = fadeEdges(
-        resample(wav.data, wav.sampleRate, SYNTH_RATE),
-        SYNTH_RATE,
-        0.0005,
-        0.005
-      )
+      sounds[pad.id] = loadSample(path.join(directory, file))
       found.push(pad.id)
     } catch (error) {
       problems.push(`${file}: ${(error as Error).message}`)
