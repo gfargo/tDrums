@@ -3,8 +3,13 @@ import { noColor } from '@gfargo/tsoundkit/terminal'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
 import { PAD_ROWS, PADS, padIndex, type PadId } from '../drums/pads.js'
 import type { PadSettings } from '../drums/sounds.js'
-import { getStep, STEPS_PER_BEAT, type Pattern } from '../sequencer/pattern.js'
-import { stepGlyph } from './grid.js'
+import {
+  getStep,
+  rowStep,
+  STEPS_PER_BEAT,
+  type Pattern,
+} from '../sequencer/pattern.js'
+import { isPastEnd, isRowPlayhead, stepGlyph } from './grid.js'
 import { FAMILY_BRIGHT, FAMILY_COLOR } from './theme.js'
 
 /**
@@ -64,7 +69,8 @@ type PadRowProps = {
 }
 
 /**
-A pad's row of the pattern, with the playhead's step in reverse video.
+A pad's row of the pattern, with the step the row is playing in reverse
+video. Steps past a short row's end are dimmed.
 */
 const PadRow = ({ rows, track, lit, muted }: PadRowProps) => {
   const { pattern, firstStep, steps, playhead } = rows
@@ -74,7 +80,10 @@ const PadRow = ({ rows, track, lit, muted }: PadRowProps) => {
     <Text wrap="truncate-end">
       {Array.from({ length: last - firstStep }, (_, offset) => {
         const step = firstStep + offset
-        const level = getStep(pattern, track, step)
+        // Past a short row's end, dimmed: the steps it repeats there.
+        const past = isPastEnd(pattern, track, step)
+        const level = getStep(pattern, track, rowStep(pattern, track, step))
+        const isPlayhead = isRowPlayhead(pattern, track, step, playhead)
         let color: string | undefined
         if (lit) {
           color = 'black'
@@ -87,9 +96,9 @@ const PadRow = ({ rows, track, lit, muted }: PadRowProps) => {
             {offset > 0 && step % STEPS_PER_BEAT === 0 ? ' ' : ''}
             <Text
               color={color}
-              bold={level === 3 || step === playhead}
-              dimColor={!lit && (level === 0 || muted)}
-              inverse={step === playhead}
+              bold={!past && (level === 3 || isPlayhead)}
+              dimColor={!lit && (level === 0 || muted || past)}
+              inverse={isPlayhead}
             >
               {stepGlyph(pattern, track, step, { narrow: true })}
             </Text>

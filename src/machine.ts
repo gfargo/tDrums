@@ -32,6 +32,9 @@ import {
   hitCount,
   LENGTHS,
   pasteTrack,
+  rowLength,
+  rowStep,
+  setRowLength,
   setStep,
   shiftTrack,
   STEPS_PER_BEAT,
@@ -528,7 +531,16 @@ export class DrumMachine {
     this.updateBank({ ...this.bank, patterns })
   }
 
-  toggleStep(track: number, step: number): void {
+  /**
+  Which of a row's own steps an edit on a step of the pattern changes: past
+  a short row's end, the step it repeats there.
+  */
+  private ownStep(track: number, step: number): number {
+    return rowStep(this.currentPattern, track, step)
+  }
+
+  toggleStep(track: number, at: number): void {
+    const step = this.ownStep(track, at)
     this.editPattern((pattern) => toggleStep(pattern, track, step))
     const level = getStep(this.currentPattern, track, step)
     if (level > 0 && !this.state.playing) {
@@ -536,7 +548,8 @@ export class DrumMachine {
     }
   }
 
-  cycleStep(track: number, step: number): void {
+  cycleStep(track: number, at: number): void {
+    const step = this.ownStep(track, at)
     this.editPattern((pattern) => cycleStep(pattern, track, step))
     const level = getStep(this.currentPattern, track, step)
     if (level > 0 && !this.state.playing) {
@@ -548,7 +561,8 @@ export class DrumMachine {
   Step a step's chance through 100, 75, 50 and 25 %, switching it on if
   it's off.
   */
-  cycleChance(track: number, step: number, direction: 1 | -1 = 1): void {
+  cycleChance(track: number, at: number, direction: 1 | -1 = 1): void {
+    const step = this.ownStep(track, at)
     this.editPattern((pattern) => cycleChance(pattern, track, step, direction))
     const chance = getChance(this.currentPattern, track, step)
     this.showMessage(
@@ -562,7 +576,8 @@ export class DrumMachine {
   Step a step's ratchet through 1 to 4 quick hits, switching it on if it's
   off.
   */
-  cycleRatchet(track: number, step: number, direction: 1 | -1 = 1): void {
+  cycleRatchet(track: number, at: number, direction: 1 | -1 = 1): void {
+    const step = this.ownStep(track, at)
     this.editPattern((pattern) => cycleRatchet(pattern, track, step, direction))
     const count = getRatchet(this.currentPattern, track, step)
     this.showMessage(
@@ -579,7 +594,7 @@ export class DrumMachine {
   }
 
   /**
-  Move a row a step later (1) or earlier (-1), wrapping round the pattern.
+  Move a row a step later (1) or earlier (-1), wrapping round its length.
   */
   shiftTrack(track: number, by: 1 | -1): void {
     this.editPattern((pattern) => shiftTrack(pattern, track, by))
@@ -591,7 +606,12 @@ export class DrumMachine {
   */
   copyTrack(track: number): void {
     const pattern = this.currentPattern
-    this.copiedRow = { track, row: getRow(pattern, track, pattern.length) }
+    const length = rowLength(pattern, track)
+    const row = getRow(pattern, track, length)
+    this.copiedRow = {
+      track,
+      row: length < pattern.length ? { ...row, rowLength: length } : row,
+    }
     this.showMessage(`Copied the ${PADS[track]!.name} row (P pastes it)`)
   }
 
@@ -617,10 +637,10 @@ export class DrumMachine {
 
   /**
   Spread one more (1) or one fewer (-1) hit than the row has evenly over
-  the pattern: a Euclidean rhythm.
+  its length: a Euclidean rhythm.
   */
   spreadHits(track: number, change: 1 | -1): void {
-    const { length } = this.currentPattern
+    const length = rowLength(this.currentPattern, track)
     const hits = Math.max(
       0,
       Math.min(length, hitCount(this.currentPattern, track) + change)
@@ -628,6 +648,27 @@ export class DrumMachine {
     this.editPattern((pattern) => fillEuclidean(pattern, track, hits))
     this.showMessage(
       `${PADS[track]!.name}: ${plural(hits, 'hit')} spread over ${length} steps`
+    )
+  }
+
+  /**
+  End a row on a step, so it plays that many steps and starts again inside
+  the pattern. On the row's last step already, or the pattern's, the row
+  runs the whole pattern again.
+  */
+  setRowEnd(track: number, step: number): void {
+    const pattern = this.currentPattern
+    const { name } = PADS[track]!
+    const end = Math.max(1, Math.min(pattern.length, step + 1))
+    const length =
+      end === rowLength(pattern, track) || end === pattern.length
+        ? pattern.length
+        : end
+    this.editPattern((current) => setRowLength(current, track, length))
+    this.showMessage(
+      length === pattern.length
+        ? `${name} row: the whole pattern (${pattern.length} steps)`
+        : `${name} row: ${length} steps, repeating inside ${pattern.length}`
     )
   }
 
@@ -1010,10 +1051,12 @@ export class DrumMachine {
   private writeRecorded(
     patternIndex: number,
     track: number,
-    step: number,
+    at: number,
     level: Level
   ): void {
     const pattern = this.bank.patterns[patternIndex]!
+    // A hit past a short row's end lands on the step the row plays there.
+    const step = rowStep(pattern, track, at)
     if (getStep(pattern, track, step) >= level) {
       return
     }

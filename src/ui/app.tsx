@@ -9,7 +9,13 @@ import type { InputMode } from '@gfargo/tsoundkit/key-tracker'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
 import type { DrumMachine, MachineState } from '../machine.js'
-import { isEmpty, STEPS_PER_BEAT, type Pattern } from '../sequencer/pattern.js'
+import {
+  getStep,
+  isEmpty,
+  rowStep,
+  STEPS_PER_BEAT,
+  type Pattern,
+} from '../sequencer/pattern.js'
 import { Controls, VIEWS, type View } from './controls.js'
 import Grid, { gridWidth, PageStrip, pageText } from './grid.js'
 import Help from './help.js'
@@ -533,7 +539,10 @@ const StepLine = ({
       )}
       {Array.from({ length: last - firstStep }, (_, offset) => {
         const step = firstStep + offset
-        const filled = pattern.tracks.some((row) => row[step]! > 0)
+        const filled = pattern.tracks.some(
+          (_row, track) =>
+            getStep(pattern, track, rowStep(pattern, track, step)) > 0
+        )
         return (
           <Text key={step}>
             <Text dimColor>

@@ -244,9 +244,9 @@ const trimRow = <T>(row: readonly T[], fallback: T): T[] => {
 
 /**
 The bank as the text of its file. Patterns are stored with only their used
-steps, one row per line, so the file stays small and readable. Chances and
-ratchets are saved beside the steps, only for patterns that use them, so
-older versions still read the steps.
+steps, one row per line, so the file stays small and readable. Chances,
+ratchets and row lengths are saved beside the steps, only for patterns that
+use them, so older versions still read the steps.
 */
 export const bankText = (bank: Bank): string => {
   const compact = {
@@ -260,6 +260,14 @@ export const bankText = (bank: Bank): string => {
       }),
       ...(pattern.ratchet && {
         ratchet: pattern.ratchet.map((row) => trimRow(row, 1)),
+      }),
+      // Only patterns with short rows save their lengths, null for a row
+      // that runs the whole pattern.
+      ...(pattern.rowLength && {
+        rowLength: trimRow(
+          pattern.rowLength.map((length) => length ?? null),
+          null
+        ),
       }),
     })),
   }
