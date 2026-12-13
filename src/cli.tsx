@@ -32,10 +32,13 @@ import {
 import {
   exportFormat,
   freeExportBase,
-  patternToMidi,
-  patternToWav,
+  chainToMidi,
+  chainToWav,
+  repeatPattern,
+  songChain,
+  type Chain,
 } from './export.js'
-import { DrumMachine } from './machine.js'
+import { DrumMachine, songText } from './machine.js'
 import { checkSeconds, checkWholeNumber } from './options.js'
 import { clampTempo } from './sequencer/transport.js'
 import { defaultSettingsPath, readSettings, startOptions } from './settings.js'
@@ -51,6 +54,7 @@ const cli = meow(
   Usage
     $ tdrums                          Play
     $ tdrums export [file]            Write the current pattern to a .wav or .mid file
+    $ tdrums export [file] --song     Write the song (the chain of patterns) instead
 
   Options
     --kit, -k        Kit to start with: ${KITS.map((kit) => kit.name).join(', ')}
@@ -70,7 +74,8 @@ const cli = meow(
                      --sync in another terminal
     --calibrate      Measure the output latency first: tap along to a few
                      bars of clicks, and the result is saved as the latency
-    --loops          With export: how many times to play the pattern (default 1)
+    --loops          With export: how many times to play the pattern or song (default 1)
+    --song           With export: write the song instead of the current pattern
     --force          With export: replace the file if it already exists
 
   Sound
@@ -124,6 +129,7 @@ ${HELP_SECTIONS.map(
       countIn: { type: 'number' },
       undo: { type: 'number' },
       force: { type: 'boolean', default: false },
+      song: { type: 'boolean', default: false },
       sync: { type: 'boolean', default: false },
       calibrate: { type: 'boolean', default: false },
     },
@@ -214,24 +220,51 @@ const timestamp = () =>
     .slice(0, 15)
 
 /**
-Write the pattern. `replace` false refuses to write over an existing file.
+Write a chain of patterns. `replace` false refuses to write over an
+existing file.
 */
 const writeExport = (
   file: string,
   current: Bank,
-  { replace = false, sounds = kitFor(current) } = {}
+  chain: Chain,
+  { replace = false, sounds = kitFor(current), name = 'tDrums song' } = {}
 ) => {
   const data =
     exportFormat(file) === 'mid'
-      ? patternToMidi(current, current.current, cli.flags.loops)
-      : patternToWav(current, sounds, current.current, cli.flags.loops)
+      ? chainToMidi(current, chain, name)
+      : chainToWav(current, sounds, chain)
   fs.writeFileSync(file, data, { flag: replace ? 'w' : 'wx' })
 }
 
+/**
+What an export writes: the song, `--loops` times through, or the current
+pattern `--loops` times; with its name for files and messages.
+*/
+const exportChain = (
+  current: Bank,
+  song: boolean
+): { chain: Chain; name: string; base: string } =>
+  song
+    ? {
+        chain: songChain(current, cli.flags.loops),
+        name: 'tDrums song',
+        base: 'tdrums-song',
+      }
+    : {
+        chain: repeatPattern(current.current, cli.flags.loops),
+        name: `tDrums pattern ${current.current + 1}`,
+        base: `tdrums-pattern-${current.current + 1}`,
+      }
+
 if (cli.input[0] === 'export') {
-  const file = path.resolve(
-    cli.input[1] ?? `tdrums-pattern-${bank.current + 1}-${timestamp()}.wav`
-  )
+  if (cli.flags.song && bank.song.length === 0) {
+    fail(
+      'The song is empty. Add patterns to it with J in tDrums, then export again.'
+    )
+  }
+
+  const what = exportChain(bank, cli.flags.song)
+  const file = path.resolve(cli.input[1] ?? `${what.base}-${timestamp()}.wav`)
   if (exportFormat(file) === undefined) {
     fail(
       `Can't export to ${path.basename(file)}: tDrums writes .wav or .mid files.`
@@ -243,12 +276,19 @@ if (cli.input[0] === 'export') {
   }
 
   try {
-    writeExport(file, bank, { replace: cli.flags.force })
+    writeExport(file, bank, what.chain, {
+      replace: cli.flags.force,
+      name: what.name,
+    })
   } catch (error) {
     fail(`Couldn't write ${file}: ${(error as Error).message}`)
   }
 
-  console.log(`Wrote pattern ${bank.current + 1} to ${file}`)
+  console.log(
+    cli.flags.song
+      ? `Wrote the song (${songText(bank.song)}) to ${file}`
+      : `Wrote pattern ${bank.current + 1} to ${file}`
+  )
   process.exit(0)
 } else if (cli.input.length > 0) {
   fail(`Unknown command "${cli.input[0]}". Run tdrums --help.`)
@@ -415,17 +455,22 @@ showSaveProblem = (message) => {
 
 const onExport = () => {
   const current = machine.bank
+  // In song mode, the song.
+  const what = exportChain(current, machine.songPlaying)
   // Two presses in the same second get their own files.
   const base = freeExportBase(
-    `tdrums-pattern-${current.current + 1}-${timestamp()}`,
+    `${what.base}-${timestamp()}`,
     ['wav', 'mid'],
     (file) => fs.existsSync(path.resolve(file))
   )
   try {
-    writeExport(path.resolve(`${base}.wav`), current, {
+    writeExport(path.resolve(`${base}.wav`), current, what.chain, {
       sounds: machine.soundSet,
+      name: what.name,
     })
-    writeExport(path.resolve(`${base}.mid`), current)
+    writeExport(path.resolve(`${base}.mid`), current, what.chain, {
+      name: what.name,
+    })
     return `Saved ${base}.wav and .mid in ${process.cwd()}`
   } catch (error) {
     return `Export failed: ${(error as Error).message}`

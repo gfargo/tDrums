@@ -14,6 +14,10 @@ import {
 import { clampSwing, clampTempo } from './sequencer/transport.js'
 
 export const PATTERN_SLOTS = 8
+/**
+The most patterns a song chains.
+*/
+export const SONG_LENGTH = 32
 export const TRACKS = PADS.length
 
 /**
@@ -27,6 +31,10 @@ export type Bank = {
   readonly kit: string
   readonly current: number
   readonly patterns: readonly Pattern[]
+  /**
+  The song: pattern slots (from 0) to play in order, then from the top.
+  */
+  readonly song: readonly number[]
   readonly pads: Readonly<Record<PadId, PadSettings>>
 }
 
@@ -125,6 +133,7 @@ export const createBank = (kit = 'Circuit'): Bank => ({
   kit,
   current: 0,
   patterns: demoPatterns(),
+  song: [],
   pads: defaultPads(),
 })
 
@@ -177,6 +186,12 @@ export const parseBank = (value: unknown): Bank => {
         ? parsePattern(savedPatterns[index], TRACKS)
         : createPattern(TRACKS)
     ),
+    song: (Array.isArray(raw['song']) ? raw['song'] : [])
+      .filter(
+        (slot): slot is number =>
+          Number.isSafeInteger(slot) && slot >= 0 && slot < PATTERN_SLOTS
+      )
+      .slice(0, SONG_LENGTH),
     pads,
   }
 }

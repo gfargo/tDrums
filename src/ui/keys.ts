@@ -104,6 +104,10 @@ export const APP_KEYS: Record<string, ActionKeys> = {
     label: 'paste the row',
   },
   spreadHits: { keys: [{ char: 'h' }], label: 'spread hits evenly' },
+  song: {
+    keys: [{ char: 'j' }, { char: 'k' }],
+    label: 'add to / play the song',
+  },
   kits: { keys: [{ char: '[' }, { char: ']' }], label: 'kit' },
   swing: { keys: [{ char: 'g' }], label: 'swing' },
   repeat: { keys: [{ char: 'n' }], label: 'note repeat' },
