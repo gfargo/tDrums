@@ -26,6 +26,7 @@ import {
   fillEuclidean,
   getChance,
   getRatchet,
+  getRow,
   getStep,
   hitCount,
   LENGTHS,
@@ -35,6 +36,7 @@ import {
   STEPS_PER_BEAT,
   toggleStep,
   type Level,
+  type Row,
   type Pattern,
 } from './sequencer/pattern.js'
 import {
@@ -208,7 +210,7 @@ export class DrumMachine {
   private messageTimer: unknown
   private readonly random: () => number
   // The row Shift+P copied, for P to paste. Not saved.
-  private copiedRow: { track: number; steps: readonly Level[] } | undefined
+  private copiedRow: { track: number; row: Row } | undefined
   private disposed = false
 
   constructor(options: MachineOptions) {
@@ -583,14 +585,12 @@ export class DrumMachine {
   }
 
   /**
-  Keep a copy of a row's steps for `pasteTrack`.
+  Keep a copy of a row's steps, with their chances and ratchets, for
+  `pasteTrack`.
   */
   copyTrack(track: number): void {
     const pattern = this.currentPattern
-    this.copiedRow = {
-      track,
-      steps: pattern.tracks[track]!.slice(0, pattern.length),
-    }
+    this.copiedRow = { track, row: getRow(pattern, track, pattern.length) }
     this.showMessage(`Copied the ${PADS[track]!.name} row (P pastes it)`)
   }
 
@@ -604,7 +604,7 @@ export class DrumMachine {
       return
     }
 
-    this.editPattern((pattern) => pasteTrack(pattern, track, copied.steps))
+    this.editPattern((pattern) => pasteTrack(pattern, track, copied.row))
     const from = PADS[copied.track]!.name
     const to = PADS[track]!.name
     this.showMessage(

@@ -292,63 +292,148 @@ export const clearTrack = (pattern: Pattern, track: number): Pattern => {
   }
 }
 
-const replaceRow = (
+/**
+One row of a pattern: its levels, chances and ratchets, step by step.
+*/
+export type Row = {
+  readonly steps: readonly Level[]
+  readonly chance: readonly Chance[]
+  readonly ratchet: readonly number[]
+}
+
+/**
+A track's whole row, `MAX_STEPS` long, or the first `length` steps of it.
+*/
+export const getRow = (
   pattern: Pattern,
   track: number,
-  next: readonly Level[]
-): Pattern =>
-  next.every((level, step) => level === pattern.tracks[track]![step])
-    ? pattern
-    : {
+  length = MAX_STEPS
+): Row => {
+  const steps = pattern.tracks[track] ?? []
+  return {
+    steps: Array.from({ length }, (_, step): Level => steps[step] ?? 0),
+    chance: Array.from({ length }, (_, step) =>
+      getChance(pattern, track, step)
+    ),
+    ratchet: Array.from({ length }, (_, step) =>
+      getRatchet(pattern, track, step)
+    ),
+  }
+}
+
+/**
+A chance or ratchet grid with one track's row replaced, or undefined when
+every value is back to `fallback`.
+*/
+const withRow = <T>(
+  grid: ReadonlyArray<readonly T[]> | undefined,
+  fallback: T,
+  { tracks, track, row }: { tracks: number; track: number; row: readonly T[] }
+): ReadonlyArray<readonly T[]> | undefined => {
+  const full =
+    grid ??
+    Array.from({ length: tracks }, () =>
+      Array.from({ length: MAX_STEPS }, () => fallback)
+    )
+  const next = full.map((items, index) => (index === track ? row : items))
+  return next.every((items) => items.every((item) => item === fallback))
+    ? undefined
+    : next
+}
+
+/**
+A track's whole row (`MAX_STEPS` long) replaced, chances and ratchets with
+it, or the pattern itself when nothing changes.
+*/
+const replaceRow = (pattern: Pattern, track: number, next: Row): Pattern => {
+  const current = getRow(pattern, track)
+  const same = <T>(a: readonly T[], b: readonly T[]) =>
+    a.every((item, step) => item === b[step])
+  if (
+    same(next.steps, current.steps) &&
+    same(next.chance, current.chance) &&
+    same(next.ratchet, current.ratchet)
+  ) {
+    return pattern
+  }
+
+  const tracks = pattern.tracks.length
+  return withGrid(
+    withGrid(
+      {
         ...pattern,
         tracks: pattern.tracks.map((row, index) =>
-          index === track ? next : row
+          index === track ? next.steps : row
         ),
-      }
+      },
+      'chance',
+      withRow(pattern.chance, 100, { tracks, track, row: next.chance })
+    ),
+    'ratchet',
+    withRow(pattern.ratchet, 1, { tracks, track, row: next.ratchet })
+  )
+}
 
 /**
 Move a row's steps by `by` steps (negative: earlier), wrapping round the
-pattern's length. Steps past the length stay where they are.
+pattern's length, with their chances and ratchets. Steps past the length
+stay where they are.
 */
 export const shiftTrack = (
   pattern: Pattern,
   track: number,
   by: number
 ): Pattern => {
-  const row = pattern.tracks[track]
   const { length } = pattern
-  if (row === undefined || by % length === 0) {
+  if (pattern.tracks[track] === undefined || by % length === 0) {
     return pattern
   }
 
-  return replaceRow(
-    pattern,
-    track,
-    row.map((level, step) =>
-      step < length ? row[(((step - by) % length) + length) % length]! : level
+  const row = getRow(pattern, track)
+  const move = <T>(items: readonly T[]) =>
+    items.map((item, step) =>
+      step < length ? items[(((step - by) % length) + length) % length]! : item
     )
-  )
+  return replaceRow(pattern, track, {
+    steps: move(row.steps),
+    chance: move(row.chance),
+    ratchet: move(row.ratchet),
+  })
 }
 
 /**
 Put a copied row on a track. The copy repeats to fill all of the row, as
-lengthening a pattern does, so it fits a pattern of any length.
+lengthening a pattern does, so it fits a pattern of any length. A copy
+given as plain levels pastes plain steps.
 */
 export const pasteTrack = (
   pattern: Pattern,
   track: number,
-  steps: readonly Level[]
+  copied: Row | readonly Level[]
 ): Pattern => {
-  const row = pattern.tracks[track]
-  if (row === undefined || steps.length === 0) {
+  const row: Row =
+    'steps' in copied
+      ? copied
+      : {
+          steps: copied,
+          chance: copied.map((): Chance => 100),
+          ratchet: copied.map(() => 1),
+        }
+  const { length } = row.steps
+  if (length === 0 || pattern.tracks[track] === undefined) {
     return pattern
   }
 
-  return replaceRow(
-    pattern,
-    track,
-    row.map((_, step) => steps[step % steps.length]!)
-  )
+  const repeat = <T>(items: readonly T[], fallback: T) =>
+    Array.from(
+      { length: MAX_STEPS },
+      (_, step) => items[step % length] ?? fallback
+    )
+  return replaceRow(pattern, track, {
+    steps: repeat(row.steps, 0),
+    chance: repeat<Chance>(row.chance, 100),
+    ratchet: repeat(row.ratchet, 1),
+  })
 }
 
 /**
@@ -372,7 +457,8 @@ export const hitCount = (pattern: Pattern, track: number): number =>
     .filter((level) => level > 0).length
 
 /**
-Fill a row with `hits` normal hits spread evenly over the pattern's length.
+Fill a row with `hits` normal hits spread evenly over the pattern's length,
+as plain steps: every step within the length loses its chance and ratchet.
 Steps past the length stay where they are.
 */
 export const fillEuclidean = (
@@ -380,19 +466,22 @@ export const fillEuclidean = (
   track: number,
   hits: number
 ): Pattern => {
-  const row = pattern.tracks[track]
-  if (row === undefined) {
+  if (pattern.tracks[track] === undefined) {
     return pattern
   }
 
-  const spread = euclidean(hits, pattern.length)
-  return replaceRow(
-    pattern,
-    track,
-    row.map((level, step): Level =>
-      step < pattern.length ? (spread[step] === true ? 2 : 0) : level
-    )
-  )
+  const { length } = pattern
+  const spread = euclidean(hits, length)
+  const row = getRow(pattern, track)
+  return replaceRow(pattern, track, {
+    steps: row.steps.map((level, step): Level =>
+      step < length ? (spread[step] === true ? 2 : 0) : level
+    ),
+    chance: row.chance.map((chance, step): Chance =>
+      step < length ? 100 : chance
+    ),
+    ratchet: row.ratchet.map((ratchet, step) => (step < length ? 1 : ratchet)),
+  })
 }
 
 export const clearPattern = (pattern: Pattern): Pattern =>

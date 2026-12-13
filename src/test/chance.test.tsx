@@ -23,14 +23,18 @@ import {
   cycleChance,
   cycleRatchet,
   extendPattern,
+  fillEuclidean,
   getChance,
   getRatchet,
+  getRow,
   getStep,
   parsePattern,
+  pasteTrack,
   patternFromText,
   setChance,
   setRatchet,
   setStep,
+  shiftTrack,
   toggleStep,
 } from '../sequencer/pattern.js'
 import { Controls } from '../ui/controls.js'
@@ -110,6 +114,94 @@ test('clearing a row and lengthening a pattern carry chances along', (t) => {
   t.is(getChance(cleared, 0, 0), 100)
   t.is(cleared.chance, undefined)
   t.is(getRatchet(cleared, 1, 0), 2)
+})
+
+test('shifting a row moves chances and ratchets with their steps', (t) => {
+  let pattern = patternFromText(2, { 0: 'x.x.....', 1: 'x...' })
+  pattern = setChance(pattern, 0, 0, 50)
+  pattern = setRatchet(pattern, 0, 2, 3)
+  pattern = setRatchet(pattern, 1, 0, 2)
+  const right = shiftTrack(pattern, 0, 1)
+  t.is(getChance(right, 0, 0), 100)
+  t.is(getChance(right, 0, 1), 50)
+  t.is(getRatchet(right, 0, 2), 1)
+  t.is(getRatchet(right, 0, 3), 3)
+  // Round the end of the pattern, and other rows stay put.
+  const left = shiftTrack(pattern, 0, -1)
+  t.is(getChance(left, 0, 7), 50)
+  t.is(getRatchet(left, 0, 1), 3)
+  t.is(getRatchet(left, 1, 0), 2)
+  t.deepEqual(shiftTrack(left, 0, 1), pattern)
+})
+
+test('a pasted row brings its chances and ratchets', (t) => {
+  let source = patternFromText(2, { 0: 'x.x.' })
+  source = setChance(source, 0, 0, 25)
+  source = setRatchet(source, 0, 2, 4)
+  const copied = getRow(source, 0, 4)
+  t.deepEqual(copied.chance, [25, 100, 100, 100])
+  let target = patternFromText(2, { 1: 'xxxxxxxx' })
+  target = setChance(target, 1, 1, 75)
+  target = setRatchet(target, 1, 3, 2)
+  const pasted = pasteTrack(target, 1, copied)
+  t.is(getChance(pasted, 1, 0), 25)
+  t.is(getChance(pasted, 1, 4), 25)
+  t.is(getChance(pasted, 1, 1), 100)
+  t.is(getRatchet(pasted, 1, 2), 4)
+  t.is(getRatchet(pasted, 1, 6), 4)
+  t.is(getRatchet(pasted, 1, 3), 1)
+  t.is(pasteTrack(pasted, 1, copied), pasted)
+  // Plain levels paste plain steps.
+  const plain = pasteTrack(pasted, 1, [2, 0])
+  t.is(plain.chance, undefined)
+  t.is(plain.ratchet, undefined)
+})
+
+test('a Euclidean fill writes plain steps', (t) => {
+  let pattern = patternFromText(1, { 0: 'x.x.x...' })
+  pattern = setChance(pattern, 0, 0, 50)
+  pattern = setRatchet(pattern, 0, 2, 3)
+  pattern = setChance(setStep(pattern, 0, 12, 2), 0, 12, 25)
+  const filled = fillEuclidean(pattern, 0, 3)
+  t.is(getChance(filled, 0, 0), 100)
+  t.is(getRatchet(filled, 0, 2), 1)
+  // Steps past the pattern's length keep theirs.
+  t.is(getChance(filled, 0, 12), 25)
+  t.is(filled.ratchet, undefined)
+})
+
+test('P and Shift+P copy chances and ratchets, < and > move them', (t) => {
+  const time = new FakeTime()
+  const machine = new DrumMachine({
+    output: new RecordingOutput(time.clock),
+    bank: createBank(),
+    timers: time.timers,
+    countIn: 0,
+  })
+  const controls = new Controls({ machine, initialView: 'steps' })
+  controls.handle(press(';'))
+  controls.handle(press("'"))
+  controls.handle(press('p', { shift: true }))
+  controls.handle(press('', { name: 'down' }))
+  const { track } = controls.getState().cursor
+  t.not(track, KICK)
+  controls.handle(press('p'))
+  t.is(getChance(machine.currentPattern, track, 0), 75)
+  t.is(getRatchet(machine.currentPattern, track, 0), 2)
+  const level = getStep(machine.currentPattern, track, 0)
+  t.is(level, getStep(machine.currentPattern, KICK, 0))
+  controls.handle(press('.', { shift: true }))
+  t.is(getStep(machine.currentPattern, track, 1), level)
+  t.is(getChance(machine.currentPattern, track, 1), 75)
+  t.is(getRatchet(machine.currentPattern, track, 1), 2)
+  t.is(getChance(machine.currentPattern, track, 0), 100)
+  controls.handle(press('h'))
+  t.is(getChance(machine.currentPattern, track, 0), 100)
+  t.is(getRatchet(machine.currentPattern, track, 1), 1)
+  controls.handle(press('u'))
+  controls.handle(press('u'))
+  t.is(getChance(machine.currentPattern, track, 0), 75)
+  machine.dispose()
 })
 
 test('banks saved before chances still load, and chances save and load', (t) => {
