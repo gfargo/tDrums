@@ -40,7 +40,7 @@ test('the settings file sets the player, latency and start-up defaults', (t) => 
       countIn: 2,
       undo: 10,
       view: 'steps',
-      // Not tDrums's to read: left alone.
+      // Not tDrums settings: not read, and named so a typo is noticed.
       theme: 'dark',
       tempo: 140,
     })
@@ -54,7 +54,10 @@ test('the settings file sets the player, latency and start-up defaults', (t) => 
       undo: 10,
       view: 'steps',
     },
-    problems: [],
+    problems: [
+      `"theme" in ${file} isn't a tDrums setting, so it was skipped`,
+      `"tempo" in ${file} isn't a tDrums setting, so it was skipped`,
+    ],
   })
   done()
 })
@@ -84,6 +87,26 @@ test('a bad value is skipped with a line saying why', (t) => {
       problem.includes('needs one of: pads, steps, sounds')
     )
   )
+  done()
+})
+
+test('a name that is not a setting is reported, with the one it may mean', (t) => {
+  const { file, done } = withFile(
+    JSON.stringify({
+      'count-in': 2,
+      meterOn: true,
+      // eslint-disable-next-line @typescript-eslint/naming-convention
+      Latency: 0.05,
+      view: 'steps',
+    })
+  )
+  const { settings, problems } = readSettings(file)
+  t.deepEqual(settings, { view: 'steps' })
+  t.deepEqual(problems, [
+    `"count-in" (did you mean "countIn"?) in ${file} isn't a tDrums setting, so it was skipped`,
+    `"meterOn" in ${file} isn't a tDrums setting, so it was skipped`,
+    `"Latency" (did you mean "latency"?) in ${file} isn't a tDrums setting, so it was skipped`,
+  ])
   done()
 })
 

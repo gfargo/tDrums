@@ -177,7 +177,7 @@ Point `--samples` at a folder of WAV files and tDrums uses them in place of the 
 --force          With export: replace the file if it already exists
 ```
 
-Your eight patterns, tempo, kit and sound settings (each pad's sample included) are saved to `bank.json` in your config folder (`~/.config/tdrums` on Linux, `~/Library/Application Support/tdrums` on macOS, `%APPDATA%\tdrums` on Windows) whenever you change them.
+Your eight patterns, tempo, kit and sound settings (each pad's sample included) are saved to `bank.json` in your config folder (`~/.config/tdrums` on Linux, `~/Library/Application Support/tdrums` on macOS, `%APPDATA%\tdrums` on Windows) whenever you change them. If the file can't be read as a bank, tDrums keeps a copy of it beside the original (`bank.json.broken-…`), says so, and starts with the starter patterns. A bank saved by a newer tDrums is never opened or saved over: tDrums says so and stops, so update it or pick another file with `--bank`.
 
 ### Settings
 
@@ -210,7 +210,7 @@ If `XDG_CONFIG_HOME` is set, the folder is `$XDG_CONFIG_HOME/tdrums` on any plat
 | `undo`    | `--undo`     | Recorded hits `Shift+U` can take back, 0 to 1000 |
 | `view`    | `--view`     | Screen to start on: `pads`, `steps` or `sounds`  |
 
-Every key is optional, and a flag typed on the command line wins over the file. `tdrums --calibrate` writes `latency` for you (see [Sound](#sound)) and leaves the rest of the file as it was. tPiano and tBand read the same `output`, `stream`, `player` and `latency` keys from their own folders. The tempo, kit and patterns aren't settings: the bank already remembers them. If a value isn't right, tDrums says so when it starts and uses its default for that one.
+Every key is optional, and a flag typed on the command line wins over the file. `tdrums --calibrate` writes `latency` for you (see [Sound](#sound)) and leaves the rest of the file as it was. tPiano and tBand read the same `output`, `stream`, `player` and `latency` keys from their own folders. The tempo, kit and patterns aren't settings: the bank already remembers them. If a value isn't right, or a key isn't one of these (a typo such as `count-in` for `countIn`), tDrums says so when it starts and uses its default for that one.
 
 ### Exporting
 
