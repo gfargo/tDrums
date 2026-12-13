@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.1](https://github.com/gfargo/tDrums/compare/v0.10.0...v0.10.1) (2026-12-13)
+
+
+### 🚀 Performance Improvements
+
+* lower CPU while playing ([3ee2ece](https://github.com/gfargo/tDrums/commit/3ee2ece58cdf77a94a2ad5de8d676a706555a4fb))
+
 ## [0.10.0](https://github.com/gfargo/tDrums/compare/v0.9.1...v0.10.0) (2026-12-13)
 
 
