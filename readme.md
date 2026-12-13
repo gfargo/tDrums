@@ -142,6 +142,7 @@ Point `--samples` at a folder of WAV files and tDrums uses them in place of the 
 --count-in       Bars of clicks before recording starts, 0-2 (default 1)
 --undo           Recorded hits Shift+U can take back, 0-1000 (default 50)
 --sync           Play in time with tPiano, tDrums or tBand running with --sync in another terminal
+--calibrate      Measure the output latency first, by tapping along to a click, and save it
 --loops          With export: how many times to play the pattern (default 1)
 --force          With export: replace the file if it already exists
 ```
@@ -179,7 +180,7 @@ If `XDG_CONFIG_HOME` is set, the folder is `$XDG_CONFIG_HOME/tdrums` on any plat
 | `undo`    | `--undo`     | Recorded hits `Shift+U` can take back, 0 to 1000 |
 | `view`    | `--view`     | Screen to start on: `pads`, `steps` or `sounds`  |
 
-Every key is optional, and a flag typed on the command line wins over the file. tPiano and tBand read the same `output`, `stream`, `player` and `latency` keys from their own folders. The tempo, kit and patterns aren't settings: the bank already remembers them. If a value isn't right, tDrums says so when it starts and uses its default for that one.
+Every key is optional, and a flag typed on the command line wins over the file. `tdrums --calibrate` writes `latency` for you (see [Sound](#sound)) and leaves the rest of the file as it was. tPiano and tBand read the same `output`, `stream`, `player` and `latency` keys from their own folders. The tempo, kit and patterns aren't settings: the bank already remembers them. If a value isn't right, tDrums says so when it starts and uses its default for that one.
 
 ### Exporting
 
@@ -234,7 +235,7 @@ tdrums --stream "pacat --raw --format=s16le --rate={rate} --channels={channels}"
 tdrums --player "mpv --no-video --really-quiet {file}"
 ```
 
-If recorded hits land a little late, tell tDrums how much your output lags with `--latency 0.05`.
+If recorded hits land a little late, measure how much your output lags with `tdrums --calibrate`. Before the main screen opens, tDrums plays four bars of clicks: listen to the first four, then tap `Space` (or any pad key) on each click you hear. It shows the latency it measured and saves it as `latency` in your [settings file](#settings), so every later start uses it. If fewer than eight taps land near a click, or they're too uneven, it says so and saves nothing; `R` tries again and `Esc` skips the check. You can also set it by hand with `--latency 0.05`.
 
 ## Development
 

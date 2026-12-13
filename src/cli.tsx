@@ -9,10 +9,12 @@ import {
   MAX_UNDO_STEPS,
   undoBudgetProblem,
 } from '@gfargo/tsoundkit/undo'
+import { updateSettings } from '@gfargo/tsoundkit/settings'
 import { joinSync } from '@gfargo/tsoundkit/sync'
 import meow from 'meow'
 import React from 'react'
 import { openOutput } from './audio/output.js'
+import { Calibration } from './calibrate.js'
 import {
   defaultBankPath,
   loadBank,
@@ -38,6 +40,7 @@ import { checkSeconds, checkWholeNumber } from './options.js'
 import { clampTempo } from './sequencer/transport.js'
 import { defaultSettingsPath, readSettings, startOptions } from './settings.js'
 import { SYNC_APP, type BeatLink } from './sync.js'
+import Calibrate from './ui/calibrate.js'
 import App from './ui/app.js'
 import { VIEWS } from './ui/controls.js'
 import { HELP_SECTIONS } from './ui/help.js'
@@ -65,6 +68,8 @@ const cli = meow(
     --undo           Recorded hits Shift+U can take back, 0-${MAX_UNDO_STEPS} (default ${DEFAULT_UNDO_STEPS})
     --sync           Play in time with tPiano, tDrums or tBand running with
                      --sync in another terminal
+    --calibrate      Measure the output latency first: tap along to a few
+                     bars of clicks, and the result is saved as the latency
     --loops          With export: how many times to play the pattern (default 1)
     --force          With export: replace the file if it already exists
 
@@ -120,6 +125,7 @@ ${HELP_SECTIONS.map(
       undo: { type: 'number' },
       force: { type: 'boolean', default: false },
       sync: { type: 'boolean', default: false },
+      calibrate: { type: 'boolean', default: false },
     },
   }
 )
@@ -256,6 +262,73 @@ if (
 }
 
 const initialView = options.view
+
+/**
+The latency check (`--calibrate`), before the main screen. Saves what it
+measures as the latency setting and returns it, or undefined when it was
+skipped or didn't measure.
+*/
+const calibrate = async (): Promise<number | undefined> => {
+  const { output } = await openOutput({
+    prefer: options.output,
+    streamCommand: options.stream,
+    fileCommand: options.player,
+    latency: options.latency,
+  })
+  if (output.kind !== 'stream') {
+    output.close()
+    notices.push(
+      'The latency check needs a streaming player such as SoX; see --help'
+    )
+    return undefined
+  }
+
+  const calibration = new Calibration({
+    output,
+    save(measured) {
+      try {
+        updateSettings(settingsFile, { latency: measured })
+        return `Saved as the latency in ${settingsFile}`
+      } catch (error) {
+        return `Couldn't save it to ${settingsFile}: ${(error as Error).message}`
+      }
+    },
+  })
+  let latency: number | undefined
+  let quit = false
+  const screen = render(
+    <Calibrate
+      calibration={calibration}
+      onDone={(measured) => {
+        latency = measured
+        screen.unmount()
+      }}
+      onQuit={() => {
+        quit = true
+        screen.unmount()
+      }}
+    />,
+    { alternateScreen: true, exitOnCtrlC: false }
+  )
+  await screen.waitUntilExit()
+  calibration.stop()
+  output.close()
+  if (quit) {
+    process.exit(0)
+  }
+
+  return latency
+}
+
+if (cli.flags.calibrate) {
+  // Ink asks the terminal about key-release support as it starts; raw mode
+  // first keeps the answer off the screen.
+  if (process.stdin.isTTY) {
+    process.stdin.setRawMode(true)
+  }
+
+  options.latency = (await calibrate()) ?? options.latency
+}
 
 /**
 Join tPiano and tBand (`--sync`). Without them, play on its own.
