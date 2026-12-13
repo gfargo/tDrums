@@ -7,6 +7,7 @@ import {
   DEFAULT_OPTIONS,
   defaultSettingsPath,
   readSettings,
+  sampleFolder,
   startOptions,
 } from '../settings.js'
 
@@ -143,4 +144,45 @@ test('flags win over the settings file, which wins over the defaults', (t) => {
 test('the settings file sits next to the bank', (t) => {
   t.is(path.dirname(defaultSettingsPath()), path.dirname(defaultBankPath()))
   t.is(path.basename(defaultSettingsPath()), 'settings.json')
+})
+
+test('the samples setting is a folder: ~ is home, and others start from the settings folder', (t) => {
+  const read = (samples: unknown) => {
+    const { file, done } = withFile(JSON.stringify({ samples }))
+    const result = readSettings(file)
+    done()
+    return { ...result, folder: path.dirname(file), file }
+  }
+
+  const relative = read('drums')
+  t.deepEqual(relative.problems, [])
+  t.is(relative.settings.samples, path.join(relative.folder, 'drums'))
+  t.is(read('~/drums').settings.samples, path.join(os.homedir(), 'drums'))
+  t.is(read('~').settings.samples, os.homedir())
+  t.is(read('/srv/drums').settings.samples, path.resolve('/srv/drums'))
+  // A name starting with ~ is a folder like any other.
+  const tilde = read('~drums')
+  t.is(tilde.settings.samples, path.join(tilde.folder, '~drums'))
+  const empty = read('  ')
+  t.deepEqual(empty.settings, {})
+  t.deepEqual(empty.problems, [
+    `"samples" in ${empty.file} needs a folder, so it was skipped`,
+  ])
+  t.is(read(3).settings.samples, undefined)
+})
+
+test('--samples wins over the samples setting, from the folder tDrums started in', (t) => {
+  t.is(sampleFolder(undefined, undefined), undefined)
+  t.deepEqual(sampleFolder('/srv/drums', undefined), {
+    folder: '/srv/drums',
+    named: '/srv/drums',
+    from: 'settings',
+  })
+  t.deepEqual(sampleFolder('/srv/drums', 'mine', '/home/me'), {
+    folder: path.resolve('/home/me', 'mine'),
+    named: 'mine',
+    from: 'flag',
+  })
+  // The sample folder isn't one of the other start-up options.
+  t.false('samples' in startOptions({ samples: '/srv/drums' }, {}))
 })
