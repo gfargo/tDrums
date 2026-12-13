@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { render } from 'ink'
+import { KITTY_KEYBOARD } from '@gfargo/tsoundkit/keys'
 import { commandProblem } from '@gfargo/tsoundkit/players'
 import {
   DEFAULT_UNDO_STEPS,
@@ -43,6 +44,7 @@ import {
   type Chain,
 } from './export.js'
 import { DrumMachine, songText } from './machine.js'
+import { FLAGS } from './flags.js'
 import { checkSeconds, checkWholeNumber } from './options.js'
 import { clampTempo } from './sequencer/transport.js'
 import { defaultSettingsPath, readSettings, startOptions } from './settings.js'
@@ -118,26 +120,7 @@ ${HELP_SECTIONS.map(
 `,
   {
     importMeta: import.meta,
-    flags: {
-      kit: { type: 'string', shortFlag: 'k' },
-      tempo: { type: 'number', shortFlag: 't' },
-      pattern: { type: 'number', shortFlag: 'p' },
-      view: { type: 'string' },
-      samples: { type: 'string' },
-      bank: { type: 'string' },
-      output: { type: 'string' },
-      stream: { type: 'string' },
-      player: { type: 'string' },
-      latency: { type: 'number' },
-      loops: { type: 'number', default: 1 },
-      // Left without defaults, so the settings file can set them.
-      countIn: { type: 'number' },
-      undo: { type: 'number' },
-      force: { type: 'boolean', default: false },
-      song: { type: 'boolean', default: false },
-      sync: { type: 'boolean', default: false },
-      calibrate: { type: 'boolean', default: false },
-    },
+    flags: FLAGS,
   }
 )
 /* eslint-enable unicorn/no-incorrect-template-string-interpolation -- end of help text */
@@ -537,15 +520,7 @@ const app = render(
   />,
   {
     alternateScreen: true,
-    kittyKeyboard: {
-      mode: 'auto',
-      // Letters only report releases when every key is sent as an escape code.
-      flags: [
-        'disambiguateEscapeCodes',
-        'reportEventTypes',
-        'reportAllKeysAsEscapeCodes',
-      ],
-    },
+    kittyKeyboard: KITTY_KEYBOARD,
   }
 )
 

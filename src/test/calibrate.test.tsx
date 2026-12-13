@@ -206,3 +206,26 @@ test('a failed check saves nothing and can be tried again', async (t) => {
   t.regex(screen.lastFrame() ?? '', /Listen to the first 4 clicks/v)
   screen.unmount()
 })
+
+test('two taps in one read count as two', async (t) => {
+  const context = setup()
+  const screen = render(
+    <Calibrate
+      calibration={context.calibration}
+      onDone={() => undefined}
+      onQuit={() => undefined}
+    />
+  )
+  await delay(50)
+  const clicks = context.output.played.map((hit) => hit.time)
+  for (const click of clicks.slice(LEAD_IN_CLICKS, LEAD_IN_CLICKS + 6)) {
+    context.time.advance(click + 0.05 - context.time.time)
+    // A pad key and Space, typed together.
+    screen.stdin.write('z ')
+    // eslint-disable-next-line no-await-in-loop
+    await delay(20)
+  }
+
+  t.is(context.calibration.getState().taps, 12)
+  screen.unmount()
+})

@@ -6,6 +6,7 @@ import React, {
   useSyncExternalStore,
 } from 'react'
 import type { InputMode } from '@gfargo/tsoundkit/key-tracker'
+import { splitKeys } from '@gfargo/tsoundkit/keys'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
 import { sampleChoices } from '../drums/pad-samples.js'
@@ -22,7 +23,6 @@ import { Controls, VIEWS, type View } from './controls.js'
 import Grid, { gridWidth, PageStrip, pageText } from './grid.js'
 import Help from './help.js'
 import Pads from './pads.js'
-import { splitInput } from './split-input.js'
 import Sounds, { NUMBERS_WIDTH, SOUNDS_WIDTH } from './sounds.js'
 
 export type { View } from './controls.js'
@@ -128,7 +128,7 @@ export default function App({
 
   useInput((input, key) => {
     setShowNotice(false)
-    for (const [character, characterKey] of splitInput(input, key)) {
+    for (const [character, characterKey] of splitKeys(input, key)) {
       controls.handleInput(character, characterKey)
     }
   })
