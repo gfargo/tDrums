@@ -6,7 +6,6 @@
 ### 🌟 New Features
 
 * page the help with tSoundKit's shared help screen ([20c96d1](https://github.com/gfargo/tDrums/commit/20c96d1250f5c75c43282437e82509f1fcc8714a))
-* page the help with tSoundKit's shared help screen ([2bcc602](https://github.com/gfargo/tDrums/commit/2bcc6021cc6fc582aa683a098103f0ee30120012))
 
 ## [0.9.1](https://github.com/gfargo/tDrums/compare/v0.9.0...v0.9.1) (2026-12-13)
 
