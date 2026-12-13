@@ -268,6 +268,82 @@ test(', and . step a pad through the folder and back to the kit', (t) => {
   t.is(controls.getState().parameter, 'level')
 })
 
+test('a file the picker passes over is marked, and the message says why', (t) => {
+  const { directory, write } = sampleFolder(t)
+  write('a.wav', 100)
+  const broken = path.join(directory, 'broken.wav')
+  fs.writeFileSync(broken, 'nope')
+  const c = write('c.wav', 300)
+  fs.writeFileSync(path.join(directory, 'zz.wav'), 'nope')
+  const { machine } = makeMachine()
+  const controls = new Controls({
+    machine,
+    initialView: 'sounds',
+    sampleFolder: directory,
+  })
+  for (let index = 0; index < 4; index++) {
+    controls.handle(named('right'))
+  }
+
+  controls.handle(press('.'))
+  t.false(controls.getState().unusable.has(broken))
+  controls.handle(press('.'))
+  t.is(machine.bank.pads.kick.sample, c)
+  t.true(controls.getState().unusable.has(broken))
+  t.is(
+    machine.getState().message,
+    'Kick: c.wav (skipped broken.wav: not a WAV file)'
+  )
+  // Nothing usable further on: the pad stays, and the reason shows.
+  controls.handle(press('.'))
+  t.is(machine.bank.pads.kick.sample, c)
+  t.is(machine.getState().message, "Can't use zz.wav: not a WAV file")
+  // Once fixed, it's picked and no longer marked.
+  fs.copyFileSync(c, broken)
+  controls.handle(press(','))
+  t.is(machine.bank.pads.kick.sample, broken)
+  t.false(controls.getState().unusable.has(broken))
+  t.deepEqual(
+    choiceStrip(
+      [undefined, '/x/a.wav', '/x/b.wav'],
+      '/x/a.wav',
+      60,
+      new Set(['/x/b.wav'])
+    ).map((item) => item.text),
+    ['kit', 'a.wav', '✗ b.wav']
+  )
+})
+
+test('the strip in the app marks the file passed over', async (t) => {
+  const { directory, write } = sampleFolder(t)
+  write('a.wav', 100)
+  fs.writeFileSync(path.join(directory, 'broken.wav'), 'nope')
+  write('c.wav', 300)
+  const { machine } = makeMachine()
+  const app = render(
+    <App
+      machine={machine}
+      outputName="test"
+      outputKind="silent"
+      initialView="sounds"
+      sampleFolder={directory}
+    />
+  )
+  await delay(20)
+  for (let index = 0; index < 4; index++) {
+    app.stdin.write('\u{1B}[C')
+    // eslint-disable-next-line no-await-in-loop
+    await delay(10)
+  }
+
+  app.stdin.write('..')
+  await delay(30)
+  const frame = app.lastFrame() ?? ''
+  t.true(frame.includes('kit  a.wav  ✗ broken.wav   c.wav'))
+  t.true(frame.includes('skipped broken.wav: not a WAV file'))
+  app.unmount()
+})
+
 test('the sample column shows file names, and missing ones', (t) => {
   const pad = { level: 1, pan: 0, tune: 0, decay: 1, mute: false }
   t.is(parameterText('sample', pad), 'kit')

@@ -61,6 +61,19 @@ export const loadPadSample = (file: string): Float32Array => {
 }
 
 /**
+Why a file can't be used on a pad, or undefined when it can. A usable
+file is kept in memory, so giving it to a pad next costs nothing.
+*/
+export const unusableReason = (file: string): string | undefined => {
+  try {
+    loadPadSample(file)
+    return undefined
+  } catch (error) {
+    return (error as Error).message
+  }
+}
+
+/**
 The WAV files in a folder, sorted by name, as full paths. Hidden files and
 folders are left out; an unreadable folder has none.
 */
