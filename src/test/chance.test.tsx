@@ -390,7 +390,7 @@ test("the ; and ' keys set chance and ratchet, say so, and undo", (t) => {
   controls.handle(press(';'))
   t.is(getChance(machine.currentPattern, KICK, 0), 100)
   const rows = HELP_SECTIONS.flatMap(([, keys]) => keys)
-  t.true(rows.some(([key]) => key === "; '"))
+  t.true(rows.some(([key]) => key === "; '  Shift"))
   machine.dispose()
 })
 
