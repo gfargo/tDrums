@@ -1,4 +1,4 @@
-import { useInput, useWindowSize } from 'ink'
+import { useInput, useWindowSize, type Key } from 'ink'
 import React, { useEffect, useSyncExternalStore } from 'react'
 import { normalizeKey } from '@gfargo/tsoundkit/keys'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
@@ -9,6 +9,7 @@ import {
   type Calibration,
 } from '../calibrate.js'
 import { trackForKey } from '../drums/pads.js'
+import { splitInput } from './split-input.js'
 
 export type CalibrateProps = {
   /**
@@ -46,7 +47,7 @@ export default function Calibrate({
 
   const { result, saved = '' } = state
 
-  useInput((input, key) => {
+  const handleKey = (input: string, key: Key) => {
     const press = normalizeKey(input, key)
     if (press.type === 'release' || press.type === 'repeat') {
       return
@@ -75,6 +76,13 @@ export default function Calibrate({
       (press.name === undefined && trackForKey(press.char) !== undefined)
     ) {
       calibration.tap()
+    }
+  }
+
+  useInput((input, key) => {
+    // Two taps that reach the app in one read still count as two.
+    for (const [character, characterKey] of splitInput(input, key)) {
+      handleKey(character, characterKey)
     }
   })
 

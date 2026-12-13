@@ -1,8 +1,7 @@
 import test from 'ava'
-import type { Sink } from '@gfargo/tsoundkit/stream'
 import { CHANNELS, Mixer } from '../audio/mixer.js'
 import { createStreamOutput } from '../audio/output.js'
-import { FakeTime } from './helpers.js'
+import { FakeTime, fakeSink, pcmOf } from './helpers.js'
 
 const ones = (length: number) => new Float32Array(length).fill(1)
 
@@ -48,41 +47,6 @@ test('the mixer drops the oldest voice when full', (t) => {
   mixer.render(100)
   t.true(mixer.activeVoices <= 3)
 })
-
-const fakeSink = () => {
-  const chunks: Uint8Array[] = []
-  const ends = { closed: false, finished: false }
-  const sink: Sink = {
-    write(chunk) {
-      chunks.push(chunk)
-      return true
-    },
-    onDrain() {
-      // Never full.
-    },
-    close() {
-      ends.closed = true
-    },
-    finish() {
-      ends.finished = true
-    },
-  }
-  return {
-    sink,
-    chunks,
-    ends,
-    frames: () => chunks.reduce((sum, chunk) => sum + chunk.length, 0) / 4,
-  }
-}
-
-const pcmOf = (chunks: Uint8Array[]): number[] =>
-  chunks.flatMap((chunk) => {
-    const view = new DataView(chunk.buffer, chunk.byteOffset, chunk.byteLength)
-    return Array.from(
-      { length: chunk.length / 2 },
-      (_, index) => view.getInt16(index * 2, true) / 32_768
-    )
-  })
 
 test('closing while a sound rings fades it to silence instead of cutting it', (t) => {
   const time = new FakeTime()
