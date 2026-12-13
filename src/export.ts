@@ -87,14 +87,54 @@ export const renderPattern = (
 ): Float32Array => renderChain(bank, sounds, repeatPattern(patternIndex, loops))
 
 /**
-Render patterns one after another to stereo audio, as playback chains them,
-plus the tail of the last hits.
+The most times `--loops` can play a pattern or the song.
 */
-export const renderChain = (
+export const MAX_LOOPS = 256
+
+/**
+The longest WAV export, in seconds. The whole file is held in memory while
+it's written, so a longer one could use more than a computer has.
+*/
+export const MAX_WAV_SECONDS = 20 * 60
+
+/**
+How long a chain of patterns plays, in seconds, without the tail of its
+last hits.
+*/
+export const chainSeconds = (bank: Bank, chain: Chain): number =>
+  (chainSteps(bank, chain) * 60) / bank.tempo / STEPS_PER_BEAT
+
+/**
+Why a chain is too long to write as a WAV file, or undefined.
+*/
+export const wavLengthProblem = (
+  bank: Bank,
+  chain: Chain
+): string | undefined => {
+  const seconds = chainSeconds(bank, chain)
+  if (seconds <= MAX_WAV_SECONDS) {
+    return undefined
+  }
+
+  const minutes = Math.ceil(seconds / 60)
+  return `Too long for a WAV file: ${minutes} minutes, and the most is ${MAX_WAV_SECONDS / 60}`
+}
+
+/**
+Frames of audio rendered between pauses: a second's worth, so the app can
+draw and keep playing while it exports.
+*/
+const SLICE_FRAMES = SYNTH_RATE
+
+/**
+Render a chain a slice at a time, yielding between slices; returns the
+whole of it.
+*/
+function* renderSlices(
   bank: Bank,
   sounds: SoundSet,
   chain: Chain
-): Float32Array => {
+): Generator<void, Float32Array> {
   const mixer = new Mixer(SYNTH_RATE)
   const shaped = PADS.map((pad) =>
     shapeSound(sounds.sounds[pad.id], bank.pads[pad.id])
@@ -111,6 +151,7 @@ export const renderChain = (
   const numbers = chainStepNumbers(bank, chain)
   const stepTime = (index: number) =>
     index * transport.stepDuration + transport.swingFor(numbers[index] ?? 0)
+  const queue: Array<{ start: number; sound: Float32Array; hit: Hit }> = []
   let tail = 0
   for (const [index, hits] of chainHits(bank, chain).entries()) {
     const time = stepTime(index)
@@ -119,23 +160,92 @@ export const renderChain = (
       const sound = shaped[hit.track]!
       for (const offset of ratchetOffsets(hit)) {
         const start = (time + offset * span) * SYNTH_RATE
-        mixer.play(sound, start, {
-          gain: hit.gain,
-          pan: hit.pan,
-          chokeGroup: hit.chokeGroup,
-        })
+        queue.push({ start, sound, hit })
         tail = Math.max(tail, start + sound.length)
       }
     }
   }
 
+  // A ratchet's later hits can start after the next step's first.
+  queue.sort((a, b) => a.start - b.start)
   const loopEnd = Math.round(steps * transport.stepDuration * SYNTH_RATE)
   const frames = Math.max(loopEnd, Math.ceil(tail))
   // Limit as playback does, and drop the limiter's look-ahead from the start
   // so the first hit is still on frame 0.
   const limiter = new Limiter({ sampleRate: SYNTH_RATE, channels: CHANNELS })
-  const delay = limiter.latency * CHANNELS
-  return limiter.process(mixer.render(frames + limiter.latency)).slice(delay)
+  const { latency } = limiter
+  const audio = new Float32Array(frames * CHANNELS)
+  let next = 0
+  for (let from = 0; from < frames + latency; from += SLICE_FRAMES) {
+    const count = Math.min(SLICE_FRAMES, frames + latency - from)
+    while (next < queue.length && queue[next]!.start < from + count) {
+      const { start, sound, hit } = queue[next++]!
+      mixer.play(sound, start, {
+        gain: hit.gain,
+        pan: hit.pan,
+        chokeGroup: hit.chokeGroup,
+      })
+    }
+
+    const slice = limiter.process(mixer.render(count))
+    // The slice is the audio from `latency` frames earlier.
+    const skip = Math.max(0, latency - from)
+    audio.set(
+      slice.subarray(skip * CHANNELS),
+      (from + skip - latency) * CHANNELS
+    )
+    yield
+  }
+
+  return audio
+}
+
+/**
+Render patterns one after another to stereo audio, as playback chains them,
+plus the tail of the last hits.
+*/
+export const renderChain = (
+  bank: Bank,
+  sounds: SoundSet,
+  chain: Chain
+): Float32Array => {
+  const slices = renderSlices(bank, sounds, chain)
+  for (;;) {
+    const { done, value } = slices.next()
+    if (done) {
+      return value
+    }
+  }
+}
+
+/**
+Wait for whatever else is due, such as drawing the screen and playing.
+*/
+const breathe = async () =>
+  new Promise<void>((resolve) => {
+    setImmediate(resolve)
+  })
+
+/**
+`renderChain` a second of audio at a time, letting the app draw and play
+in between.
+*/
+export const renderChainInSlices = async (
+  bank: Bank,
+  sounds: SoundSet,
+  chain: Chain,
+  pause: () => Promise<void> = breathe
+): Promise<Float32Array> => {
+  const slices = renderSlices(bank, sounds, chain)
+  for (;;) {
+    const { done, value } = slices.next()
+    if (done) {
+      return value
+    }
+
+    // eslint-disable-next-line no-await-in-loop -- one slice at a time
+    await pause()
+  }
 }
 
 export const patternToWav = (
@@ -147,6 +257,22 @@ export const patternToWav = (
 
 export const chainToWav = (bank: Bank, sounds: SoundSet, chain: Chain) =>
   encodeWav(renderChain(bank, sounds, chain), SYNTH_RATE, CHANNELS)
+
+/**
+`chainToWav` a second of audio at a time, letting the app draw and play in
+between.
+*/
+export const chainToWavInSlices = async (
+  bank: Bank,
+  sounds: SoundSet,
+  chain: Chain,
+  pause?: () => Promise<void>
+) =>
+  encodeWav(
+    await renderChainInSlices(bank, sounds, chain, pause),
+    SYNTH_RATE,
+    CHANNELS
+  )
 
 /**
 The pattern as General MIDI drum notes on channel 10, with swing.

@@ -35,8 +35,11 @@ import {
   freeExportBase,
   chainToMidi,
   chainToWav,
+  chainToWavInSlices,
+  MAX_LOOPS,
   repeatPattern,
   songChain,
+  wavLengthProblem,
   type Chain,
 } from './export.js'
 import { DrumMachine, songText } from './machine.js'
@@ -75,7 +78,8 @@ const cli = meow(
                      --sync in another terminal
     --calibrate      Measure the output latency first: tap along to a few
                      bars of clicks, and the result is saved as the latency
-    --loops          With export: how many times to play the pattern or song (default 1)
+    --loops          With export: how many times to play the pattern or song,
+                     1-${MAX_LOOPS} (default 1)
     --song           With export: write the song instead of the current pattern
     --force          With export: replace the file if it already exists
 
@@ -145,7 +149,7 @@ const fail = (message: string): never => {
 
 const flagProblem =
   checkWholeNumber('pattern', cli.flags.pattern, 1, PATTERN_SLOTS) ??
-  checkWholeNumber('loops', cli.flags.loops, 1) ??
+  checkWholeNumber('loops', cli.flags.loops, 1, MAX_LOOPS) ??
   checkWholeNumber('count-in', cli.flags.countIn, 0, 2) ??
   (cli.flags.undo === undefined
     ? undefined
@@ -287,6 +291,14 @@ if (cli.input[0] === 'export') {
 
   if (!cli.flags.force && fs.existsSync(file)) {
     fail(`${file} already exists. Add --force to replace it.`)
+  }
+
+  const tooLong =
+    exportFormat(file) === 'wav'
+      ? wavLengthProblem(bank, what.chain)
+      : undefined
+  if (tooLong !== undefined) {
+    fail(`${tooLong}. Use fewer --loops, or write a .mid file.`)
   }
 
   const sounds = soundsFor(bank)
@@ -473,10 +485,19 @@ showSaveProblem = (message) => {
   machine.showMessage(message, 30)
 }
 
-const onExport = () => {
+/**
+The export key: the WAV a second of audio at a time, so the screen and the
+beat carry on while it's written, then the MIDI.
+*/
+const onExport = async (): Promise<string> => {
   const current = machine.bank
   // In song mode, the song.
   const what = exportChain(current, machine.songPlaying)
+  const tooLong = wavLengthProblem(current, what.chain)
+  if (tooLong !== undefined) {
+    return `${tooLong}; nothing was saved`
+  }
+
   // Two presses in the same second get their own files.
   const base = freeExportBase(
     `${what.base}-${timestamp()}`,
@@ -484,9 +505,9 @@ const onExport = () => {
     (file) => fs.existsSync(path.resolve(file))
   )
   try {
-    writeExport(path.resolve(`${base}.wav`), current, what.chain, {
-      sounds: machine.soundSet,
-      name: what.name,
+    const wav = await chainToWavInSlices(current, machine.soundSet, what.chain)
+    await fs.promises.writeFile(path.resolve(`${base}.wav`), wav, {
+      flag: 'wx',
     })
     writeExport(path.resolve(`${base}.mid`), current, what.chain, {
       name: what.name,

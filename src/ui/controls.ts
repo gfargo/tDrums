@@ -47,9 +47,10 @@ export type ControlsOptions = {
   readonly machine: DrumMachine
   readonly initialView?: View
   /**
-  Write the current pattern to WAV and MIDI files; returns a message.
+  Write the current pattern to WAV and MIDI files; returns a message, at
+  once or when the files are written.
   */
-  readonly onExport?: () => string
+  readonly onExport?: () => string | Promise<string>
   /**
   Hand the terminal back to the shell (Ctrl+Z). Playback and recording stop
   first.
@@ -74,7 +75,8 @@ export class Controls {
   private state: ControlsState
   private readonly listeners = new Set<() => void>()
   private readonly machine: DrumMachine
-  private readonly onExport: (() => string) | undefined
+  private readonly onExport: (() => string | Promise<string>) | undefined
+  private exporting = false
   private readonly onSuspend: (() => void) | undefined
   private readonly sampleFolder: string
   private readonly tracker: KeyTracker
@@ -133,6 +135,41 @@ export class Controls {
   */
   handleInput(input: string, key: Key): void {
     this.handle(normalizeKey(input, key))
+  }
+
+  /**
+  Export, saying so while a long one is written. Another press meanwhile
+  waits for it rather than starting a second.
+  */
+  private export(): void {
+    const { machine, onExport } = this
+    if (!onExport) {
+      return
+    }
+
+    if (this.exporting) {
+      machine.showMessage('Still exporting…', 3)
+      return
+    }
+
+    const result = onExport()
+    if (typeof result === 'string') {
+      machine.showMessage(result, 6)
+      return
+    }
+
+    this.exporting = true
+    machine.showMessage('Exporting…', 600)
+    void result
+      .catch((error: unknown) =>
+        error instanceof Error
+          ? `Export failed: ${error.message}`
+          : 'Export failed'
+      )
+      .then((message) => {
+        this.exporting = false
+        machine.showMessage(message, 6)
+      })
   }
 
   handle(press: KeyPress): void {
@@ -368,10 +405,7 @@ export class Controls {
       }
 
       case 'exportMidi': {
-        if (this.onExport) {
-          machine.showMessage(this.onExport(), 6)
-        }
-
+        this.export()
         break
       }
 

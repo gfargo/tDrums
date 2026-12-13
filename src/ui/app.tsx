@@ -45,9 +45,10 @@ export type AppProps = {
   readonly outputKind: 'stream' | 'file' | 'silent'
   readonly initialView?: View
   /**
-  Write the current pattern to WAV and MIDI files; returns a message.
+  Write the current pattern to WAV and MIDI files; returns a message, at
+  once or when the files are written.
   */
-  readonly onExport?: () => string
+  readonly onExport?: () => string | Promise<string>
   readonly notice?: string
   /**
   How long the start-up notice stays, in seconds. Any key clears it sooner.
