@@ -226,21 +226,35 @@ export const loadBank = (file: string): LoadedBank => {
 }
 
 /**
+A row without the default values at its end.
+*/
+const trimRow = <T>(row: readonly T[], fallback: T): T[] => {
+  let end = row.length
+  while (end > 0 && row[end - 1] === fallback) {
+    end--
+  }
+
+  return row.slice(0, end)
+}
+
+/**
 Save the bank. Patterns are stored with only their used steps, one row per
-line, so the file stays small and readable.
+line, so the file stays small and readable. Chances and ratchets are saved
+beside the steps, only for patterns that use them, so older versions still
+read the steps.
 */
 export const saveBank = (file: string, bank: Bank): void => {
   const compact = {
     ...bank,
     patterns: bank.patterns.map((pattern) => ({
       length: pattern.length,
-      tracks: pattern.tracks.map((row) => {
-        let end = row.length
-        while (end > 0 && row[end - 1] === 0) {
-          end--
-        }
-
-        return row.slice(0, end)
+      tracks: pattern.tracks.map((row) => trimRow(row, 0)),
+      // Only patterns that use them save chances and ratchets.
+      ...(pattern.chance && {
+        chance: pattern.chance.map((row) => trimRow(row, 100)),
+      }),
+      ...(pattern.ratchet && {
+        ratchet: pattern.ratchet.map((row) => trimRow(row, 1)),
       }),
     })),
   }

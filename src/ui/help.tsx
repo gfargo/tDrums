@@ -35,6 +35,7 @@ export const HELP_SECTIONS: ReadonlyArray<
       ['Shift+1–8', 'copy this pattern there'],
       ['Arrows', 'move (Shift ←→: a beat)'],
       ['. ,', 'step on/off, accent'],
+      ["; '", 'chance, ratchet (Shift: back)'],
       ['L  Shift+L', 'longer / shorter'],
       ['< >', 'shift the row a step'],
       ['Shift+P  P', 'copy / paste the row'],

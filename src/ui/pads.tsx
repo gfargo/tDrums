@@ -4,7 +4,7 @@ import { Box, Text } from '@gfargo/tsoundkit/ink'
 import { PAD_ROWS, PADS, padIndex, type PadId } from '../drums/pads.js'
 import type { PadSettings } from '../drums/sounds.js'
 import { getStep, STEPS_PER_BEAT, type Pattern } from '../sequencer/pattern.js'
-import { NARROW_GLYPH } from './grid.js'
+import { stepGlyph } from './grid.js'
 import { FAMILY_BRIGHT, FAMILY_COLOR } from './theme.js'
 
 /**
@@ -50,7 +50,7 @@ export const padRowText = (
       text += ' '
     }
 
-    text += NARROW_GLYPH[getStep(pattern, track, step)]
+    text += stepGlyph(pattern, track, step, { narrow: true })
   }
 
   return text
@@ -91,7 +91,7 @@ const PadRow = ({ rows, track, lit, muted }: PadRowProps) => {
               dimColor={!lit && (level === 0 || muted)}
               inverse={step === playhead}
             >
-              {NARROW_GLYPH[level]}
+              {stepGlyph(pattern, track, step, { narrow: true })}
             </Text>
           </Text>
         )

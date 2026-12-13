@@ -86,6 +86,8 @@ export const APP_KEYS: Record<string, ActionKeys> = {
     ],
     label: 'step, accent, sound',
   },
+  chance: { keys: [{ char: ';' }], label: 'chance a step plays' },
+  ratchet: { keys: [{ char: "'" }], label: 'quick hits in a step' },
   shiftRow: {
     keys: [
       { char: ',', shift: true },

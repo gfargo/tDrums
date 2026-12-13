@@ -1,6 +1,13 @@
+import { noise } from '@gfargo/tsoundkit/dsp'
 import type { Bank } from './bank.js'
 import { PADS } from './drums/pads.js'
-import { getStep, levelGain, type Level } from './sequencer/pattern.js'
+import {
+  getChance,
+  getRatchet,
+  getStep,
+  levelGain,
+  type Level,
+} from './sequencer/pattern.js'
 
 export type Hit = {
   track: number
@@ -8,6 +15,10 @@ export type Hit = {
   gain: number
   pan: number
   chokeGroup?: string
+  /**
+  Quick hits to play, spread evenly through the step. 1 when left out.
+  */
+  ratchet?: number
 }
 
 /**
@@ -26,12 +37,15 @@ export const padHit = (bank: Bank, track: number, level: Level): Hit => {
 }
 
 /**
-Every hit a pattern plays on one step, skipping muted tracks.
+Every hit a pattern plays on one step, skipping muted tracks and the steps
+whose chance doesn't come up this time. `random` gives numbers from 0 to 1;
+it's only asked about steps with a chance under 100 %.
 */
 export const hitsAt = (
   bank: Bank,
   patternIndex: number,
-  step: number
+  step: number,
+  random: () => number = Math.random
 ): Hit[] => {
   const pattern = bank.patterns[patternIndex]
   if (!pattern) {
@@ -41,10 +55,38 @@ export const hitsAt = (
   const hits: Hit[] = []
   for (const [track, pad] of PADS.entries()) {
     const level = getStep(pattern, track, step)
-    if (level > 0 && !bank.pads[pad.id].mute) {
-      hits.push(padHit(bank, track, level))
+    if (level === 0 || bank.pads[pad.id].mute) {
+      continue
     }
+
+    const chance = getChance(pattern, track, step)
+    if (chance < 100 && random() * 100 >= chance) {
+      continue
+    }
+
+    const ratchet = getRatchet(pattern, track, step)
+    const hit = padHit(bank, track, level)
+    hits.push(ratchet > 1 ? { ...hit, ratchet } : hit)
   }
 
   return hits
 }
+
+/**
+A repeatable stream of numbers from 0 to 1, so an export plays the same
+chances every time it's written.
+*/
+export const seededRandom = (seed = 1): (() => number) => {
+  const next = noise(seed)
+  return () => (next() + 1) / 2
+}
+
+/**
+When each of a hit's quick hits comes, as fractions of the step: 0, then
+1/n, 2/n and so on.
+*/
+export const ratchetOffsets = (hit: Hit): number[] =>
+  Array.from(
+    { length: hit.ratchet ?? 1 },
+    (_, index) => index / (hit.ratchet ?? 1)
+  )

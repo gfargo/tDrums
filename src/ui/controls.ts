@@ -437,6 +437,16 @@ export class Controls {
           machine.cycleStep(cursor.track, cursor.step)
         }
       },
+      ';'() {
+        if (view !== 'sounds') {
+          machine.cycleChance(cursor.track, cursor.step, press.shift ? -1 : 1)
+        }
+      },
+      "'"() {
+        if (view !== 'sounds') {
+          machine.cycleRatchet(cursor.track, cursor.step, press.shift ? -1 : 1)
+        }
+      },
       p() {
         if (press.shift) {
           machine.copyTrack(cursor.track)
