@@ -521,6 +521,9 @@ const app = render(
   {
     alternateScreen: true,
     kittyKeyboard: KITTY_KEYBOARD,
+    // Rewrite only the lines that changed: while playing, most of the screen
+    // stays as it was from one step to the next.
+    incrementalRendering: true,
   }
 )
 
