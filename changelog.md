@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.8.0](https://github.com/gfargo/tDrums/compare/v0.7.0...v0.8.0) (2026-12-13)
+
+
+### 🌟 New Features
+
+* load a WAV onto one pad from the Sounds screen ([e31bd1b](https://github.com/gfargo/tDrums/commit/e31bd1bf522ffbfc21844b55c035fe9265398e0a))
+* rows with their own length (polymeter) ([4d20364](https://github.com/gfargo/tDrums/commit/4d20364208671b28b3d41d700c6f3b953a78f1dc))
+* song mode, chaining patterns into a song ([018bd85](https://github.com/gfargo/tDrums/commit/018bd858452cfb498da84616f04a401991715a15))
+
+
+### 🐞 Bug Fixes
+
+* **help:** fold the sample line into the sound value line so export stays in view ([c215fbf](https://github.com/gfargo/tDrums/commit/c215fbfb167019241cae30742f0baf9fa132868a))
+* place recorded hits, the playhead and sync by when steps are heard ([1b7c151](https://github.com/gfargo/tDrums/commit/1b7c151643fe3d21aad208cd195f59c9fcdd31fc))
+* play every key when several reach the app in one read ([cbe2bea](https://github.com/gfargo/tDrums/commit/cbe2bea5e3e71f77f99fd4d5bda3852c51f475b1))
+
+
+### ✅ Tests
+
+* song export plays a pad its own sample ([988d24d](https://github.com/gfargo/tDrums/commit/988d24ddf3dec7db19ca7d5a5d1ff070907ccc0e))
+* song mode plays short rows with their own length ([eccfe5d](https://github.com/gfargo/tDrums/commit/eccfe5d5adb414c0959a1212e18ac5671292aea3))
+
 ## [0.7.0](https://github.com/gfargo/tDrums/compare/v0.6.0...v0.7.0) (2026-12-13)
 
 
