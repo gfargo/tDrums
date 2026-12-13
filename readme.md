@@ -93,7 +93,7 @@ The keys tDrums shares with [tPiano](https://github.com/gfargo/tPiano) and [tBan
 
 - **Sounds** lets you change each pad's level, pan, tune and decay. `←` `→` pick the setting and `,` `.` change it (`Shift`: four times as far). Each bar marks the setting's usual value with a tick: a level bar full up to the tick is 100%, and the dotted cells after it are room to boost to 150%. Tune fills out from a centre tick at 0, and pan shows the sound's place either side of the centre.
 
-  The last setting is the pad's sample. On it, `,` `.` step the pad through the WAV files in the folder you started tDrums in, one at a time, and you hear each one as you land on it; the line under the table shows the files around your choice. The first choice is `kit`, the kit's own sound, so `,` back to the start puts it back. The choice is saved with your patterns as the file's path, and exports use it. If the file has gone when tDrums starts, the pad plays the kit's sound, tDrums says so, and the column marks it with `✗` until the file is back. Files over 20 seconds are passed over.
+  The last setting is the pad's sample. On it, `,` `.` step the pad through the WAV files in the folder you started tDrums in, one at a time, and you hear each one as you land on it; the line under the table shows the files around your choice. The first choice is `kit`, the kit's own sound, so `,` back to the start puts it back. The choice is saved with your patterns as the file's path, and exports use it. If the file has gone when tDrums starts, the pad plays the kit's sound, tDrums says so, and the column marks it with `✗` until the file is back. Files over 20 seconds, or that aren't WAV files tDrums can read, are passed over: the strip marks them with `✗` and the message says why.
 
 | Pads                                                          | Steps                                                           |
 | ------------------------------------------------------------- | --------------------------------------------------------------- |
@@ -280,9 +280,9 @@ yarn lint     # prettier and xo
 
 The parts that don't touch the screen are kept separate so they can be reused by bigger instruments later:
 
-- `src/audio` holds the mixer, WAV encoding and the streaming and file outputs.
-- `src/input` turns terminal key events into press, repeat and release, in kitty and legacy terminals alike.
-- `src/sequencer` holds patterns, the lookahead transport with swing, and MIDI export.
+- `src/audio` holds the mixer and the streaming and file outputs.
+- `src/sequencer` holds patterns and the lookahead transport with swing; `src/export.ts` writes WAV and MIDI.
+- Key press, repeat and release (in kitty and legacy terminals alike), WAV and MIDI encoding and the shared key map come from [tSoundKit](https://github.com/gfargo/tSoundKit); `src/ui/keys.ts` holds tDrums's own keys.
 - `src/machine.ts` is the drum machine itself, with no UI: the Ink app in `src/ui` only renders its state and sends it keys.
 
 ## Releasing

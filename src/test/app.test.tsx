@@ -11,6 +11,7 @@ import Grid, { beatLabel, gridWidth, pageMarks, pageText } from '../ui/grid.js'
 import Pads, { padLabel, padRowText } from '../ui/pads.js'
 import { NUMBERS_WIDTH, parameterText, SOUNDS_WIDTH } from '../ui/sounds.js'
 import { Controls } from '../ui/controls.js'
+import Help, { HELP_SECTIONS } from '../ui/help.js'
 import { FakeTime, RecordingOutput } from './helpers.js'
 
 const KICK = PADS.findIndex((pad) => pad.id === 'kick')
@@ -127,6 +128,22 @@ test('Tab switches screens and help opens with ?', async (t) => {
   stdin.write('\u{1B}')
   await delay(60)
   t.false(lastFrame()?.includes('export WAV and MIDI'))
+  unmount()
+})
+
+test('every help label fits in full at 80 columns', (t) => {
+  // An 80-column window leaves the help 78, in two columns.
+  const { lastFrame, unmount } = render(
+    <Help width={78} height={60} modeText="estimated" />
+  )
+  const frame = lastFrame() ?? ''
+  for (const [, keys] of HELP_SECTIONS) {
+    for (const [key, what] of keys) {
+      t.true(frame.includes(`${key.padEnd(14)} ${what}`), `${key}: ${what}`)
+    }
+  }
+
+  t.false(frame.includes('…'))
   unmount()
 })
 

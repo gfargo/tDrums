@@ -1,10 +1,15 @@
+import path from 'node:path'
 import process from 'node:process'
 import type { Key } from 'ink'
 import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
 import type { SharedAction } from '@gfargo/tsoundkit/keymap'
 import { normalizeKey, type KeyPress } from '@gfargo/tsoundkit/keys'
 import { PATTERN_SLOTS } from '../bank.js'
-import { listWavs, sampleChoices } from '../drums/pad-samples.js'
+import {
+  listWavs,
+  sampleChoices,
+  unusableReason,
+} from '../drums/pad-samples.js'
 import { PADS, trackForKey } from '../drums/pads.js'
 import type { DrumMachine } from '../machine.js'
 import { STEPS_PER_BEAT } from '../sequencer/pattern.js'
@@ -31,6 +36,11 @@ export type ControlsState = {
   picked.
   */
   readonly samples: readonly string[]
+  /**
+  Files in the folder that `,` `.` found they can't use, marked in the
+  strip.
+  */
+  readonly unusable: ReadonlySet<string>
 }
 
 export type ControlsOptions = {
@@ -88,6 +98,7 @@ export class Controls {
       showHelp: false,
       mode: 'unknown',
       samples: [],
+      unusable: new Set(),
     }
     this.tracker = new KeyTracker({
       onDown: (key) => {
@@ -237,28 +248,64 @@ export class Controls {
   /**
   Step the pad to the next (1) or previous (-1) of the kit's sound and the
   folder's WAV files (Shift: four along), passing over files that can't be
-  used.
+  used and saying why.
   */
   private changeSample(direction: 1 | -1, press: KeyPress): void {
     const { machine } = this
     const { track } = this.cursor
-    const current = machine.bank.pads[PADS[track]!.id].sample
+    const pad = PADS[track]!
+    const current = machine.bank.pads[pad.id].sample
     const choices = sampleChoices(this.readSamples(), current)
     const at = choices.indexOf(current)
     let target = Math.max(
       0,
       Math.min(choices.length - 1, at + direction * (press.shift ? 4 : 1))
     )
+    const unusable = new Set(this.state.unusable)
+    const skipped: Array<{ file: string; reason: string }> = []
+    let landed = false
     while (target !== at) {
-      if (machine.setPadSample(track, choices[target])) {
+      const file = choices[target]
+      const reason = file === undefined ? undefined : unusableReason(file)
+      if (reason === undefined) {
+        if (file !== undefined) {
+          unusable.delete(file)
+        }
+
+        landed = machine.setPadSample(track, file)
         break
       }
 
+      unusable.add(file!)
+      skipped.push({ file: file!, reason })
       target += direction
       if (target < 0 || target >= choices.length) {
-        // Nothing usable that way; the last problem stays on screen.
-        return
+        break
       }
+    }
+
+    this.set({ unusable })
+    const last = skipped.at(-1)
+    if (!landed) {
+      // Nothing usable that way.
+      if (last) {
+        machine.showMessage(
+          `Can't use ${path.basename(last.file)}: ${last.reason}`
+        )
+      }
+
+      return
+    }
+
+    if (last) {
+      const name = machine.bank.pads[pad.id].sample
+      const why =
+        skipped.length === 1
+          ? `${path.basename(last.file)}: ${last.reason}`
+          : `${skipped.length} files that can't be used`
+      machine.showMessage(
+        `${pad.name}: ${name === undefined ? "the kit's own sound" : path.basename(name)} (skipped ${why})`
+      )
     }
 
     machine.preview(track)

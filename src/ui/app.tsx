@@ -98,7 +98,7 @@ export default function App({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [machine]
   )
-  const { view, cursor, parameter, showHelp, mode, samples } =
+  const { view, cursor, parameter, showHelp, mode, samples, unusable } =
     useSyncExternalStore(controls.subscribe, controls.getState)
   const { columns, rows } = useWindowSize()
 
@@ -246,6 +246,7 @@ export default function App({
             samples,
             bank.pads[PADS[cursor.track]!.id].sample
           )}
+          unusable={unusable}
           width={inner}
           compact={inner < NUMBERS_WIDTH}
           noSampleColumn={inner < SOUNDS_WIDTH}

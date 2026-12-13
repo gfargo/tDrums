@@ -164,6 +164,10 @@ export type SoundsProps = {
   */
   readonly choices?: ReadonlyArray<string | undefined>
   /**
+  Files among the choices that can't be used, marked with ✗.
+  */
+  readonly unusable?: ReadonlySet<string>
+  /**
   Columns the line under the table may use.
   */
   readonly width?: number
@@ -203,6 +207,8 @@ Columns the table needs with the numbers shown, but not the sample.
 */
 export const NUMBERS_WIDTH = SOUNDS_WIDTH - COLUMN.sample
 
+const NO_FILES: ReadonlySet<string> = new Set()
+
 /**
 The part of the choices that fits in `width` columns around the current
 one, as names, with marks where more are left out. Exported for tests.
@@ -210,10 +216,13 @@ one, as names, with marks where more are left out. Exported for tests.
 export const choiceStrip = (
   choices: ReadonlyArray<string | undefined>,
   current: string | undefined,
-  width: number
+  width: number,
+  unusable: ReadonlySet<string> = NO_FILES
 ): Array<{ text: string; current: boolean }> => {
   const names = choices.map((choice) =>
-    choice === undefined ? 'kit' : shortName(choice, 24)
+    choice === undefined
+      ? 'kit'
+      : `${unusable.has(choice) ? '✗ ' : ''}${shortName(choice, 24)}`
   )
   const at = Math.max(0, choices.indexOf(current))
   let first = at
@@ -266,6 +275,7 @@ export default function Sounds({
   kitName,
   missing = NO_PADS,
   choices = KIT_ONLY,
+  unusable = NO_FILES,
   width = SOUNDS_WIDTH,
   compact = false,
   noSampleColumn = false,
@@ -339,6 +349,7 @@ export default function Sounds({
           choices={choices}
           current={selectedSample}
           missing={missing.has(selectedPad.id)}
+          unusable={unusable}
           width={width}
         />
       ) : (
@@ -362,11 +373,13 @@ function SampleLine({
   choices,
   current,
   missing,
+  unusable,
   width,
 }: {
   readonly choices: ReadonlyArray<string | undefined>
   readonly current: string | undefined
   readonly missing: boolean
+  readonly unusable: ReadonlySet<string>
   readonly width: number
 }) {
   if (missing && current !== undefined) {
@@ -388,7 +401,7 @@ function SampleLine({
   return (
     <Text wrap="truncate-end">
       <Text dimColor>{STRIP_LABEL}</Text>
-      {choiceStrip(choices, current, width - STRIP_LABEL.length).map(
+      {choiceStrip(choices, current, width - STRIP_LABEL.length, unusable).map(
         (item, index) => (
           // The strip never repeats a position.
           <Text key={index}>
