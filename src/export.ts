@@ -42,6 +42,15 @@ const chainSteps = (bank: Bank, chain: Chain): number =>
   chain.reduce((sum, slot) => sum + bank.patterns[slot]!.length, 0)
 
 /**
+Which step of its pattern each step of a chain is. Swing goes by these, as
+playback's does, so each pattern starts on the beat.
+*/
+const chainStepNumbers = (bank: Bank, chain: Chain): number[] =>
+  chain.flatMap((slot) =>
+    Array.from({ length: bank.patterns[slot]!.length }, (_, step) => step)
+  )
+
+/**
 Which hits an export of a chain plays on each step. Steps with a chance
 under 100 % are decided by a seeded random stream, so the same chain always
 exports the same hits, and the WAV and MIDI files of one export agree.
@@ -139,8 +148,9 @@ function* renderSlices(
     },
   })
   const steps = chainSteps(bank, chain)
+  const numbers = chainStepNumbers(bank, chain)
   const stepTime = (index: number) =>
-    index * transport.stepDuration + transport.swingOffset(index)
+    index * transport.stepDuration + transport.swingFor(numbers[index] ?? 0)
   const queue: Array<{ start: number; sound: Float32Array; hit: Hit }> = []
   let tail = 0
   for (const [index, hits] of chainHits(bank, chain).entries()) {
@@ -286,8 +296,9 @@ export const chainToMidi = (bank: Bank, chain: Chain, name = 'tDrums song') => {
   const stepTicks = TICKS_PER_BEAT / STEPS_PER_BEAT
   const swingTicks = ((bank.swing / 100) * 2 - 1) * stepTicks
   const notes: MidiNote[] = []
+  const numbers = chainStepNumbers(bank, chain)
   const stepTick = (index: number) =>
-    index * stepTicks + (index % 2 === 1 ? swingTicks : 0)
+    index * stepTicks + ((numbers[index] ?? 0) % 2 === 1 ? swingTicks : 0)
   for (const [index, hits] of chainHits(bank, chain).entries()) {
     const tick = stepTick(index)
     const span = stepTick(index + 1) - tick

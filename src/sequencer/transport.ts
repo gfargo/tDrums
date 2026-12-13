@@ -31,6 +31,17 @@ export type TransportOptions = {
   ahead of it has had a quarter of its length.
   */
   alignBar?: (time: number) => number
+  /**
+  Which step of its pattern a transport step plays, asked just before it is
+  handed out. Swing delays the odd ones, so a pattern of odd length starts
+  each time round on the beat. Defaults to the transport step itself.
+  */
+  stepOf?: (index: number) => number
+  /**
+  Told when steps are skipped after a stall, with the first one skipped and
+  how many, so whatever counts steps can keep up with the grid.
+  */
+  onSkip?: (from: number, count: number) => void
 }
 
 export const MIN_TEMPO = 30
@@ -63,9 +74,9 @@ export class Transport {
   */
   swing: number
   private readonly options: Required<
-    Omit<TransportOptions, 'tempo' | 'swing' | 'alignBar'>
+    Omit<TransportOptions, 'tempo' | 'swing' | 'alignBar' | 'onSkip'>
   > &
-    Pick<TransportOptions, 'alignBar'>
+    Pick<TransportOptions, 'alignBar' | 'onSkip'>
 
   private playing = false
   private nextIndex = 0
@@ -88,6 +99,8 @@ export class Transport {
       interval: options.interval ?? 20,
       stepsPerBar: options.stepsPerBar ?? STEPS_PER_BEAT * 4,
       alignBar: options.alignBar,
+      stepOf: options.stepOf ?? ((index) => index),
+      onSkip: options.onSkip,
     }
     this.tempo = clampTempo(options.tempo ?? 100)
     this.swing = clampSwing(options.swing ?? 50)
@@ -102,12 +115,18 @@ export class Transport {
   }
 
   /**
-  How late an off-beat step is played, in seconds.
+  How late a transport step is played for swing, in seconds.
   */
   swingOffset(index: number): number {
-    return index % 2 === 1
-      ? ((this.swing / 100) * 2 - 1) * this.stepDuration
-      : 0
+    return this.swingFor(this.options.stepOf(index))
+  }
+
+  /**
+  How late a step of a pattern is played for swing, in seconds: odd steps,
+  the off-beats, are late.
+  */
+  swingFor(step: number): number {
+    return step % 2 === 1 ? ((this.swing / 100) * 2 - 1) * this.stepDuration : 0
   }
 
   start(at = this.options.clock() + 0.05): void {
@@ -152,6 +171,7 @@ export class Transport {
       // An even number keeps swing on the off-beats.
       let skip = Math.ceil(late / this.stepDuration)
       skip += skip % 2
+      this.options.onSkip?.(this.nextIndex, skip)
       this.nextIndex += skip
       this.nextTime += skip * this.stepDuration
     }

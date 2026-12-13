@@ -87,6 +87,8 @@ The keys tDrums shares with [tPiano](https://github.com/gfargo/tPiano) and [tBan
 
   Each step can also have a chance and a ratchet. `;` steps the chance through 100, 75, 50 and 25 %, so a step plays every time or only some of the time and the pattern varies from bar to bar. `'` steps the ratchet through 1 to 4 quick hits spread evenly through the step, for rolls without using more steps. `Shift` goes the other way, and either key switches an empty step on. The grid marks them in the step's cell: `▓½` plays half the time, `▓3` plays three quick hits, and `¼2` is both. Narrow grids have one column a step, so they show the ratchet (`3`) over the chance (`½`). Switching a step off clears both, and they're saved with the pattern.
 
+  `L` and `Shift+L` change the pattern's length, while it plays too: a pattern made shorter carries on from the same place in the bar rather than starting over, so it stays on the beat and in step with apps it plays along with.
+
   Each row can also be shorter than the pattern, so a 12-step hat can run against a 16-step kick. On the Steps screen `|` ends the row under the cursor on the cursor's step: the row plays that many steps, then starts again inside the pattern, and starts over with it at the top of each loop. Steps past a row's end are dimmed and show what the row repeats there, with its empty steps left blank; editing one edits the step it repeats. `|` on the row's last step makes it run the whole pattern again. A short row keeps its length when the pattern gets longer, and is saved with the pattern.
 
   On the Steps screen `<` and `>` move the row a step earlier or later, wrapping round the end of the row, so a groove can be pushed off the beat without re-entering it. `Shift+P` copies the row and `P` pastes it onto the row under the cursor, in this pattern or another one (a short row repeats to fill a longer pattern). `H` spreads one more hit than the row has as evenly as it can over the row (a Euclidean rhythm: three hits in eight steps is `x..x..x.`), and `Shift+H` one fewer; `P` and `H` work on the chosen pad's row on any screen. Shifting moves each step's chance and ratchet with it and pasting copies them, and the row's own length, while `H` writes plain steps. `U` undoes each of them.
@@ -175,7 +177,7 @@ Point `--samples` at a folder of WAV files and tDrums uses them in place of the 
 --force          With export: replace the file if it already exists
 ```
 
-Your eight patterns, tempo, kit and sound settings (each pad's sample included) are saved to `bank.json` in your config folder (`~/.config/tdrums` on Linux, `~/Library/Application Support/tdrums` on macOS, `%APPDATA%\tdrums` on Windows) whenever you change them.
+Your eight patterns, tempo, kit and sound settings (each pad's sample included) are saved to `bank.json` in your config folder (`~/.config/tdrums` on Linux, `~/Library/Application Support/tdrums` on macOS, `%APPDATA%\tdrums` on Windows) whenever you change them. If the file can't be read as a bank, tDrums keeps a copy of it beside the original (`bank.json.broken-…`), says so, and starts with the starter patterns. A bank saved by a newer tDrums is never opened or saved over: tDrums says so and stops, so update it or pick another file with `--bank`.
 
 ### Settings
 
@@ -208,7 +210,7 @@ If `XDG_CONFIG_HOME` is set, the folder is `$XDG_CONFIG_HOME/tdrums` on any plat
 | `undo`    | `--undo`     | Recorded hits `Shift+U` can take back, 0 to 1000 |
 | `view`    | `--view`     | Screen to start on: `pads`, `steps` or `sounds`  |
 
-Every key is optional, and a flag typed on the command line wins over the file. `tdrums --calibrate` writes `latency` for you (see [Sound](#sound)) and leaves the rest of the file as it was. tPiano and tBand read the same `output`, `stream`, `player` and `latency` keys from their own folders. The tempo, kit and patterns aren't settings: the bank already remembers them. If a value isn't right, tDrums says so when it starts and uses its default for that one.
+Every key is optional, and a flag typed on the command line wins over the file. `tdrums --calibrate` writes `latency` for you (see [Sound](#sound)) and leaves the rest of the file as it was. tPiano and tBand read the same `output`, `stream`, `player` and `latency` keys from their own folders. The tempo, kit and patterns aren't settings: the bank already remembers them. If a value isn't right, or a key isn't one of these (a typo such as `count-in` for `countIn`), tDrums says so when it starts and uses its default for that one.
 
 ### Exporting
 

@@ -300,6 +300,11 @@ export class DrumMachine {
       onStep: (index, time) => {
         this.scheduleStep(index, time)
       },
+      stepOf: (index) =>
+        index < this.countInSteps ? index : this.upcomingStep(),
+      onSkip: (from, count) => {
+        this.skipSteps(from, count)
+      },
       alignBar: this.link ? (time) => this.alignToGrid(time) : undefined,
     })
     if (this.link) {
@@ -1118,23 +1123,9 @@ export class DrumMachine {
       return
     }
 
-    if (this.position >= this.bank.patterns[this.schedulingPattern]!.length) {
-      this.position = 0
-    }
-
-    if (this.position === 0) {
-      this.startPattern()
-    }
-
-    this.firstStep = false
-    const { length } = this.bank.patterns[this.schedulingPattern]!
-    const step = this.position
-    const patternIndex = this.schedulingPattern
+    const { pattern: patternIndex, step } = this.advance(index)
     const songPosition =
       this.songPlaying && this.songIndex >= 0 ? this.songIndex : undefined
-    this.stepPatterns.set(index, { pattern: patternIndex, step })
-    this.stepPatterns.delete(index - 256)
-    this.position = (step + 1) % length
 
     // Note repeat: held pads roll on every step, and record if recording.
     const rolls: number[] = []
@@ -1160,8 +1151,8 @@ export class DrumMachine {
     // Ratchets spread their hits over the step as it's played, swing and all.
     const span =
       this.transport.stepDuration +
-      this.transport.swingOffset(index + 1) -
-      this.transport.swingOffset(index)
+      this.transport.swingFor(this.position) -
+      this.transport.swingFor(step)
     for (const hit of hits) {
       for (const offset of ratchetOffsets(hit)) {
         this.playHit(hit, time + offset * span)
@@ -1305,12 +1296,53 @@ export class DrumMachine {
       // The next step hasn't been scheduled yet: it's this pattern's next
       // position, and it must not play the hit a second time.
       const pattern = this.nextPattern()
-      target = { pattern, step: this.position }
-      this.skipOnce.add(skipKey(pattern, track, this.position))
+      const step = this.upcomingStep()
+      target = { pattern, step }
+      this.skipOnce.add(skipKey(pattern, track, step))
     }
 
     if (target) {
       this.writeRecorded(target.pattern, track, target.step, level)
+    }
+  }
+
+  /**
+  The step the next one scheduled plays. A pattern made shorter while it
+  plays keeps its place in the bar rather than going back to its start.
+  */
+  private upcomingStep(): number {
+    return this.position % this.bank.patterns[this.schedulingPattern]!.length
+  }
+
+  /**
+  Move the pattern on by one transport step, starting the next pattern
+  at the end of one, and say which pattern and step it was.
+  */
+  private advance(index: number): { pattern: number; step: number } {
+    this.position = this.upcomingStep()
+    if (this.position === 0) {
+      this.startPattern()
+    }
+
+    this.firstStep = false
+    const { length } = this.bank.patterns[this.schedulingPattern]!
+    const step = this.position
+    const pattern = this.schedulingPattern
+    this.stepPatterns.set(index, { pattern, step })
+    this.stepPatterns.delete(index - 256)
+    this.position = (step + 1) % length
+    return { pattern, step }
+  }
+
+  /**
+  Steps the transport skipped after a stall still pass, unheard, so the
+  pattern stays on the grid.
+  */
+  private skipSteps(from: number, count: number): void {
+    for (let index = from; index < from + count; index++) {
+      if (index >= this.countInSteps) {
+        this.advance(index)
+      }
     }
   }
 
@@ -1332,7 +1364,7 @@ export class DrumMachine {
   The pattern the next step to be scheduled comes from.
   */
   private nextPattern(): number {
-    if (this.position !== 0 || this.firstStep) {
+    if (this.upcomingStep() !== 0 || this.firstStep) {
       return this.schedulingPattern
     }
 
