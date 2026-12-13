@@ -170,7 +170,7 @@ Point `--samples` at a folder of WAV files and tDrums uses them in place of the 
 --undo           Recorded hits Shift+U can take back, 0-1000 (default 50)
 --sync           Play in time with tPiano, tDrums or tBand running with --sync in another terminal
 --calibrate      Measure the output latency first, by tapping along to a click, and save it
---loops          With export: how many times to play the pattern or song (default 1)
+--loops          With export: how many times to play the pattern or song, 1-256 (default 1)
 --song           With export: write the song instead of the current pattern
 --force          With export: replace the file if it already exists
 ```
@@ -221,7 +221,7 @@ tdrums export song.wav --song       # the whole song, pattern after pattern
 
 Steps with a chance under 100 % are decided the same way on every export, so exporting a pattern twice gives the same files, and the WAV and MIDI files of one export agree; each loop of `--loops` decides afresh. Ratchets are written as their quick hits. A pad with its own sample exports with that sample; if the file is gone, the export uses the kit's sound and says so.
 
-Export writes `.wav` or `.mid` files only, and won't replace a file that's already there unless you add `--force`. `O` inside tDrums writes both files next to where you started it, with a new name each time.
+Export writes `.wav` or `.mid` files only, and won't replace a file that's already there unless you add `--force`. `--loops` goes up to 256, and a WAV file can last at most 20 minutes, as it's built in memory; a longer export says so and writes nothing (a `.mid` file has no such limit). `O` inside tDrums writes both files next to where you started it, with a new name each time; the beat and the screen carry on while it does, and the message line says `Exporting…` until it's done.
 
 ### Playing with tPiano and tBand
 
