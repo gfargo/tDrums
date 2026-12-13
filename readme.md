@@ -208,7 +208,7 @@ If `XDG_CONFIG_HOME` is set, the folder is `$XDG_CONFIG_HOME/tdrums` on any plat
 | `undo`    | `--undo`     | Recorded hits `Shift+U` can take back, 0 to 1000 |
 | `view`    | `--view`     | Screen to start on: `pads`, `steps` or `sounds`  |
 
-Every key is optional, and a flag typed on the command line wins over the file. `tdrums --calibrate` writes `latency` for you (see [Sound](#sound)) and leaves the rest of the file as it was. tPiano and tBand read the same `output`, `stream`, `player` and `latency` keys from their own folders. The tempo, kit and patterns aren't settings: the bank already remembers them. If a value isn't right, tDrums says so when it starts and uses its default for that one.
+Every key is optional, and a flag typed on the command line wins over the file. `tdrums --calibrate` writes `latency` for you (see [Sound](#sound)) and leaves the rest of the file as it was. tPiano and tBand read the same `output`, `stream`, `player` and `latency` keys from their own folders. The tempo, kit and patterns aren't settings: the bank already remembers them. If a value isn't right, or a key isn't one of these (a typo such as `count-in` for `countIn`), tDrums says so when it starts and uses its default for that one.
 
 ### Exporting
 

@@ -73,14 +73,39 @@ const checks: {
 }
 
 /**
+The setting a name that isn't one was probably meant to be, such as
+`countIn` for `count-in` or `CountIn`, or undefined.
+*/
+const meantSetting = (name: string): string | undefined => {
+  const plain = name.replaceAll(/[\s\-_]/gv, '').toLowerCase()
+  return Object.keys(SETTINGS_SCHEMA).find(
+    (setting) => setting.toLowerCase() === plain
+  )
+}
+
+/**
 Read the settings file. A missing file gives no settings and no problems;
-a broken file, or a value that isn't right, is named in `problems` (one
-line each, to show on start-up) and left out, so its default is used.
+a broken file, a value that isn't right, or a name that isn't a setting is
+named in `problems` (one line each, to show on start-up) and left out, so
+its default is used.
 */
 export const readSettings = (
   file: string
 ): { settings: Settings; problems: string[] } => {
-  const { values, problems } = loadSettings(file, SETTINGS_SCHEMA)
+  const { values, raw, problems } = loadSettings(file, SETTINGS_SCHEMA)
+  for (const name of Object.keys(raw)) {
+    if (Object.hasOwn(SETTINGS_SCHEMA, name)) {
+      continue
+    }
+
+    const meant = meantSetting(name)
+    // The guess comes first, so a narrow window still shows it.
+    const hint = meant === undefined ? '' : ` (did you mean "${meant}"?)`
+    problems.push(
+      `"${name}"${hint} in ${file} isn't a tDrums setting, so it was skipped`
+    )
+  }
+
   const settings: Record<string, unknown> = {}
   for (const [name, value] of Object.entries(values)) {
     const check = checks[name as keyof Settings] as (
