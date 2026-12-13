@@ -13,6 +13,7 @@ Play twelve pads on your keyboard, program patterns on a step grid, record loops
 
 - **Twelve pads** on the left of your keyboard, with accents, hi-hat choke and note repeat
 - **A step sequencer** with eight saved patterns, 8 to 64 steps, ghost notes, swing and tap tempo
+- **Song mode** that chains patterns into an arrangement, plays it and exports it
 - **Loop recording** that lines your hits up with what you heard, and undoes a whole take at once
 - **Four synthesized kits**, or your own WAV samples matched to pads by name
 - **Tight timing** from a built-in mixer that streams to one audio player
@@ -57,18 +58,21 @@ Hold `Shift` while you hit a pad for an accent.
 | `B`                                | Metronome click                                              |
 | `N`                                | Note repeat: hold a pad while playing to roll it             |
 | `[` `]`                            | Previous / next kit                                          |
+| `J` / `Shift+J`                    | Add this pattern to the song / take the last one off         |
+| `K` / `Shift+K`                    | Play the song instead of one pattern, or back / clear song   |
 | `Tab` / `Shift+Tab`                | Switch between the Pads, Steps and Sounds screens            |
 | Arrows                             | Move the cursor (`Shift`: four steps at a time)              |
 | `.` / `,`                          | Switch a step on or off / cycle accent and ghost notes       |
 | `;` / `'` (`Shift`: back)          | A step's chance (100, 75, 50, 25 %) / ratchet (1 to 4 hits)  |
 | `L` / `Shift+L`                    | Longer / shorter pattern (8 to 64 steps)                     |
 | `<` / `>`                          | Shift the row a step earlier / later (Steps screen)          |
+| `\|`                               | End the row on the cursor; again for the whole pattern       |
 | `Shift+P` / `P`                    | Copy the row / paste it onto the row under the cursor        |
 | `H` / `Shift+H`                    | Spread one more / one fewer hit evenly over the row          |
 | `M` / `Backspace` or `\`           | Mute the row / clear the row (the whole pattern in Pads)     |
 | `U` / `Y`                          | Undo / redo (a whole recording take at a time)               |
 | `Shift+U`                          | Take back the last recorded hit, one hit at a time           |
-| `O` or `9`                         | Export the pattern as WAV and MIDI                           |
+| `O` or `9`                         | Export the pattern (the song in song mode) as WAV and MIDI   |
 | `?` (or `/`)                       | Show or hide the help                                        |
 | `Esc`                              | Silence everything, or close the help                        |
 | `Ctrl+Z`                           | Suspend to the shell (`fg` brings it back)                   |
@@ -83,7 +87,9 @@ The keys tDrums shares with [tPiano](https://github.com/gfargo/tPiano) and [tBan
 
   Each step can also have a chance and a ratchet. `;` steps the chance through 100, 75, 50 and 25 %, so a step plays every time or only some of the time and the pattern varies from bar to bar. `'` steps the ratchet through 1 to 4 quick hits spread evenly through the step, for rolls without using more steps. `Shift` goes the other way, and either key switches an empty step on. The grid marks them in the step's cell: `▓½` plays half the time, `▓3` plays three quick hits, and `¼2` is both. Narrow grids have one column a step, so they show the ratchet (`3`) over the chance (`½`). Switching a step off clears both, and they're saved with the pattern.
 
-  On the Steps screen `<` and `>` move the row a step earlier or later, wrapping round the end of the pattern, so a groove can be pushed off the beat without re-entering it. `Shift+P` copies the row and `P` pastes it onto the row under the cursor, in this pattern or another one (a short row repeats to fill a longer pattern). `H` spreads one more hit than the row has as evenly as it can over the pattern (a Euclidean rhythm: three hits in eight steps is `x..x..x.`), and `Shift+H` one fewer; `P` and `H` work on the chosen pad's row on any screen. Shifting moves each step's chance and ratchet with it and pasting copies them, while `H` writes plain steps. `U` undoes each of them.
+  Each row can also be shorter than the pattern, so a 12-step hat can run against a 16-step kick. On the Steps screen `|` ends the row under the cursor on the cursor's step: the row plays that many steps, then starts again inside the pattern, and starts over with it at the top of each loop. Steps past a row's end are dimmed and show what the row repeats there, with its empty steps left blank; editing one edits the step it repeats. `|` on the row's last step makes it run the whole pattern again. A short row keeps its length when the pattern gets longer, and is saved with the pattern.
+
+  On the Steps screen `<` and `>` move the row a step earlier or later, wrapping round the end of the row, so a groove can be pushed off the beat without re-entering it. `Shift+P` copies the row and `P` pastes it onto the row under the cursor, in this pattern or another one (a short row repeats to fill a longer pattern). `H` spreads one more hit than the row has as evenly as it can over the row (a Euclidean rhythm: three hits in eight steps is `x..x..x.`), and `Shift+H` one fewer; `P` and `H` work on the chosen pad's row on any screen. Shifting moves each step's chance and ratchet with it and pasting copies them, and the row's own length, while `H` writes plain steps. `U` undoes each of them.
 
 - **Sounds** lets you change each pad's level, pan, tune and decay. `←` `→` pick the setting and `,` `.` change it (`Shift`: four times as far). Each bar marks the setting's usual value with a tick: a level bar full up to the tick is 100%, and the dotted cells after it are room to boost to 150%. Tune fills out from a centre tick at 0, and pan shows the sound's place either side of the centre.
 
@@ -110,6 +116,14 @@ Press `Enter` to arm recording. From a stop, tDrums counts you in with a bar of 
 Press `?` at any time for the full list of keys:
 
 ![The tDrums help screen, with the keys grouped into Play, Pattern and Screens](media/tdrums-help.png)
+
+### Songs
+
+A song is a chain of patterns played in order, such as `1 1 2 3`, then from the top. Pick a pattern with `1`–`8` and press `J` to add it to the end of the song; `Shift+J` takes the last one off and `Shift+K` clears the song (`U` undoes any of them). The song is saved with your patterns, up to 32 of them.
+
+Once there's a song, a strip under the pattern line shows it (beside the screen names in shorter windows). `K` turns song mode on: the header shows `song`, `Space` plays the song from the top, and the strip marks the pattern being heard while the screen follows it. Turned on while a pattern plays, the song starts when that pattern ends. `K` again, or picking a pattern with `1`–`8`, goes back to looping one pattern. Recording in song mode writes into whichever pattern is playing.
+
+In song mode, `O` exports the whole song as WAV and MIDI. From the command line, `tdrums export song.wav --song` does the same, `--loops` times through.
 
 ### Kits
 
@@ -156,7 +170,8 @@ Point `--samples` at a folder of WAV files and tDrums uses them in place of the 
 --undo           Recorded hits Shift+U can take back, 0-1000 (default 50)
 --sync           Play in time with tPiano, tDrums or tBand running with --sync in another terminal
 --calibrate      Measure the output latency first, by tapping along to a click, and save it
---loops          With export: how many times to play the pattern (default 1)
+--loops          With export: how many times to play the pattern or song (default 1)
+--song           With export: write the song instead of the current pattern
 --force          With export: replace the file if it already exists
 ```
 
@@ -201,6 +216,7 @@ Every key is optional, and a flag typed on the command line wins over the file. 
 tdrums export beat.wav              # render the current pattern
 tdrums export beat.wav --loops 4    # play it four times
 tdrums export beat.mid              # a General MIDI drum track for your DAW
+tdrums export song.wav --song       # the whole song, pattern after pattern
 ```
 
 Steps with a chance under 100 % are decided the same way on every export, so exporting a pattern twice gives the same files, and the WAV and MIDI files of one export agree; each loop of `--loops` decides afresh. Ratchets are written as their quick hits. A pad with its own sample exports with that sample; if the file is gone, the export uses the kit's sound and says so.
@@ -250,7 +266,7 @@ tdrums --stream "pacat --raw --format=s16le --rate={rate} --channels={channels}"
 tdrums --player "mpv --no-video --really-quiet {file}"
 ```
 
-If recorded hits land a little late, measure how much your output lags with `tdrums --calibrate`. Before the main screen opens, tDrums plays four bars of clicks: listen to the first four, then tap `Space` (or any pad key) on each click you hear. It shows the latency it measured and saves it as `latency` in your [settings file](#settings), so every later start uses it. If fewer than eight taps land near a click, or they're too uneven, it says so and saves nothing; `R` tries again and `Esc` skips the check. You can also set it by hand with `--latency 0.05`.
+If recorded hits land a little late, measure how much your output lags with `tdrums --calibrate`. Before the main screen opens, tDrums plays four bars of clicks: listen to the first four, then tap `Space` (or any pad key) on each click you hear. It shows the latency it measured and saves it as `latency` in your [settings file](#settings), so every later start uses it. If fewer than eight taps land near a click, or they're too uneven, it says so and saves nothing; `R` tries again and `Esc` skips the check. The saved value is your player's own delay: tDrums adds the couple of milliseconds its limiter holds sound back, and places recorded hits, the playhead and `--sync` by when each step is heard. You can also set it by hand with `--latency 0.05`.
 
 ## Development
 

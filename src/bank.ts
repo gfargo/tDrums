@@ -2,6 +2,11 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
+import {
+  Autosaver,
+  writeFileAtomic,
+  type SaveTimers,
+} from '@gfargo/tsoundkit/autosave'
 import { configDirectory } from '@gfargo/tsoundkit/settings'
 import { defaultPadSettings, type PadSettings } from './drums/sounds.js'
 import { PADS, padIndex, type PadId } from './drums/pads.js'
@@ -14,6 +19,10 @@ import {
 import { clampSwing, clampTempo } from './sequencer/transport.js'
 
 export const PATTERN_SLOTS = 8
+/**
+The most patterns a song chains.
+*/
+export const SONG_LENGTH = 32
 export const TRACKS = PADS.length
 
 /**
@@ -27,6 +36,10 @@ export type Bank = {
   readonly kit: string
   readonly current: number
   readonly patterns: readonly Pattern[]
+  /**
+  The song: pattern slots (from 0) to play in order, then from the top.
+  */
+  readonly song: readonly number[]
   readonly pads: Readonly<Record<PadId, PadSettings>>
 }
 
@@ -125,6 +138,7 @@ export const createBank = (kit = 'Circuit'): Bank => ({
   kit,
   current: 0,
   patterns: demoPatterns(),
+  song: [],
   pads: defaultPads(),
 })
 
@@ -179,6 +193,12 @@ export const parseBank = (value: unknown): Bank => {
         ? parsePattern(savedPatterns[index], TRACKS)
         : createPattern(TRACKS)
     ),
+    song: (Array.isArray(raw['song']) ? raw['song'] : [])
+      .filter(
+        (slot): slot is number =>
+          Number.isSafeInteger(slot) && slot >= 0 && slot < PATTERN_SLOTS
+      )
+      .slice(0, SONG_LENGTH),
     pads,
   }
 }
@@ -240,12 +260,12 @@ const trimRow = <T>(row: readonly T[], fallback: T): T[] => {
 }
 
 /**
-Save the bank. Patterns are stored with only their used steps, one row per
-line, so the file stays small and readable. Chances and ratchets are saved
-beside the steps, only for patterns that use them, so older versions still
-read the steps.
+The bank as the text of its file. Patterns are stored with only their used
+steps, one row per line, so the file stays small and readable. Chances,
+ratchets and row lengths are saved beside the steps, only for patterns that
+use them, so older versions still read the steps.
 */
-export const saveBank = (file: string, bank: Bank): void => {
+export const bankText = (bank: Bank): string => {
   const compact = {
     ...bank,
     patterns: bank.patterns.map((pattern) => ({
@@ -258,10 +278,49 @@ export const saveBank = (file: string, bank: Bank): void => {
       ...(pattern.ratchet && {
         ratchet: pattern.ratchet.map((row) => trimRow(row, 1)),
       }),
+      // Only patterns with short rows save their lengths, null for a row
+      // that runs the whole pattern.
+      ...(pattern.rowLength && {
+        rowLength: trimRow(
+          pattern.rowLength.map((length) => length ?? null),
+          null
+        ),
+      }),
     })),
   }
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  const temporary = `${file}.tmp`
-  fs.writeFileSync(temporary, JSON.stringify(compact, null, 2) + '\n')
-  fs.renameSync(temporary, file)
+  return JSON.stringify(compact, null, 2) + '\n'
 }
+
+/**
+Save the bank in one step, so a crash leaves the old file or the new one.
+*/
+export const saveBank = (file: string, bank: Bank): void => {
+  writeFileAtomic(file, bankText(bank))
+}
+
+/**
+Saves the bank as you go: 800 ms after a change, and on `close()` when
+quitting. A failed save goes to `onError` and is tried again at the next
+change and on quit.
+*/
+export const bankSaver = ({
+  file,
+  bank,
+  onError,
+  timers,
+}: {
+  readonly file: string
+  /**
+  The bank as it is now, asked at each save.
+  */
+  readonly bank: () => Bank
+  readonly onError?: (error: Error) => void
+  readonly timers?: SaveTimers
+}): Autosaver =>
+  new Autosaver({
+    file,
+    content: () => bankText(bank()),
+    delay: 800,
+    onError,
+    timers,
+  })

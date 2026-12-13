@@ -3,9 +3,10 @@ import {
   measureLatency,
   type LatencyMeasurement,
 } from '@gfargo/tsoundkit/calibrate'
+import { clickSounds } from '@gfargo/tsoundkit/click'
 import { realTimers, type Timers } from '@gfargo/tsoundkit/stream'
 import type { AudioOutput } from './audio/output.js'
-import { metronomeSounds } from './drums/sounds.js'
+import { SYNTH_RATE } from './drums/synth.js'
 
 export { MIN_CALIBRATION_TAPS } from '@gfargo/tsoundkit/calibrate'
 
@@ -71,7 +72,7 @@ export class Calibration {
     this.output = output
     this.timers = timers
     this.save = save
-    const clicks = metronomeSounds()
+    const clicks = clickSounds(SYNTH_RATE)
     output.load('click-high', clicks.high)
     output.load('click-low', clicks.low)
   }
@@ -146,10 +147,15 @@ export class Calibration {
   }
 
   private tick(): void {
-    const now = this.output.now() - this.output.latency
+    // The clicks were scheduled well ahead, so each is heard `heardDelay`
+    // after its time.
+    const now = this.output.now() - this.output.heardDelay
     if (now >= this.end) {
       this.stop()
-      const result = measureLatency(this.counted, this.taps)
+      const result = playerDelay(
+        measureLatency(this.counted, this.taps),
+        this.output.mixDelay
+      )
       this.set({
         phase: 'done',
         result,
@@ -172,6 +178,23 @@ export class Calibration {
     }
   }
 }
+
+/**
+The player's own delay from a measured one: what the taps measured, less the
+time the clicks spent inside tDrums, which the stream adds again on top of
+the saved latency. Rounded to the millisecond.
+*/
+export const playerDelay = (
+  measured: LatencyMeasurement,
+  mixDelay: number
+): LatencyMeasurement =>
+  measured.ok
+    ? {
+        ...measured,
+        latency:
+          Math.round(Math.max(0, measured.latency - mixDelay) * 1000) / 1000,
+      }
+    : measured
 
 /**
 What to say about a finished measurement, in milliseconds.

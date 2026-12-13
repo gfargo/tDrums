@@ -40,6 +40,14 @@ export type Pattern = {
   once.
   */
   readonly ratchet?: ReadonlyArray<readonly number[]>
+  /**
+  `rowLength[track]`: how many steps a row plays before it starts again,
+  for rows shorter than the pattern. Undefined for a row that runs the
+  whole pattern, and missing when every row does, as in banks saved before
+  rows had their own length. A row keeps its length when the pattern gets
+  shorter than it, so it comes back when the pattern grows again.
+  */
+  readonly rowLength?: ReadonlyArray<number | undefined>
 }
 
 const GAINS: Record<Level, number> = { 0: 0, 1: 0.35, 2: 0.7, 3: 1 }
@@ -55,6 +63,56 @@ export const createPattern = (tracks: number, length = 16): Pattern => ({
 
 export const getStep = (pattern: Pattern, track: number, step: number): Level =>
   pattern.tracks[track]?.[step] ?? 0
+
+/**
+How many steps a row plays before it starts again: its own length, or the
+pattern's when the row has none or the pattern is shorter.
+*/
+export const rowLength = (pattern: Pattern, track: number): number =>
+  Math.min(pattern.length, pattern.rowLength?.[track] ?? pattern.length)
+
+/**
+Which of a row's own steps plays on a step of the pattern. A short row
+repeats inside the pattern and starts again with it. Steps past the
+pattern's end, which don't play, are their own.
+*/
+export const rowStep = (
+  pattern: Pattern,
+  track: number,
+  step: number
+): number => (step < pattern.length ? step % rowLength(pattern, track) : step)
+
+/**
+Give a row its own length, from 1 up to the pattern's. A row as long as the
+pattern runs the whole pattern, however long it later gets.
+*/
+export const setRowLength = (
+  pattern: Pattern,
+  track: number,
+  length: number
+): Pattern => {
+  if (pattern.tracks[track] === undefined) {
+    return pattern
+  }
+
+  const steps = Math.max(1, Math.min(pattern.length, Math.round(length)))
+  const value = steps >= pattern.length ? undefined : steps
+  if (pattern.rowLength?.[track] === value) {
+    return pattern
+  }
+
+  const next = {
+    ...pattern,
+    rowLength: Array.from({ length: pattern.tracks.length }, (_, index) =>
+      index === track ? value : pattern.rowLength?.[index]
+    ),
+  }
+  if (next.rowLength.every((item) => item === undefined)) {
+    delete (next as Partial<typeof next>).rowLength
+  }
+
+  return next
+}
 
 export const setStep = (
   pattern: Pattern,
@@ -299,6 +357,10 @@ export type Row = {
   readonly steps: readonly Level[]
   readonly chance: readonly Chance[]
   readonly ratchet: readonly number[]
+  /**
+  The row's own length, when it was shorter than its pattern.
+  */
+  readonly rowLength?: number
 }
 
 /**
@@ -376,15 +438,15 @@ const replaceRow = (pattern: Pattern, track: number, next: Row): Pattern => {
 
 /**
 Move a row's steps by `by` steps (negative: earlier), wrapping round the
-pattern's length, with their chances and ratchets. Steps past the length
-stay where they are.
+row's length, with their chances and ratchets. Steps past the length stay
+where they are.
 */
 export const shiftTrack = (
   pattern: Pattern,
   track: number,
   by: number
 ): Pattern => {
-  const { length } = pattern
+  const length = rowLength(pattern, track)
   if (pattern.tracks[track] === undefined || by % length === 0) {
     return pattern
   }
@@ -404,7 +466,8 @@ export const shiftTrack = (
 /**
 Put a copied row on a track. The copy repeats to fill all of the row, as
 lengthening a pattern does, so it fits a pattern of any length. A copy
-given as plain levels pastes plain steps.
+given as plain levels pastes plain steps. The row takes the copy's own
+length when it had one, and runs the whole pattern otherwise.
 */
 export const pasteTrack = (
   pattern: Pattern,
@@ -429,11 +492,15 @@ export const pasteTrack = (
       { length: MAX_STEPS },
       (_, step) => items[step % length] ?? fallback
     )
-  return replaceRow(pattern, track, {
-    steps: repeat(row.steps, 0),
-    chance: repeat<Chance>(row.chance, 100),
-    ratchet: repeat(row.ratchet, 1),
-  })
+  return setRowLength(
+    replaceRow(pattern, track, {
+      steps: repeat(row.steps, 0),
+      chance: repeat<Chance>(row.chance, 100),
+      ratchet: repeat(row.ratchet, 1),
+    }),
+    track,
+    row.rowLength ?? MAX_STEPS
+  )
 }
 
 /**
@@ -449,16 +516,16 @@ export const euclidean = (hits: number, length: number): boolean[] => {
 }
 
 /**
-How many of a row's steps have a hit, within the pattern's length.
+How many of a row's steps have a hit, within the row's length.
 */
 export const hitCount = (pattern: Pattern, track: number): number =>
   (pattern.tracks[track] ?? [])
-    .slice(0, pattern.length)
+    .slice(0, rowLength(pattern, track))
     .filter((level) => level > 0).length
 
 /**
-Fill a row with `hits` normal hits spread evenly over the pattern's length,
-as plain steps: every step within the length loses its chance and ratchet.
+Fill a row with `hits` normal hits spread evenly over the row's length, as
+plain steps: every step within the length loses its chance and ratchet.
 Steps past the length stay where they are.
 */
 export const fillEuclidean = (
@@ -470,7 +537,7 @@ export const fillEuclidean = (
     return pattern
   }
 
-  const { length } = pattern
+  const length = rowLength(pattern, track)
   const spread = euclidean(hits, length)
   const row = getRow(pattern, track)
   return replaceRow(pattern, track, {
@@ -484,8 +551,13 @@ export const fillEuclidean = (
   })
 }
 
-export const clearPattern = (pattern: Pattern): Pattern =>
-  createPattern(pattern.tracks.length, pattern.length)
+/**
+Every step off. Rows keep their lengths, as the pattern keeps its own.
+*/
+export const clearPattern = (pattern: Pattern): Pattern => {
+  const empty = createPattern(pattern.tracks.length, pattern.length)
+  return pattern.rowLength ? { ...empty, rowLength: pattern.rowLength } : empty
+}
 
 export const setLength = (pattern: Pattern, length: number): Pattern => ({
   ...pattern,
@@ -494,7 +566,8 @@ export const setLength = (pattern: Pattern, length: number): Pattern => ({
 
 /**
 Repeat the visible steps to fill a longer pattern, so doubling a one-bar
-loop gives two identical bars to vary.
+loop gives two identical bars to vary. Rows with their own length keep it,
+and keep repeating inside the longer pattern.
 */
 export const extendPattern = (pattern: Pattern, length: number): Pattern => {
   const next = Math.max(1, Math.min(MAX_STEPS, Math.round(length)))
@@ -513,12 +586,13 @@ export const extendPattern = (pattern: Pattern, length: number): Pattern => {
     ...(pattern.ratchet && {
       ratchet: pattern.ratchet.map((row) => repeat(row)),
     }),
+    ...(pattern.rowLength && { rowLength: pattern.rowLength }),
   }
 }
 
 export const isEmpty = (pattern: Pattern): boolean =>
-  pattern.tracks.every((row) =>
-    row.slice(0, pattern.length).every((level) => level === 0)
+  pattern.tracks.every((row, track) =>
+    row.slice(0, rowLength(pattern, track)).every((level) => level === 0)
   )
 
 /**
@@ -561,6 +635,7 @@ export const parsePattern = (value: unknown, tracks: number): Pattern => {
     tracks?: unknown
     chance?: unknown
     ratchet?: unknown
+    rowLength?: unknown
   }
   const length =
     typeof raw.length === 'number' && raw.length > 0
@@ -592,7 +667,22 @@ export const parsePattern = (value: unknown, tracks: number): Pattern => {
     }
   }
 
-  return pattern
+  // Banks saved before rows had their own length run every row the whole
+  // pattern. A saved length may be longer than the pattern now is.
+  const savedLengths: unknown[] = Array.isArray(raw.rowLength)
+    ? raw.rowLength
+    : []
+  const lengths = Array.from({ length: tracks }, (_, track) => {
+    const saved = savedLengths[track]
+    return Number.isSafeInteger(saved) &&
+      (saved as number) >= 1 &&
+      (saved as number) < MAX_STEPS
+      ? (saved as number)
+      : undefined
+  })
+  return lengths.some((item) => item !== undefined)
+    ? { ...pattern, rowLength: lengths }
+    : pattern
 }
 
 /**

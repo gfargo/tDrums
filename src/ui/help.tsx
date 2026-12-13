@@ -26,6 +26,8 @@ export const HELP_SECTIONS: ReadonlyArray<
       shared('tapTempo'),
       [`G  ${keysFor('click')}  N`, 'swing, click, repeat'],
       ['[ ]', 'previous / next kit'],
+      ['J  Shift+J', 'song: add / drop last'],
+      ['K  Shift+K', 'play song / clear it'],
     ],
   ],
   [
@@ -38,6 +40,7 @@ export const HELP_SECTIONS: ReadonlyArray<
       ["; '", 'chance, ratchet (Shift: back)'],
       ['L  Shift+L', 'longer / shorter'],
       ['< >', 'shift the row a step'],
+      ['|', 'end the row here (again: whole)'],
       ['Shift+P  P', 'copy / paste the row'],
       ['H  Shift+H', 'spread more / fewer hits'],
       ['M', 'mute the row'],

@@ -11,11 +11,18 @@ import { Box, Text } from '@gfargo/tsoundkit/ink'
 import { sampleChoices } from '../drums/pad-samples.js'
 import { PADS } from '../drums/pads.js'
 import type { DrumMachine, MachineState } from '../machine.js'
-import { isEmpty, STEPS_PER_BEAT, type Pattern } from '../sequencer/pattern.js'
+import {
+  getStep,
+  isEmpty,
+  rowStep,
+  STEPS_PER_BEAT,
+  type Pattern,
+} from '../sequencer/pattern.js'
 import { Controls, VIEWS, type View } from './controls.js'
 import Grid, { gridWidth, PageStrip, pageText } from './grid.js'
 import Help from './help.js'
 import Pads from './pads.js'
+import { splitInput } from './split-input.js'
 import Sounds, { NUMBERS_WIDTH, SOUNDS_WIDTH } from './sounds.js'
 
 export type { View } from './controls.js'
@@ -120,7 +127,9 @@ export default function App({
 
   useInput((input, key) => {
     setShowNotice(false)
-    controls.handleInput(input, key)
+    for (const [character, characterKey] of splitInput(input, key)) {
+      controls.handleInput(character, characterKey)
+    }
   })
 
   const width = columns > 0 ? columns : 80
@@ -247,6 +256,8 @@ export default function App({
     }
   }
 
+  const song = songStrip(state, compact ? inner - VIEWS_WIDTH - 3 : inner)
+
   const message = state.message ?? (showNotice ? notice : undefined)
   const quitHint = '  Ctrl+C quit'
   let footer = '? or Esc closes help'
@@ -278,6 +289,11 @@ export default function App({
             <Text bold>{bank.tempo}</Text> BPM
           </Text>
           <RecordMark state={state} />
+          {state.songMode ? (
+            <Text bold color="cyan">
+              {'  song'}
+            </Text>
+          ) : null}
           {state.metronome ? <Text color="yellow">{'  click'}</Text> : null}
           {state.noteRepeat ? <Text color="magenta">{'  repeat'}</Text> : null}
           {bank.swing === 50 && inner < 70 ? null : (
@@ -337,18 +353,7 @@ export default function App({
               </Text>
             </Text>
           </Box>
-          <Box gap={2} marginY={compact ? 0 : 1} flexShrink={0}>
-            {VIEWS.map((name) => (
-              <Text
-                key={name}
-                bold={name === view}
-                underline={name === view}
-                dimColor={name !== view}
-              >
-                {VIEW_LABEL[name]}
-              </Text>
-            ))}
-          </Box>
+          <ViewsLine view={view} song={song} compact={compact} />
           <Box flexDirection="column" flexGrow={1} overflow="hidden">
             <Box flexDirection="column" flexShrink={0}>
               {main}
@@ -543,7 +548,10 @@ const StepLine = ({
       )}
       {Array.from({ length: last - firstStep }, (_, offset) => {
         const step = firstStep + offset
-        const filled = pattern.tracks.some((row) => row[step]! > 0)
+        const filled = pattern.tracks.some(
+          (_row, track) =>
+            getStep(pattern, track, rowStep(pattern, track, step)) > 0
+        )
         return (
           <Text key={step}>
             <Text dimColor>
@@ -569,6 +577,152 @@ const StepLine = ({
         </Text>
       ) : null}
     </Box>
+  )
+}
+
+// The screen names and the gaps between them.
+const VIEWS_WIDTH =
+  VIEWS.reduce((sum, name) => sum + VIEW_LABEL[name].length, 0) +
+  (VIEWS.length - 1) * 2
+
+/**
+The song's strip, when there is a song or song mode is on.
+*/
+const songStrip = (state: MachineState, width: number) =>
+  state.bank.song.length > 0 || state.songMode ? (
+    <SongStrip
+      song={state.bank.song}
+      songMode={state.songMode}
+      position={state.playing ? state.songPosition : undefined}
+      width={width}
+    />
+  ) : undefined
+
+/**
+The screen names, with the song's strip above them, in the gap under the
+pattern line, or beside them when there's no gap.
+*/
+function ViewsLine({
+  view,
+  song,
+  compact,
+}: {
+  readonly view: View
+  readonly song: React.ReactNode | undefined
+  readonly compact: boolean
+}) {
+  const above = song !== undefined && !compact
+  const beside = song !== undefined && compact
+  return (
+    <>
+      {above ? <Box flexShrink={0}>{song}</Box> : null}
+      <Box
+        gap={2}
+        marginTop={compact || above ? 0 : 1}
+        marginBottom={compact ? 0 : 1}
+        flexShrink={0}
+      >
+        {VIEWS.map((name) => (
+          <Text
+            key={name}
+            bold={name === view}
+            underline={name === view}
+            dimColor={name !== view}
+          >
+            {VIEW_LABEL[name]}
+          </Text>
+        ))}
+        {beside ? <Box marginLeft={1}>{song}</Box> : null}
+      </Box>
+    </>
+  )
+}
+
+/**
+Which of a song's patterns fit in `room` slots, keeping `position` (the one
+playing) in sight. Exported for tests.
+*/
+export const songWindow = (
+  length: number,
+  position: number | undefined,
+  room: number
+): { start: number; end: number } => {
+  if (length <= room) {
+    return { start: 0, end: length }
+  }
+
+  const shown = Math.max(1, room)
+  const start = Math.max(
+    0,
+    Math.min((position ?? 0) - Math.floor(shown / 2), length - shown)
+  )
+  return { start, end: start + shown }
+}
+
+/**
+The song under the pattern line: its patterns in order, the one playing
+marked while the song plays, and how to play it while song mode is off.
+*/
+export function SongStrip({
+  song,
+  songMode,
+  position,
+  width,
+}: {
+  readonly song: readonly number[]
+  readonly songMode: boolean
+  /**
+  Where in the song the pattern being heard is, while it plays.
+  */
+  readonly position: number | undefined
+  readonly width: number
+}) {
+  const label = 'Song '
+  const hint = songMode ? '' : '  K plays it'
+  const showHint = hint.length > 0 && width >= label.length + 8 + hint.length
+  // Two columns a pattern, and room for "… " at each end.
+  let room = Math.floor(
+    (width - label.length - (showHint ? hint.length : 0)) / 2
+  )
+  if (song.length > room) {
+    room -= 2
+  }
+
+  const playing =
+    position === undefined || song.length === 0
+      ? undefined
+      : Math.min(position, song.length - 1)
+  const { start, end } = songWindow(song.length, playing, room)
+  return (
+    <Text wrap="truncate-end">
+      <Text
+        bold={songMode}
+        color={songMode ? 'cyan' : undefined}
+        dimColor={!songMode}
+      >
+        {label}
+      </Text>
+      {song.length === 0 ? <Text dimColor>empty</Text> : null}
+      {start > 0 ? <Text dimColor>… </Text> : null}
+      {song.slice(start, end).map((slot, offset) => {
+        const index = start + offset
+        const isPlaying = index === playing
+        return (
+          <Text key={index}>
+            {offset > 0 ? ' ' : ''}
+            <Text
+              bold={isPlaying}
+              color={isPlaying ? 'green' : undefined}
+              inverse={isPlaying}
+            >
+              {slot + 1}
+            </Text>
+          </Text>
+        )
+      })}
+      {end < song.length ? <Text dimColor> …</Text> : null}
+      {showHint ? <Text dimColor>{hint}</Text> : null}
+    </Text>
   )
 }
 
