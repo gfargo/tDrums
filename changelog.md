@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/gfargo/tDrums/compare/v0.9.1...v0.10.0) (2026-12-13)
+
+
+### 🌟 New Features
+
+* page the help with tSoundKit's shared help screen ([20c96d1](https://github.com/gfargo/tDrums/commit/20c96d1250f5c75c43282437e82509f1fcc8714a))
+
 ## [0.9.1](https://github.com/gfargo/tDrums/compare/v0.9.0...v0.9.1) (2026-12-13)
 
 
