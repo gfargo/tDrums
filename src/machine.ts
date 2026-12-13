@@ -162,6 +162,13 @@ export type MachineOptions = {
   Defaults to Math.random.
   */
   random?: () => number
+  /**
+  Runs a function once the work in hand is done. Changes made before it runs
+  reach the screen together, so the timers that fire for one step (the
+  playhead, the pads lighting, each pad going dark) draw it once. Defaults
+  to setImmediate.
+  */
+  later?: (callback: () => void) => void
 }
 
 /**
@@ -249,6 +256,9 @@ export class DrumMachine {
   private readonly taps = new TapTempo({ min: MIN_TEMPO, max: MAX_TEMPO })
   private messageTimer: unknown
   private readonly random: () => number
+  private readonly later: (callback: () => void) => void
+  // Whether listeners are waiting to hear of a change.
+  private notifyPending = false
   // The row Shift+P copied, for P to paste. Not saved.
   private copiedRow: { track: number; row: Row } | undefined
   private disposed = false
@@ -260,6 +270,7 @@ export class DrumMachine {
     this.kitLoader = options.kitLoader ?? inlineKitLoader
     this.onBankChange = options.onBankChange ?? (() => undefined)
     this.random = options.random ?? Math.random
+    this.later = options.later ?? setImmediate
     const countIn = clampCountIn(options.countIn ?? 1)
     this.hits = new UndoHistory(options.undoHits)
     this.countInWhenOn = countIn > 0 ? countIn : 1
@@ -1516,6 +1527,7 @@ export class DrumMachine {
   pattern being played.
   */
   private restore(snapshot: Bank): void {
+    const before = this.bank.pads
     const bank = {
       ...this.bank,
       patterns: snapshot.patterns,
@@ -1525,7 +1537,20 @@ export class DrumMachine {
     this.set({ bank })
     this.onBankChange(bank)
     this.keepSongPlace()
-    this.loadSounds()
+    // Most undos only change steps: only pads whose sound changed are made
+    // again (and any whose sample is missing, to try it again).
+    for (const [track, pad] of PADS.entries()) {
+      const was = before[pad.id]
+      const now = bank.pads[pad.id]
+      if (
+        was.tune !== now.tune ||
+        was.decay !== now.decay ||
+        was.sample !== now.sample ||
+        this.state.missingSamples.has(pad.id)
+      ) {
+        this.loadSound(track)
+      }
+    }
   }
 
   /**
@@ -1566,9 +1591,21 @@ export class DrumMachine {
       canUndo: this.undoStack.length > 0,
       canRedo: this.redoStack.length > 0,
     }
-    for (const listener of this.listeners) {
-      listener()
+    if (this.notifyPending) {
+      return
     }
+
+    this.notifyPending = true
+    this.later(() => {
+      this.notifyPending = false
+      if (this.disposed) {
+        return
+      }
+
+      for (const listener of this.listeners) {
+        listener()
+      }
+    })
   }
 }
 
