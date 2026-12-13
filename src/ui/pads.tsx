@@ -10,6 +10,7 @@ import {
   type Pattern,
 } from '../sequencer/pattern.js'
 import { isPastEnd, isRowPlayhead, stepGlyph } from './grid.js'
+import { Runs } from './runs.js'
 import { FAMILY_BRIGHT, FAMILY_COLOR } from './theme.js'
 
 /**
@@ -76,37 +77,32 @@ const PadRow = ({ rows, track, lit, muted }: PadRowProps) => {
   const { pattern, firstStep, steps, playhead } = rows
   const { family } = PADS[track]!
   const last = Math.min(pattern.length, firstStep + steps)
-  return (
-    <Text wrap="truncate-end">
-      {Array.from({ length: last - firstStep }, (_, offset) => {
-        const step = firstStep + offset
-        // Past a short row's end, dimmed: the steps it repeats there.
-        const past = isPastEnd(pattern, track, step)
-        const level = getStep(pattern, track, rowStep(pattern, track, step))
-        const isPlayhead = isRowPlayhead(pattern, track, step, playhead)
-        let color: string | undefined
-        if (lit) {
-          color = 'black'
-        } else if (level > 0) {
-          color = level === 3 ? FAMILY_BRIGHT[family] : FAMILY_COLOR[family]
-        }
+  const runs = new Runs()
+  for (let step = firstStep; step < last; step++) {
+    // Past a short row's end, dimmed: the steps it repeats there.
+    const past = isPastEnd(pattern, track, step)
+    const level = getStep(pattern, track, rowStep(pattern, track, step))
+    const isPlayhead = isRowPlayhead(pattern, track, step, playhead)
+    let color: string | undefined
+    if (lit) {
+      color = 'black'
+    } else if (level > 0) {
+      color = level === 3 ? FAMILY_BRIGHT[family] : FAMILY_COLOR[family]
+    }
 
-        return (
-          <Text key={step}>
-            {offset > 0 && step % STEPS_PER_BEAT === 0 ? ' ' : ''}
-            <Text
-              color={color}
-              bold={!past && (level === 3 || isPlayhead)}
-              dimColor={!lit && (level === 0 || muted || past)}
-              inverse={isPlayhead}
-            >
-              {stepGlyph(pattern, track, step, { narrow: true })}
-            </Text>
-          </Text>
-        )
-      })}
-    </Text>
-  )
+    if (step > firstStep && step % STEPS_PER_BEAT === 0) {
+      runs.add(' ')
+    }
+
+    runs.add(stepGlyph(pattern, track, step, { narrow: true }), {
+      color,
+      bold: !past && (level === 3 || isPlayhead),
+      dimColor: !lit && (level === 0 || muted || past),
+      inverse: isPlayhead,
+    })
+  }
+
+  return runs.render('truncate-end')
 }
 
 /**
