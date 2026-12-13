@@ -167,6 +167,10 @@ const options = startOptions(settings, cli.flags)
 
 const bankFile = path.resolve(cli.flags.bank ?? defaultBankPath())
 const loaded = loadBank(bankFile)
+if (loaded.refused !== undefined) {
+  fail(loaded.refused)
+}
+
 let { bank } = loaded
 if (cli.flags.kit !== undefined) {
   const kit = findKit(cli.flags.kit)

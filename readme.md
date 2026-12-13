@@ -175,7 +175,7 @@ Point `--samples` at a folder of WAV files and tDrums uses them in place of the 
 --force          With export: replace the file if it already exists
 ```
 
-Your eight patterns, tempo, kit and sound settings (each pad's sample included) are saved to `bank.json` in your config folder (`~/.config/tdrums` on Linux, `~/Library/Application Support/tdrums` on macOS, `%APPDATA%\tdrums` on Windows) whenever you change them.
+Your eight patterns, tempo, kit and sound settings (each pad's sample included) are saved to `bank.json` in your config folder (`~/.config/tdrums` on Linux, `~/Library/Application Support/tdrums` on macOS, `%APPDATA%\tdrums` on Windows) whenever you change them. If the file can't be read as a bank, tDrums keeps a copy of it beside the original (`bank.json.broken-…`), says so, and starts with the starter patterns. A bank saved by a newer tDrums is never opened or saved over: tDrums says so and stops, so update it or pick another file with `--bank`.
 
 ### Settings
 

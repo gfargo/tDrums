@@ -18,6 +18,12 @@ import {
 } from './sequencer/pattern.js'
 import { clampSwing, clampTempo } from './sequencer/transport.js'
 
+/**
+The version of the bank file this tDrums writes. A file from a newer one
+may hold things this one would lose by saving over it.
+*/
+export const BANK_VERSION = 1
+
 export const PATTERN_SLOTS = 8
 /**
 The most patterns a song chains.
@@ -132,7 +138,7 @@ export const defaultPads = (): Record<PadId, PadSettings> =>
   ) as Record<PadId, PadSettings>
 
 export const createBank = (kit = 'Circuit'): Bank => ({
-  version: 1,
+  version: BANK_VERSION,
   tempo: 100,
   swing: 50,
   kit,
@@ -183,7 +189,7 @@ export const parseBank = (value: unknown): Bank => {
   }
 
   return {
-    version: 1,
+    version: BANK_VERSION,
     tempo: clampTempo(clamp(raw['tempo'], 30, 300, fresh.tempo)),
     swing: clampSwing(clamp(raw['swing'], 50, 75, fresh.swing)),
     kit: typeof raw['kit'] === 'string' ? raw['kit'] : fresh.kit,
@@ -220,7 +226,49 @@ export const defaultBankPath = (
   )
 }
 
-export type LoadedBank = { bank: Bank; problem?: string; isNew: boolean }
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/**
+Why a saved file can't be a bank, or undefined when its shape is right.
+Missing parts are fine: they get their defaults.
+*/
+export const bankShapeProblem = (value: unknown): string | undefined => {
+  if (!isRecord(value)) {
+    return 'it holds no bank'
+  }
+
+  if (
+    value['version'] !== undefined &&
+    !Number.isSafeInteger(value['version'])
+  ) {
+    return 'its version is not a whole number'
+  }
+
+  for (const name of ['patterns', 'song'] as const) {
+    if (value[name] !== undefined && !Array.isArray(value[name])) {
+      return `its ${name} are not a list`
+    }
+  }
+
+  return value['pads'] === undefined || isRecord(value['pads'])
+    ? undefined
+    : 'its pads are not a set of pads'
+}
+
+export type LoadedBank = {
+  bank: Bank
+  /**
+  Something to tell the user, such as a file that couldn't be read.
+  */
+  problem?: string
+  /**
+  Set when the file is from a newer tDrums: the reason not to go on, as
+  saving would lose what this one doesn't know.
+  */
+  refused?: string
+  isNew: boolean
+}
 
 export const loadBank = (file: string): LoadedBank => {
   let text: string
@@ -230,20 +278,38 @@ export const loadBank = (file: string): LoadedBank => {
     return { bank: createBank(), isNew: true }
   }
 
+  let reason: string
   try {
-    return { bank: parseBank(JSON.parse(text)), isNew: false }
-  } catch (error) {
-    // Keep the unreadable file, so nothing the user made is lost.
-    const backup = `${file}.broken-${Date.now()}`
-    try {
-      fs.copyFileSync(file, backup)
-    } catch {}
-
-    return {
-      bank: createBank(),
-      isNew: true,
-      problem: `Couldn't read ${file} (${(error as Error).message}); saved a copy as ${path.basename(backup)}`,
+    const value: unknown = JSON.parse(text)
+    const version = isRecord(value) ? value['version'] : undefined
+    if (typeof version === 'number' && version > BANK_VERSION) {
+      return {
+        bank: createBank(),
+        isNew: false,
+        refused: `${file} was saved by a newer tDrums (bank version ${version}). Update tDrums, or use --bank to open another file.`,
+      }
     }
+
+    const problem = bankShapeProblem(value)
+    if (problem === undefined) {
+      return { bank: parseBank(value), isNew: false }
+    }
+
+    reason = problem
+  } catch (error) {
+    reason = (error as Error).message
+  }
+
+  // Keep the unreadable file, so nothing the user made is lost.
+  const backup = `${file}.broken-${Date.now()}`
+  try {
+    fs.copyFileSync(file, backup)
+  } catch {}
+
+  return {
+    bank: createBank(),
+    isNew: true,
+    problem: `Couldn't read ${file} (${reason}); saved a copy as ${path.basename(backup)}`,
   }
 }
 
