@@ -1527,6 +1527,7 @@ export class DrumMachine {
   pattern being played.
   */
   private restore(snapshot: Bank): void {
+    const before = this.bank.pads
     const bank = {
       ...this.bank,
       patterns: snapshot.patterns,
@@ -1536,7 +1537,20 @@ export class DrumMachine {
     this.set({ bank })
     this.onBankChange(bank)
     this.keepSongPlace()
-    this.loadSounds()
+    // Most undos only change steps: only pads whose sound changed are made
+    // again (and any whose sample is missing, to try it again).
+    for (const [track, pad] of PADS.entries()) {
+      const was = before[pad.id]
+      const now = bank.pads[pad.id]
+      if (
+        was.tune !== now.tune ||
+        was.decay !== now.decay ||
+        was.sample !== now.sample ||
+        this.state.missingSamples.has(pad.id)
+      ) {
+        this.loadSound(track)
+      }
+    }
   }
 
   /**

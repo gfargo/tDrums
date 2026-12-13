@@ -4,7 +4,7 @@ import React from 'react'
 import { createBank, type Bank } from '../bank.js'
 import { PADS } from '../drums/pads.js'
 import { DrumMachine } from '../machine.js'
-import { patternFromText } from '../sequencer/pattern.js'
+import { patternFromText, toggleStep } from '../sequencer/pattern.js'
 import App from '../ui/app.js'
 import { FakeTime, RecordingOutput } from './helpers.js'
 
@@ -126,6 +126,48 @@ test('nothing reaches the screen once the machine is gone', (t) => {
   machine.dispose()
   flush()
   t.is(heard(), 0)
+})
+
+test('undoing a step edit loads no sounds again', (t) => {
+  const { machine, output } = setup()
+  let loads = 0
+  const load = output.load.bind(output)
+  output.load = (id, sound) => {
+    loads++
+    load(id, sound)
+  }
+
+  machine.editPattern((pattern) => toggleStep(pattern, KICK, 3))
+  machine.undo()
+  machine.redo()
+  t.is(loads, 0)
+})
+
+test('undoing a pad change loads that pad again, and only it', (t) => {
+  const { machine, output } = setup()
+  const loaded: string[] = []
+  const load = output.load.bind(output)
+  output.load = (id, sound) => {
+    loaded.push(id)
+    load(id, sound)
+  }
+
+  machine.setPad(SNARE, { decay: 0.5 })
+  const short = output.sounds.get('snare')!
+  loaded.length = 0
+  machine.undo()
+  t.deepEqual(loaded, ['snare'])
+  t.true(output.sounds.get('snare')!.length > short.length)
+  machine.redo()
+  t.deepEqual(loaded, ['snare', 'snare'])
+  t.is(output.sounds.get('snare')!.length, short.length)
+  // Level, pan and mute are applied as each hit plays.
+  machine.setPad(KICK, { level: 0.5, pan: 0.3 })
+  machine.toggleMute(HAT)
+  loaded.length = 0
+  machine.undo()
+  machine.undo()
+  t.deepEqual(loaded, [])
 })
 
 test('the screen still follows the beat, a moment after each change', async (t) => {
