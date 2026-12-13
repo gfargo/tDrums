@@ -1,3 +1,4 @@
+import { clickSounds } from '@gfargo/tsoundkit/click'
 import { realTimers, type Timers } from '@gfargo/tsoundkit/stream'
 import { TapTempo } from '@gfargo/tsoundkit/tempo'
 import { UndoHistory } from '@gfargo/tsoundkit/undo'
@@ -9,12 +10,12 @@ import { inlineKitLoader, type KitLoader } from './drums/kit-loader.js'
 import {
   cachedKitSounds,
   kitSounds,
-  metronomeSounds,
   shapeSound,
   TunedSounds,
   type PadSettings,
   type SoundSet,
 } from './drums/sounds.js'
+import { SYNTH_RATE } from './drums/synth.js'
 import { hitsAt, padHit, ratchetOffsets } from './hits.js'
 import {
   clearPattern,
@@ -267,7 +268,7 @@ export class DrumMachine {
       this.followGrid()
     })
 
-    const clicks = metronomeSounds()
+    const clicks = clickSounds(SYNTH_RATE)
     this.output.load('click-high', clicks.high)
     this.output.load('click-low', clicks.low)
     this.loadSounds()
