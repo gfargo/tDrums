@@ -30,7 +30,7 @@ import {
   songChain,
 } from '../export.js'
 import { DrumMachine, songText } from '../machine.js'
-import { getStep, patternFromText } from '../sequencer/pattern.js'
+import { getStep, patternFromText, setRowLength } from '../sequencer/pattern.js'
 import App, { SongStrip, songWindow } from '../ui/app.js'
 import { Controls } from '../ui/controls.js'
 import { helpColumns } from '../ui/help.js'
@@ -180,6 +180,44 @@ test('the song plays its patterns in order, then from the top', (t) => {
   machine.play()
   time.advance(2 * 6 - 0.5)
   t.deepEqual(drums(output), ['kick', 'kick', 'snare', 'clap', 'kick', 'kick'])
+})
+
+test('a short row repeats inside its own pattern of the song, and starts over with the next', (t) => {
+  // Pattern 2's snare row is 3 steps long: a hit every 3 steps.
+  const plain = songBank([0, 1])
+  const bank = {
+    ...plain,
+    patterns: plain.patterns.with(
+      1,
+      setRowLength(plain.patterns[1]!, SNARE, 3)
+    ),
+  }
+  const time = new FakeTime()
+  const output = new RecordingOutput(time.clock)
+  const machine = new DrumMachine({
+    output,
+    bank,
+    timers: time.timers,
+    lookahead: 0.1,
+    countIn: 0,
+  })
+  machine.toggleSong()
+  machine.play()
+  time.advance(2 * 3 - 0.5)
+  const start = output.played.find((hit) => hit.id === 'kick')!.time
+  const steps = output.played
+    .filter((hit) => hit.id === 'snare')
+    .map((hit) => Math.round((hit.time - start) / 0.125))
+  // Steps 16 to 31 are pattern 2; the song is back on pattern 1 at 32.
+  t.deepEqual(steps, [16, 19, 22, 25, 28, 31])
+  t.deepEqual(
+    chainHits(bank, [0, 1, 0])
+      .map((hits, step) =>
+        hits.some((hit) => hit.track === SNARE) ? step : -1
+      )
+      .filter((step) => step >= 0),
+    [16, 19, 22, 25, 28, 31]
+  )
 })
 
 test('the screen follows the song as each pattern is heard', (t) => {
