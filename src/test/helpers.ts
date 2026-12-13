@@ -60,6 +60,17 @@ export class FakeTime {
     this.time = end
   }
 
+  /**
+  Jump `seconds` ahead with no timer running in between, as when the
+  process is suspended: every timer comes due that much later.
+  */
+  stall(seconds: number): void {
+    this.time += seconds
+    for (const timer of this.pending.values()) {
+      timer.at += seconds
+    }
+  }
+
   get count(): number {
     return this.pending.size
   }

@@ -643,9 +643,10 @@ export const parsePattern = (value: unknown, tracks: number): Pattern => {
     ratchet?: unknown
     rowLength?: unknown
   }
+  // A whole number of steps; anything else, such as 0.5, gets the default.
   const length =
-    typeof raw.length === 'number' && raw.length > 0
-      ? Math.min(MAX_STEPS, Math.floor(raw.length))
+    Number.isSafeInteger(raw.length) && (raw.length as number) >= 1
+      ? Math.min(MAX_STEPS, raw.length as number)
       : 16
   const tracksRead =
     readGrid(raw.tracks, tracks, 0, (item): Level =>
