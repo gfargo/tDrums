@@ -93,6 +93,8 @@ The keys tDrums shares with [tPiano](https://github.com/gfargo/tPiano) and [tBan
 
 - **Sounds** lets you change each pad's level, pan, tune and decay. `←` `→` pick the setting and `,` `.` change it (`Shift`: four times as far). Each bar marks the setting's usual value with a tick: a level bar full up to the tick is 100%, and the dotted cells after it are room to boost to 150%. Tune fills out from a centre tick at 0, and pan shows the sound's place either side of the centre.
 
+  The last setting is the pad's sample. On it, `,` `.` step the pad through the WAV files in the folder you started tDrums in, one at a time, and you hear each one as you land on it; the line under the table shows the files around your choice. The first choice is `kit`, the kit's own sound, so `,` back to the start puts it back. The choice is saved with your patterns as the file's path, and exports use it. If the file has gone when tDrums starts, the pad plays the kit's sound, tDrums says so, and the column marks it with `✗` until the file is back. Files over 20 seconds are passed over.
+
 | Pads                                                          | Steps                                                           |
 | ------------------------------------------------------------- | --------------------------------------------------------------- |
 | ![The Pads screen with three pads lit](media/tdrums-pads.png) | ![The Steps screen with a trap pattern](media/tdrums-steps.png) |
@@ -101,7 +103,7 @@ The keys tDrums shares with [tPiano](https://github.com/gfargo/tPiano) and [tBan
 | ---------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | ![Recording a loop on the Dusty kit](media/tdrums-recording.png) | ![The Sounds screen with the kick tuned down](media/tdrums-sounds.png) |
 
-The line at the bottom always shows the keys for the screen you're on, and `?` swaps the screen for the full list. In narrow windows the step grid draws one column per step and Sounds shows one setting at a time. tDrums needs at least 44×18; anything smaller shows a note asking for more room while the beat keeps going.
+The line at the bottom always shows the keys for the screen you're on, and `?` swaps the screen for the full list. In narrow windows the step grid draws one column per step and Sounds shows one setting at a time; under 94 columns the sample shows on its own while you pick it. tDrums needs at least 44×18; anything smaller shows a note asking for more room while the beat keeps going.
 
 Set `NO_COLOR` to draw without colors. Hits, the cursor and the chosen setting then show in reverse video instead.
 
@@ -134,7 +136,7 @@ In song mode, `O` exports the whole song as WAV and MIDI. From the command line,
 
 ### Your own samples
 
-Point `--samples` at a folder of WAV files and tDrums uses them in place of the synthesized sounds. Files are matched to pads by name, so `kick.wav`, `bd.wav` or `BassDrum.wav` all land on the kick. Pads without a file keep the kit's own sound.
+Point `--samples` at a folder of WAV files and tDrums uses them in place of the synthesized sounds. Files are matched to pads by name, so `kick.wav`, `bd.wav` or `BassDrum.wav` all land on the kick. Pads without a file keep the kit's own sound. To put one file on one pad instead, pick it on the Sounds screen (see [Screens](#screens)); a pad's own sample wins over `--samples`.
 
 | Pad      | File names                                          |
 | -------- | --------------------------------------------------- |
@@ -173,7 +175,7 @@ Point `--samples` at a folder of WAV files and tDrums uses them in place of the 
 --force          With export: replace the file if it already exists
 ```
 
-Your eight patterns, tempo, kit and sound settings are saved to `bank.json` in your config folder (`~/.config/tdrums` on Linux, `~/Library/Application Support/tdrums` on macOS, `%APPDATA%\tdrums` on Windows) whenever you change them.
+Your eight patterns, tempo, kit and sound settings (each pad's sample included) are saved to `bank.json` in your config folder (`~/.config/tdrums` on Linux, `~/Library/Application Support/tdrums` on macOS, `%APPDATA%\tdrums` on Windows) whenever you change them.
 
 ### Settings
 
@@ -217,7 +219,7 @@ tdrums export beat.mid              # a General MIDI drum track for your DAW
 tdrums export song.wav --song       # the whole song, pattern after pattern
 ```
 
-Steps with a chance under 100 % are decided the same way on every export, so exporting a pattern twice gives the same files, and the WAV and MIDI files of one export agree; each loop of `--loops` decides afresh. Ratchets are written as their quick hits.
+Steps with a chance under 100 % are decided the same way on every export, so exporting a pattern twice gives the same files, and the WAV and MIDI files of one export agree; each loop of `--loops` decides afresh. Ratchets are written as their quick hits. A pad with its own sample exports with that sample; if the file is gone, the export uses the kit's sound and says so.
 
 Export writes `.wav` or `.mid` files only, and won't replace a file that's already there unless you add `--force`. `O` inside tDrums writes both files next to where you started it, with a new name each time.
 

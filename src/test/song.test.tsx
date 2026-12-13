@@ -9,6 +9,7 @@ import { render } from 'ink-testing-library'
 import React from 'react'
 import type { KeyPress } from '@gfargo/tsoundkit/keys'
 import { DEFAULT_TICKS_PER_BEAT } from '@gfargo/tsoundkit/midi'
+import { encodeWav } from '@gfargo/tsoundkit/wav'
 import {
   createBank,
   loadBank,
@@ -20,6 +21,7 @@ import {
 import { kitSounds } from '../drums/sounds.js'
 import { KITS } from '../drums/kits.js'
 import { PADS } from '../drums/pads.js'
+import { SYNTH_RATE } from '../drums/synth.js'
 import {
   chainHits,
   chainToMidi,
@@ -396,6 +398,42 @@ test('tdrums export --song writes the song, and says so when there is none', (t)
   t.is(empty.status, 1)
   t.regex(empty.stderr, /The song is empty/v)
   fs.rmSync(folder, { recursive: true, force: true })
+})
+
+test('tdrums export --song plays a pad its own sample', (t) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-song-pad-'))
+  t.teardown(() => {
+    fs.rmSync(folder, { recursive: true, force: true })
+  })
+  const sample = path.join(folder, 'kick.wav')
+  fs.writeFileSync(
+    sample,
+    encodeWav(new Float32Array(441).fill(0.5), SYNTH_RATE, 1)
+  )
+  const plain = songBank([0, 1])
+  const exported = (bank: Bank, name: string) => {
+    const bankFile = path.join(folder, `${name}.json`)
+    saveBank(bankFile, bank)
+    const file = path.join(folder, `${name}.wav`)
+    const result = spawnSync(
+      process.execPath,
+      [bin, 'export', file, '--song', '--bank', bankFile],
+      { encoding: 'utf8' }
+    )
+    t.is(result.status, 0, result.stderr)
+    return fs.readFileSync(file)
+  }
+
+  const withSample = exported(
+    {
+      ...plain,
+      pads: { ...plain.pads, kick: { ...plain.pads.kick, sample } },
+    },
+    'sample'
+  )
+  const kit = exported(plain, 'kit')
+  t.is(withSample.length, kit.length)
+  t.notDeepEqual(withSample, kit)
 })
 
 // On screen ----------------------------------------------------------------

@@ -1,8 +1,10 @@
+import process from 'node:process'
 import type { Key } from 'ink'
 import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
 import type { SharedAction } from '@gfargo/tsoundkit/keymap'
 import { normalizeKey, type KeyPress } from '@gfargo/tsoundkit/keys'
 import { PATTERN_SLOTS } from '../bank.js'
+import { listWavs, sampleChoices } from '../drums/pad-samples.js'
 import { PADS, trackForKey } from '../drums/pads.js'
 import type { DrumMachine } from '../machine.js'
 import { STEPS_PER_BEAT } from '../sequencer/pattern.js'
@@ -24,6 +26,11 @@ export type ControlsState = {
   readonly parameter: SoundParameter
   readonly showHelp: boolean
   readonly mode: InputMode
+  /**
+  The WAV files in the sample folder, read when the sample setting is
+  picked.
+  */
+  readonly samples: readonly string[]
 }
 
 export type ControlsOptions = {
@@ -38,6 +45,10 @@ export type ControlsOptions = {
   first.
   */
   readonly onSuspend?: () => void
+  /**
+  Where pads' samples are picked from. Defaults to the working folder.
+  */
+  readonly sampleFolder?: string
 }
 
 // Held keys that should keep going.
@@ -55,6 +66,7 @@ export class Controls {
   private readonly machine: DrumMachine
   private readonly onExport: (() => string) | undefined
   private readonly onSuspend: (() => void) | undefined
+  private readonly sampleFolder: string
   private readonly tracker: KeyTracker
   private readonly accents = new Map<string, boolean>()
 
@@ -63,16 +75,19 @@ export class Controls {
     initialView = 'pads',
     onExport,
     onSuspend,
+    sampleFolder = process.cwd(),
   }: ControlsOptions) {
     this.machine = machine
     this.onExport = onExport
     this.onSuspend = onSuspend
+    this.sampleFolder = sampleFolder
     this.state = {
       view: initialView,
       cursor: { track: 0, step: 0 },
       parameter: 'level',
       showHelp: false,
       mode: 'unknown',
+      samples: [],
     }
     this.tracker = new KeyTracker({
       onDown: (key) => {
@@ -189,6 +204,11 @@ export class Controls {
 
   private changeSound(direction: 1 | -1, press: KeyPress): void {
     const { parameter } = this.state
+    if (parameter === 'sample') {
+      this.changeSample(direction, press)
+      return
+    }
+
     const { track } = this.cursor
     const pad = PADS[track]!
     const current = this.machine.bank.pads[pad.id][parameter]
@@ -197,6 +217,51 @@ export class Controls {
       [parameter]: Math.round((current + direction * step) * 100) / 100,
     })
     this.machine.preview(track)
+  }
+
+  /**
+  Read the sample folder again, so files added since show up.
+  */
+  private readSamples(): readonly string[] {
+    const samples = listWavs(this.sampleFolder)
+    const same =
+      samples.length === this.state.samples.length &&
+      samples.every((file, index) => file === this.state.samples[index])
+    if (!same) {
+      this.set({ samples })
+    }
+
+    return this.state.samples
+  }
+
+  /**
+  Step the pad to the next (1) or previous (-1) of the kit's sound and the
+  folder's WAV files (Shift: four along), passing over files that can't be
+  used.
+  */
+  private changeSample(direction: 1 | -1, press: KeyPress): void {
+    const { machine } = this
+    const { track } = this.cursor
+    const current = machine.bank.pads[PADS[track]!.id].sample
+    const choices = sampleChoices(this.readSamples(), current)
+    const at = choices.indexOf(current)
+    let target = Math.max(
+      0,
+      Math.min(choices.length - 1, at + direction * (press.shift ? 4 : 1))
+    )
+    while (target !== at) {
+      if (machine.setPadSample(track, choices[target])) {
+        break
+      }
+
+      target += direction
+      if (target < 0 || target >= choices.length) {
+        // Nothing usable that way; the last problem stays on screen.
+        return
+      }
+    }
+
+    machine.preview(track)
   }
 
   private command(press: KeyPress): void {
@@ -319,6 +384,10 @@ export class Controls {
         const next =
           (index + (press.shift ? -1 : 1) + VIEWS.length) % VIEWS.length
         this.set({ view: VIEWS[next]! })
+        if (this.state.view === 'sounds' && this.state.parameter === 'sample') {
+          this.readSamples()
+        }
+
         break
       }
 
@@ -352,6 +421,10 @@ export class Controls {
       const next =
         (index + direction + SOUND_PARAMETERS.length) % SOUND_PARAMETERS.length
       this.set({ parameter: SOUND_PARAMETERS[next]! })
+      if (SOUND_PARAMETERS[next] === 'sample') {
+        this.readSamples()
+      }
+
       return
     }
 

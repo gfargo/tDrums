@@ -9,7 +9,7 @@ import { getStep } from '../sequencer/pattern.js'
 import App, { padsLayout } from '../ui/app.js'
 import Grid, { beatLabel, gridWidth, pageMarks, pageText } from '../ui/grid.js'
 import Pads, { padLabel, padRowText } from '../ui/pads.js'
-import { parameterText, SOUNDS_WIDTH } from '../ui/sounds.js'
+import { NUMBERS_WIDTH, parameterText, SOUNDS_WIDTH } from '../ui/sounds.js'
 import { Controls } from '../ui/controls.js'
 import { FakeTime, RecordingOutput } from './helpers.js'
 
@@ -432,8 +432,10 @@ test('sound bars mark the normal level and the centre of tune', (t) => {
   t.is(parameterText('tune', { ...pad, tune: -12 }), '████│░░░░ -12 st')
   t.is(parameterText('decay', pad), '██████████ 100%')
   t.is(parameterText('decay', { ...pad, decay: 0.5 }), '█████░░░░░  50%')
-  // Every setting still fits an 80-column window.
-  t.true(SOUNDS_WIDTH <= 78)
+  // Every number still fits an 80-column window, and the sample too in a
+  // 100-column one.
+  t.true(NUMBERS_WIDTH <= 78)
+  t.true(SOUNDS_WIDTH <= 98)
 })
 
 test('pads show their row of the pattern when there is room', (t) => {

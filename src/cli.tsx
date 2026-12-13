@@ -24,6 +24,7 @@ import {
 } from './bank.js'
 import { createWorkerKitLoader } from './drums/kit-loader.js'
 import { findKit, KITS } from './drums/kits.js'
+import { sampleProblemText, withPadSamples } from './drums/pad-samples.js'
 import {
   kitSounds,
   loadSampleDirectory,
@@ -209,8 +210,17 @@ if (cli.flags.samples !== undefined) {
   }
 }
 
-const kitFor = (current: Bank): SoundSet =>
-  samples ?? kitSounds(findKit(current.kit) ?? KITS[0]!)
+/**
+The kit (or --samples), with each pad's own sample on it. Pads whose sample
+can't be loaded keep the kit's sound.
+*/
+const soundsFor = (current: Bank) =>
+  withPadSamples(
+    samples ?? kitSounds(findKit(current.kit) ?? KITS[0]!),
+    current.pads
+  )
+
+const kitFor = (current: Bank): SoundSet => soundsFor(current).set
 
 const timestamp = () =>
   new Date()
@@ -275,9 +285,15 @@ if (cli.input[0] === 'export') {
     fail(`${file} already exists. Add --force to replace it.`)
   }
 
+  const sounds = soundsFor(bank)
+  if (sounds.problems.length > 0) {
+    console.error(sampleProblemText(sounds.problems))
+  }
+
   try {
     writeExport(file, bank, what.chain, {
       replace: cli.flags.force,
+      sounds: sounds.set,
       name: what.name,
     })
   } catch (error) {
@@ -428,6 +444,9 @@ const machine = new DrumMachine({
   },
 })
 latestBank = machine.bank
+if (machine.sampleNotice !== undefined) {
+  notices.push(machine.sampleNotice)
+}
 
 output.onProblem = (message) => {
   machine.showMessage(message, 30)
@@ -483,6 +502,7 @@ const app = render(
     outputKind={output.kind}
     initialView={initialView}
     notice={notices.length > 0 ? notices.join('\n') : undefined}
+    sampleFolder={process.cwd()}
     onExport={onExport}
   />,
   {

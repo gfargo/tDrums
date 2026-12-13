@@ -8,6 +8,8 @@ import React, {
 import type { InputMode } from '@gfargo/tsoundkit/key-tracker'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
+import { sampleChoices } from '../drums/pad-samples.js'
+import { PADS } from '../drums/pads.js'
 import type { DrumMachine, MachineState } from '../machine.js'
 import {
   getStep,
@@ -21,7 +23,7 @@ import Grid, { gridWidth, PageStrip, pageText } from './grid.js'
 import Help from './help.js'
 import Pads from './pads.js'
 import { splitInput } from './split-input.js'
-import Sounds, { SOUNDS_WIDTH } from './sounds.js'
+import Sounds, { NUMBERS_WIDTH, SOUNDS_WIDTH } from './sounds.js'
 
 export type { View } from './controls.js'
 
@@ -51,6 +53,10 @@ export type AppProps = {
   How long the start-up notice stays, in seconds. Any key clears it sooner.
   */
   readonly noticeSeconds?: number
+  /**
+  Where pads' samples are picked from. Defaults to the working folder.
+  */
+  readonly sampleFolder?: string
 }
 
 const modeText: Record<InputMode, string> = {
@@ -67,6 +73,7 @@ export default function App({
   onExport,
   notice,
   noticeSeconds = 10,
+  sampleFolder,
 }: AppProps) {
   const state = useSyncExternalStore(machine.subscribe, machine.getState)
   const { suspendTerminal } = useApp()
@@ -76,6 +83,7 @@ export default function App({
         machine,
         initialView,
         onExport,
+        sampleFolder,
         onSuspend() {
           suspendToShell(suspendTerminal).catch((error: unknown) => {
             machine.showMessage(
@@ -90,10 +98,8 @@ export default function App({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [machine]
   )
-  const { view, cursor, parameter, showHelp, mode } = useSyncExternalStore(
-    controls.subscribe,
-    controls.getState
-  )
+  const { view, cursor, parameter, showHelp, mode, samples } =
+    useSyncExternalStore(controls.subscribe, controls.getState)
   const { columns, rows } = useWindowSize()
 
   useEffect(
@@ -235,7 +241,14 @@ export default function App({
           parameter={parameter}
           active={state.active}
           kitName={state.kitName}
-          compact={inner < SOUNDS_WIDTH}
+          missing={state.missingSamples}
+          choices={sampleChoices(
+            samples,
+            bank.pads[PADS[cursor.track]!.id].sample
+          )}
+          width={inner}
+          compact={inner < NUMBERS_WIDTH}
+          noSampleColumn={inner < SOUNDS_WIDTH}
           short={height < 19}
         />
       )

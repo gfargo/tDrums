@@ -34,6 +34,10 @@ export type PadSettings = {
   */
   decay: number
   mute: boolean
+  /**
+  A WAV file the pad plays in place of the kit's sound (a full path).
+  */
+  sample?: string
 }
 
 export const defaultPadSettings = (id: PadId): PadSettings => {

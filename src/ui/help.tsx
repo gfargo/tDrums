@@ -52,7 +52,7 @@ export const HELP_SECTIONS: ReadonlyArray<
     'Screens',
     [
       ['Tab  Shift+Tab', 'next / previous screen'],
-      [', .', 'sound value (Shift: ×4)'],
+      [', .', 'sound value or sample (Shift: ×4)'],
       shared('exportMidi'),
       shared('silence'),
       shared('help'),
