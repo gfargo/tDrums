@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.9.0](https://github.com/gfargo/tDrums/compare/v0.8.0...v0.9.0) (2026-12-13)
+
+
+### 🌟 New Features
+
+* the sample picker marks files it can't use and says why ([0885cea](https://github.com/gfargo/tDrums/commit/0885cea3a4fd8de0e8d6af56c3ecfd8f0053e3fc))
+
+
+### 🐞 Bug Fixes
+
+* help labels fit in full at 80 columns ([3ed1226](https://github.com/gfargo/tDrums/commit/3ed1226af902f092a6d9c4a44820e2b4a3a722ab))
+* lengthening a pattern keeps a longer row's own steps ([2dc321d](https://github.com/gfargo/tDrums/commit/2dc321d91d749937ef8537f56edcffb69d561844))
+* picker reasons, help labels at 80 columns, small leftovers ([73ba073](https://github.com/gfargo/tDrums/commit/73ba07323d9f68d43ec974abc063b0eb5c51d6e1))
+* shortening the song while it plays goes back to the top ([ac59287](https://github.com/gfargo/tDrums/commit/ac592878c097a4245e13c15509f28ca3179ffef1))
+* small leftovers in export, --song and the readme ([b091d78](https://github.com/gfargo/tDrums/commit/b091d783ad749df17d4c21a2c055d5620a900fb9))
+* song mode, row lengths and the sample picker ([7630c97](https://github.com/gfargo/tDrums/commit/7630c970544081fadcbcbf6a4716d41ce99572f0))
+* the sample picker passes over long WAVs at once and keeps few in memory ([2b36ada](https://github.com/gfargo/tDrums/commit/2b36ada141d332f9210e15a1779e39197dc6b622))
+
 ## [0.8.0](https://github.com/gfargo/tDrums/compare/v0.7.0...v0.8.0) (2026-12-13)
 
 
