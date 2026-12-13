@@ -20,13 +20,18 @@ import {
   clearTrack,
   createPattern,
   cycleStep,
+  euclidean,
   extendPattern,
+  fillEuclidean,
   getStep,
+  hitCount,
   isEmpty,
   parsePattern,
+  pasteTrack,
   patternFromText,
   setLength,
   setStep,
+  shiftTrack,
   toggleStep,
 } from '../sequencer/pattern.js'
 import { clampSwing, clampTempo, Transport } from '../sequencer/transport.js'
@@ -432,4 +437,61 @@ test('a MIDI export ends at the end of the pattern, not the last note', (t) => {
     midi.notes.map((note) => note.tick),
     [0, 16 * 24]
   )
+})
+
+const rowString = (
+  pattern: ReturnType<typeof createPattern>,
+  track: number,
+  steps = pattern.length
+) =>
+  pattern.tracks[track]!.slice(0, steps)
+    .map((level) => ['.', 'o', 'x', 'X'][level])
+    .join('')
+
+test('shifting a row wraps round the pattern and keeps hidden steps', (t) => {
+  let pattern = patternFromText(2, { 0: 'X.x.o...' })
+  pattern = setStep(pattern, 0, 9, 2)
+  const right = shiftTrack(pattern, 0, 1)
+  t.is(rowString(right, 0), '.X.x.o..')
+  t.is(getStep(right, 0, 9), 2)
+  const left = shiftTrack(pattern, 0, -1)
+  t.is(rowString(left, 0), '.x.o...X')
+  t.is(rowString(shiftTrack(left, 0, 1), 0), 'X.x.o...')
+  // Other rows and a whole turn change nothing.
+  t.is(right.tracks[1], pattern.tracks[1])
+  t.is(shiftTrack(pattern, 0, 8), pattern)
+  t.is(shiftTrack(pattern, 5, 1), pattern)
+})
+
+test('a pasted row repeats to fill a longer pattern', (t) => {
+  const pattern = createPattern(2, 16)
+  const pasted = pasteTrack(pattern, 1, [2, 0, 0, 3])
+  t.is(rowString(pasted, 1), 'x..Xx..Xx..Xx..X')
+  t.is(getStep(pasted, 1, 63), 3)
+  t.is(pasted.tracks[0], pattern.tracks[0])
+  t.is(pasteTrack(pattern, 1, []), pattern)
+  t.is(pasteTrack(pasted, 1, [2, 0, 0, 3]), pasted)
+})
+
+test('Euclidean rhythms spread hits as evenly as they go', (t) => {
+  const text = (hits: number, length: number) =>
+    euclidean(hits, length)
+      .map((hit) => (hit ? 'x' : '.'))
+      .join('')
+  t.is(text(3, 8), 'x..x..x.')
+  t.is(text(4, 16), 'x...x...x...x...')
+  t.is(text(5, 8), 'x.x.xx.x')
+  t.is(text(0, 8), '........')
+  t.is(text(9, 8), 'xxxxxxxx')
+  t.is(text(1, 12), 'x...........')
+})
+
+test('a Euclidean fill replaces the row within the pattern length', (t) => {
+  let pattern = patternFromText(1, { 0: 'XoX.....' })
+  pattern = setStep(pattern, 0, 12, 3)
+  t.is(hitCount(pattern, 0), 3)
+  const filled = fillEuclidean(pattern, 0, 3)
+  t.is(rowString(filled, 0), 'x..x..x.')
+  t.is(getStep(filled, 0, 12), 3)
+  t.is(hitCount(fillEuclidean(pattern, 0, 0), 0), 0)
 })

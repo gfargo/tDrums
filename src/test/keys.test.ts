@@ -183,3 +183,73 @@ test('the help lists the shared keys from the key map', (t) => {
   t.true(has('?, /', 'this help'))
   t.true(rows.some(([key]) => key === 'G  B  N'))
 })
+
+test('< and > shift the row on the Steps screen, and U puts it back', (t) => {
+  const { machine, controls } = setup('steps')
+  const row = () => machine.currentPattern.tracks[0]!.slice(0, 16)
+  const before = row()
+  controls.handle(press('.', { shift: true }))
+  t.deepEqual(row(), [before.at(-1), ...before.slice(0, -1)])
+  controls.handle(press(',', { shift: true }))
+  controls.handle(press(',', { shift: true }))
+  t.deepEqual(row(), [...before.slice(1), before[0]])
+  for (let undo = 0; undo < 3; undo++) {
+    controls.handle(press('u'))
+  }
+
+  t.deepEqual(row(), before)
+  // Elsewhere Shift still means what it did: a bigger change on Sounds.
+  controls.handle(named('tab'))
+  controls.handle(press('.', { shift: true }))
+  t.deepEqual(row(), before)
+  t.is(machine.bank.pads.kick.level, 1.2)
+})
+
+test('Shift+P copies a row and P pastes it onto another', (t) => {
+  const { machine, controls } = setup('steps')
+  controls.handle(press('p'))
+  t.is(machine.getState().message, 'Nothing copied yet (Shift+P copies a row)')
+  const kick = machine.currentPattern.tracks[0]!.slice(0, 16)
+  controls.handle(press('p', { shift: true }))
+  t.is(machine.getState().message, 'Copied the Kick row (P pastes it)')
+  controls.handle(named('down'))
+  controls.handle(press('p'))
+  t.deepEqual(machine.currentPattern.tracks[1]!.slice(0, 16), kick)
+  t.is(machine.getState().message, 'Pasted the Kick row onto Snare (u to undo)')
+  // The copy survives a pattern switch, so a row can go to another pattern.
+  controls.handle(press('2'))
+  controls.handle(press('p'))
+  t.deepEqual(machine.currentPattern.tracks[1]!.slice(0, 16), kick)
+  controls.handle(press('u'))
+  t.notDeepEqual(machine.currentPattern.tracks[1]!.slice(0, 16), kick)
+})
+
+test('H spreads one more hit evenly over the row, Shift+H one fewer', (t) => {
+  const { machine, controls } = setup('steps')
+  controls.handle(press('\\'))
+  const row = () =>
+    machine.currentPattern.tracks[0]!.slice(0, 16)
+      .map((level) => (level > 0 ? 'x' : '.'))
+      .join('')
+  controls.handle(press('h'))
+  controls.handle(press('h'))
+  controls.handle(press('h'))
+  t.is(row(), 'x.....x....x....')
+  t.is(machine.getState().message, 'Kick: 3 hits spread over 16 steps')
+  controls.handle(press('h'))
+  t.is(row(), 'x...x...x...x...')
+  controls.handle(press('h', { shift: true }))
+  t.is(row(), 'x.....x....x....')
+  controls.handle(press('u'))
+  t.is(row(), 'x...x...x...x...')
+})
+
+test('the help lists the row tools', (t) => {
+  const rows = HELP_SECTIONS.flatMap(([, keys]) => keys)
+  for (const key of ['< >', 'Shift+P  P', 'H  Shift+H']) {
+    t.true(
+      rows.some(([keys]) => keys === key),
+      `${key} is in the help`
+    )
+  }
+})

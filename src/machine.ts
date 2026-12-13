@@ -21,9 +21,13 @@ import {
   clearTrack,
   cycleStep,
   extendPattern,
+  fillEuclidean,
   getStep,
+  hitCount,
   LENGTHS,
+  pasteTrack,
   setStep,
+  shiftTrack,
   STEPS_PER_BEAT,
   toggleStep,
   type Level,
@@ -193,6 +197,8 @@ export class DrumMachine {
   private readonly countInWhenOn: number
   private readonly taps = new TapTempo({ min: MIN_TEMPO, max: MAX_TEMPO })
   private messageTimer: unknown
+  // The row Shift+P copied, for P to paste. Not saved.
+  private copiedRow: { track: number; steps: readonly Level[] } | undefined
   private disposed = false
 
   constructor(options: MachineOptions) {
@@ -530,6 +536,61 @@ export class DrumMachine {
 
   clearTrack(track: number): void {
     this.editPattern((pattern) => clearTrack(pattern, track))
+  }
+
+  /**
+  Move a row a step later (1) or earlier (-1), wrapping round the pattern.
+  */
+  shiftTrack(track: number, by: 1 | -1): void {
+    this.editPattern((pattern) => shiftTrack(pattern, track, by))
+  }
+
+  /**
+  Keep a copy of a row's steps for `pasteTrack`.
+  */
+  copyTrack(track: number): void {
+    const pattern = this.currentPattern
+    this.copiedRow = {
+      track,
+      steps: pattern.tracks[track]!.slice(0, pattern.length),
+    }
+    this.showMessage(`Copied the ${PADS[track]!.name} row (P pastes it)`)
+  }
+
+  /**
+  Put the copied row on a track, repeating it to fit this pattern.
+  */
+  pasteTrack(track: number): void {
+    const copied = this.copiedRow
+    if (copied === undefined) {
+      this.showMessage('Nothing copied yet (Shift+P copies a row)')
+      return
+    }
+
+    this.editPattern((pattern) => pasteTrack(pattern, track, copied.steps))
+    const from = PADS[copied.track]!.name
+    const to = PADS[track]!.name
+    this.showMessage(
+      from === to
+        ? `Pasted the ${from} row (u to undo)`
+        : `Pasted the ${from} row onto ${to} (u to undo)`
+    )
+  }
+
+  /**
+  Spread one more (1) or one fewer (-1) hit than the row has evenly over
+  the pattern: a Euclidean rhythm.
+  */
+  spreadHits(track: number, change: 1 | -1): void {
+    const { length } = this.currentPattern
+    const hits = Math.max(
+      0,
+      Math.min(length, hitCount(this.currentPattern, track) + change)
+    )
+    this.editPattern((pattern) => fillEuclidean(pattern, track, hits))
+    this.showMessage(
+      `${PADS[track]!.name}: ${plural(hits, 'hit')} spread over ${length} steps`
+    )
   }
 
   /**
