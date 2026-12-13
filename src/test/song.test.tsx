@@ -322,6 +322,41 @@ test('emptying the song while it plays loops the pattern playing', (t) => {
   t.deepEqual(drums(output), ['kick', 'kick', 'kick'])
 })
 
+test('shortening the song past the pattern playing goes back to the top when it ends', (t) => {
+  const { machine, output, time } = setup([0, 1, 2])
+  const controls = new Controls({ machine })
+  machine.toggleSong()
+  machine.play()
+  time.advance(4.5)
+  t.is(machine.getState().songPosition, 2)
+  controls.handle(press('j', { shift: true }))
+  t.deepEqual(machine.bank.song, [0, 1])
+  // The clap pattern is no longer in the song: nothing is marked.
+  t.is(machine.getState().songPosition, undefined)
+  time.advance(1)
+  t.is(machine.getState().songPosition, undefined)
+  time.advance(1)
+  t.deepEqual(drums(output), ['kick', 'snare', 'clap', 'kick'])
+  t.is(machine.getState().songPosition, 0)
+})
+
+test('undo that shortens the song while it plays goes back to the top too', (t) => {
+  const { machine, output, time } = setup([0, 1, 2])
+  machine.toggleSong()
+  machine.play()
+  time.advance(4.5)
+  machine.addToSong()
+  t.deepEqual(machine.bank.song, [0, 1, 2, 2])
+  time.advance(2)
+  t.is(machine.getState().songPosition, 3)
+  machine.undo()
+  t.deepEqual(machine.bank.song, [0, 1, 2])
+  t.is(machine.getState().songPosition, undefined)
+  time.advance(2)
+  t.deepEqual(drums(output), ['kick', 'snare', 'clap', 'clap', 'kick'])
+  t.is(machine.getState().songPosition, 0)
+})
+
 // Exporting it -------------------------------------------------------------
 
 test('a song exports its patterns one after another, loops times through', (t) => {

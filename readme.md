@@ -121,7 +121,7 @@ Press `?` at any time for the full list of keys:
 
 A song is a chain of patterns played in order, such as `1 1 2 3`, then from the top. Pick a pattern with `1`–`8` and press `J` to add it to the end of the song; `Shift+J` takes the last one off and `Shift+K` clears the song (`U` undoes any of them). The song is saved with your patterns, up to 32 of them.
 
-Once there's a song, a strip under the pattern line shows it (beside the screen names in shorter windows). `K` turns song mode on: the header shows `song`, `Space` plays the song from the top, and the strip marks the pattern being heard while the screen follows it. Turned on while a pattern plays, the song starts when that pattern ends. `K` again, or picking a pattern with `1`–`8`, goes back to looping one pattern. Recording in song mode writes into whichever pattern is playing.
+Once there's a song, a strip under the pattern line shows it (beside the screen names in shorter windows). `K` turns song mode on: the header shows `song`, `Space` plays the song from the top, and the strip marks the pattern being heard while the screen follows it. Turned on while a pattern plays, the song starts when that pattern ends. If you take the pattern playing out of the song, it plays to its end unmarked and the song goes on from the top. `K` again, or picking a pattern with `1`–`8`, goes back to looping one pattern. Recording in song mode writes into whichever pattern is playing.
 
 In song mode, `O` exports the whole song as WAV and MIDI. From the command line, `tdrums export song.wav --song` does the same, `--loops` times through.
 
