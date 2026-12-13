@@ -1,4 +1,5 @@
 import { realTimers, type Timers } from '@gfargo/tsoundkit/stream'
+import { TapTempo } from '@gfargo/tsoundkit/tempo'
 import { UndoHistory } from '@gfargo/tsoundkit/undo'
 import type { AudioOutput } from './audio/output.js'
 import { PATTERN_SLOTS, type Bank } from './bank.js'
@@ -28,7 +29,13 @@ import {
   type Level,
   type Pattern,
 } from './sequencer/pattern.js'
-import { clampSwing, clampTempo, Transport } from './sequencer/transport.js'
+import {
+  clampSwing,
+  clampTempo,
+  MAX_TEMPO,
+  MIN_TEMPO,
+  Transport,
+} from './sequencer/transport.js'
 import { alignBar, syncedStart, syncStatus, type BeatLink } from './sync.js'
 
 export type MachineState = {
@@ -184,7 +191,7 @@ export class DrumMachine {
   private takeStart: number | undefined
   // What the count-in key turns back on.
   private readonly countInWhenOn: number
-  private taps: number[] = []
+  private readonly taps = new TapTempo({ min: MIN_TEMPO, max: MAX_TEMPO })
   private messageTimer: unknown
   private disposed = false
 
@@ -438,16 +445,13 @@ export class DrumMachine {
   Set the tempo from the last few taps.
   */
   tapTempo(): void {
-    const now = this.output.now()
-    this.taps = [...this.taps.filter((tap) => now - tap < 2), now].slice(-5)
-    if (this.taps.length < 2) {
+    const tempo = this.taps.tap(this.output.now())
+    if (tempo === undefined) {
       this.showMessage('Tap again to set the tempo')
       return
     }
 
-    const gaps = this.taps.slice(1).map((tap, index) => tap - this.taps[index]!)
-    const average = gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length
-    this.setTempo(Math.round(60 / average))
+    this.setTempo(tempo)
   }
 
   setSwing(swing: number): void {

@@ -268,6 +268,35 @@ test('tempo, swing and tap tempo stay in range', (t) => {
   t.is(machine.bank.swing, 50)
 })
 
+test('tap tempo starts over after a pause and keeps to the tempo range', (t) => {
+  const { machine, time } = setup()
+  machine.tapTempo()
+  t.is(machine.getState().message, 'Tap again to set the tempo')
+  time.advance(0.6)
+  machine.tapTempo()
+  t.is(machine.bank.tempo, 100)
+  // A long pause starts the count again rather than dragging the tempo down.
+  time.advance(4)
+  machine.tapTempo()
+  t.is(machine.bank.tempo, 100)
+  time.advance(0.25)
+  machine.tapTempo()
+  t.is(machine.bank.tempo, 240)
+  // Taps faster than 300 BPM give the top of the range.
+  for (let tap = 0; tap < 6; tap++) {
+    time.advance(0.1)
+    machine.tapTempo()
+  }
+
+  t.is(machine.bank.tempo, 300)
+  // And slower than 30 BPM the bottom, while still close enough to count.
+  time.advance(5)
+  machine.tapTempo()
+  time.advance(2.2)
+  machine.tapTempo()
+  t.is(machine.bank.tempo, 30)
+})
+
 test('pattern length steps through the choices', (t) => {
   const { machine } = setup((bank) => ({
     ...bank,
