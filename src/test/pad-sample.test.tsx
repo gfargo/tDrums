@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -13,8 +14,10 @@ import {
   listWavs,
   loadPadSample,
   MAX_SAMPLE_SECONDS,
+  SAMPLE_CACHE_SIZE,
   sampleChoices,
   sampleProblemText,
+  wavSeconds,
   withPadSamples,
 } from '../drums/pad-samples.js'
 import { PADS } from '../drums/pads.js'
@@ -110,6 +113,77 @@ test('a pad sample is resampled to the synth rate, and bad files say why', (t) =
   t.throws(() => loadPadSample(path.join(directory, 'text.wav')))
   const long = write('song.wav', 8000 * (MAX_SAMPLE_SECONDS + 1), 8000)
   t.throws(() => loadPadSample(long), { message: /longer than/v })
+})
+
+/**
+A WAV header and `bytes` of data, in an encoding tDrums can't decode, so a
+file is only refused for its length if the header is read first.
+*/
+const adpcmWav = (rate: number, bytes: number) => {
+  const file = Buffer.alloc(44 + bytes)
+  file.write('RIFF', 0, 'latin1')
+  file.writeUInt32LE(36 + bytes, 4)
+  file.write('WAVEfmt ', 8, 'latin1')
+  file.writeUInt32LE(16, 16)
+  file.writeUInt16LE(2, 20)
+  file.writeUInt16LE(1, 22)
+  file.writeUInt32LE(rate, 24)
+  file.writeUInt32LE(rate, 28)
+  file.writeUInt16LE(1, 32)
+  file.writeUInt16LE(8, 34)
+  file.write('data', 36, 'latin1')
+  file.writeUInt32LE(bytes, 40)
+  return file
+}
+
+test('a long WAV is turned down from its header, before it is decoded', (t) => {
+  const { directory, write } = sampleFolder(t)
+  const long = path.join(directory, 'long.wav')
+  fs.writeFileSync(long, adpcmWav(8000, 8000 * (MAX_SAMPLE_SECONDS + 1)))
+  t.throws(() => loadPadSample(long), { message: /longer than/v })
+  const short = path.join(directory, 'short.wav')
+  fs.writeFileSync(short, adpcmWav(8000, 8000))
+  t.throws(() => loadPadSample(short), { message: /unsupported/v })
+  t.is(wavSeconds(write('half.wav', 11_025)), 0.5)
+  const stereo = path.join(directory, 'stereo.wav')
+  fs.writeFileSync(stereo, encodeWav(new Float32Array(8000).fill(0.1), 4000, 2))
+  t.is(wavSeconds(stereo), 1)
+  // A file cut short is as long as what it holds.
+  const cut = path.join(directory, 'cut.wav')
+  fs.writeFileSync(cut, adpcmWav(8000, 8000 * 30).subarray(0, 44 + 4000))
+  t.is(wavSeconds(cut), 0.5)
+  t.throws(() => wavSeconds(path.join(directory, 'gone.wav')))
+})
+
+test('a file that cannot be used is passed over from memory until it changes', (t) => {
+  const { directory, write } = sampleFolder(t)
+  const file = path.join(directory, 'later.wav')
+  const good = fs.readFileSync(write('good.wav', 100))
+  fs.writeFileSync(file, Buffer.alloc(good.length, 1))
+  const mtime = new Date(2026, 0, 1)
+  fs.utimesSync(file, mtime, mtime)
+  t.throws(() => loadPadSample(file))
+  // Same size and time: the answer is remembered, the file isn't read again.
+  fs.writeFileSync(file, good)
+  fs.utimesSync(file, mtime, mtime)
+  t.throws(() => loadPadSample(file))
+  fs.utimesSync(file, mtime, new Date(2026, 0, 2))
+  t.is(loadPadSample(file).length, Math.round((100 * SYNTH_RATE) / 22_050))
+})
+
+test('only the last few files stay in memory', (t) => {
+  const { write } = sampleFolder(t)
+  const first = write('first.wav', 100)
+  const sound = loadPadSample(first)
+  t.is(loadPadSample(first), sound)
+  let last = ''
+  for (let index = 0; index < SAMPLE_CACHE_SIZE; index++) {
+    last = write(`other-${index}.wav`, 100 + index)
+    loadPadSample(last)
+  }
+
+  t.is(loadPadSample(last), loadPadSample(last))
+  t.not(loadPadSample(first), sound)
 })
 
 test('the bank keeps a pad sample and reads it back', (t) => {

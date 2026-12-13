@@ -610,6 +610,7 @@ export class DrumMachine {
     }
 
     this.updateBank({ ...this.bank, song: song.slice(0, -1) })
+    this.keepSongPlace()
     this.showMessage(
       this.bank.song.length > 0
         ? `Song: ${songText(this.bank.song)}`
@@ -624,6 +625,7 @@ export class DrumMachine {
     }
 
     this.updateBank({ ...this.bank, song: [] })
+    this.keepSongPlace()
     this.showMessage('Cleared the song (u to undo)')
   }
 
@@ -1187,14 +1189,20 @@ export class DrumMachine {
           takeBar = Math.floor((index - this.takeStart) / STEPS_PER_BAR) + 1
         }
 
+        // Steps already on their way keep no mark the song has lost.
+        const place =
+          songPosition !== undefined &&
+          this.bank.song[songPosition] === patternIndex
+            ? songPosition
+            : undefined
         this.set({
           step,
           playingPattern: patternIndex,
           countingIn: undefined,
           takeBar,
-          songPosition,
+          songPosition: place,
           // The song shows each pattern as it's heard.
-          ...(songPosition !== undefined &&
+          ...(place !== undefined &&
             this.bank.current !== patternIndex && {
               bank: { ...this.bank, current: patternIndex },
             }),
@@ -1484,7 +1492,27 @@ export class DrumMachine {
     }
     this.set({ bank })
     this.onBankChange(bank)
+    this.keepSongPlace()
     this.loadSounds()
+  }
+
+  /**
+  After the song changes while it plays: if the pattern heard is no longer
+  at its place in the song, it plays out unmarked and the song goes on from
+  the top.
+  */
+  private keepSongPlace(): void {
+    if (
+      this.songIndex < 0 ||
+      this.bank.song[this.songIndex] === this.schedulingPattern
+    ) {
+      return
+    }
+
+    this.songIndex = -1
+    if (this.state.songPosition !== undefined) {
+      this.set({ songPosition: undefined })
+    }
   }
 
   private clearPending(): void {
