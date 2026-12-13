@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.7.0](https://github.com/gfargo/tDrums/compare/v0.6.0...v0.7.0) (2026-12-13)
+
+
+### 🌟 New Features
+
+* measure the output latency with --calibrate ([a498748](https://github.com/gfargo/tDrums/commit/a49874813ac2f534891776341fc55cde4aeb788e))
+* per-step chance and ratchets ([c022fb3](https://github.com/gfargo/tDrums/commit/c022fb3c2ff8dd6a0cb90e1a89f4eb7690b320fe))
+* per-step chance and ratchets ([5c9fa28](https://github.com/gfargo/tDrums/commit/5c9fa2815499927bfed6ab5afe10a83153aeec55))
+* read defaults from a settings file ([ea2b764](https://github.com/gfargo/tDrums/commit/ea2b764cfbb73ebeb227ac49bb5b4860b2152632))
+* shift, copy, paste and Euclidean fill for a row ([b7d2cef](https://github.com/gfargo/tDrums/commit/b7d2cefb79d28722c273e0e161c90e4e83a91877))
+* shift, copy, paste and Euclidean fill for a row ([ce4e694](https://github.com/gfargo/tDrums/commit/ce4e6940d19b888b5cf8a136f1e487c6d0ff58f9))
+* use the shared key map, keeping tDrums's own keys ([d1a5479](https://github.com/gfargo/tDrums/commit/d1a547925cf47185a0dd0453f6fafc8e8271d0d8))
+
+
+### 🐞 Bug Fixes
+
+* carry chance and ratchets with shifted and pasted rows ([e20644f](https://github.com/gfargo/tDrums/commit/e20644f05d00313229cd3f39a8c1b3185daefa50))
+
+
+### 📦 Code Refactoring
+
+* tap the tempo with tSoundKit's TapTempo ([70b1fea](https://github.com/gfargo/tDrums/commit/70b1fea9b163410d2b2f82168fbbc35a1ff5706e))
+* use the shared tSoundKit tools ([75f87a6](https://github.com/gfargo/tDrums/commit/75f87a63e77e8e44b22c2e8769ba58a5f72fc942))
+* write MIDI files with tSoundKit's encoder ([49c06ff](https://github.com/gfargo/tDrums/commit/49c06ffd88c4cbb308c94fb8678ec52c1553fd29))
+
 ## [0.6.0](https://github.com/gfargo/tDrums/compare/v0.5.0...v0.6.0) (2026-12-12)
 
 
