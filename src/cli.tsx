@@ -16,10 +16,10 @@ import React from 'react'
 import { openOutput } from './audio/output.js'
 import { Calibration } from './calibrate.js'
 import {
+  bankSaver,
   defaultBankPath,
   loadBank,
   PATTERN_SLOTS,
-  saveBank,
   type Bank,
 } from './bank.js'
 import { createWorkerKitLoader } from './drums/kit-loader.js'
@@ -359,24 +359,19 @@ if (output.kind !== 'stream' && problems.length > 0) {
   notices.push(`Sound: ${problems.join('; ')}`)
 }
 
-let saveTimer: NodeJS.Timeout | undefined
 let latestBank = bank
-let saveProblem: string | undefined
+const saveProblem = (error: Error) =>
+  `Couldn't save patterns to ${bankFile}: ${error.message}`
 // Replaced once the machine exists, to show the problem on screen.
 let showSaveProblem = (_message: string): void => undefined
-const save = (): boolean => {
-  clearTimeout(saveTimer)
-  saveTimer = undefined
-  try {
-    saveBank(bankFile, latestBank)
-    saveProblem = undefined
-    return true
-  } catch (error) {
-    saveProblem = `Couldn't save patterns to ${bankFile}: ${(error as Error).message}`
-    showSaveProblem(saveProblem)
-    return false
-  }
-}
+// Saves a moment after a change, and on quit.
+const saver = bankSaver({
+  file: bankFile,
+  bank: () => latestBank,
+  onError(error) {
+    showSaveProblem(saveProblem(error))
+  },
+})
 
 const kitLoader = createWorkerKitLoader()
 const machine = new DrumMachine({
@@ -389,10 +384,7 @@ const machine = new DrumMachine({
   sync: link,
   onBankChange(next) {
     latestBank = next
-    clearTimeout(saveTimer)
-    saveTimer = setTimeout(() => {
-      save()
-    }, 800)
+    saver.change()
   },
 })
 latestBank = machine.bank
@@ -471,12 +463,14 @@ const shutDown = (): boolean => {
   kitLoader.close()
   machine.dispose()
   output.close()
-  if (save()) {
+  saver.close()
+  const { problem } = saver
+  if (problem === undefined) {
     return true
   }
 
   try {
-    console.error(saveProblem)
+    console.error(saveProblem(problem))
   } catch {
     // The terminal may already be gone.
   }

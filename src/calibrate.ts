@@ -3,9 +3,10 @@ import {
   measureLatency,
   type LatencyMeasurement,
 } from '@gfargo/tsoundkit/calibrate'
+import { clickSounds } from '@gfargo/tsoundkit/click'
 import { realTimers, type Timers } from '@gfargo/tsoundkit/stream'
 import type { AudioOutput } from './audio/output.js'
-import { metronomeSounds } from './drums/sounds.js'
+import { SYNTH_RATE } from './drums/synth.js'
 
 export { MIN_CALIBRATION_TAPS } from '@gfargo/tsoundkit/calibrate'
 
@@ -71,7 +72,7 @@ export class Calibration {
     this.output = output
     this.timers = timers
     this.save = save
-    const clicks = metronomeSounds()
+    const clicks = clickSounds(SYNTH_RATE)
     output.load('click-high', clicks.high)
     output.load('click-low', clicks.low)
   }
