@@ -62,6 +62,9 @@ Hold `Shift` while you hit a pad for an accent.
 | `.` / `,`                          | Switch a step on or off / cycle accent and ghost notes       |
 | `;` / `'` (`Shift`: back)          | A step's chance (100, 75, 50, 25 %) / ratchet (1 to 4 hits)  |
 | `L` / `Shift+L`                    | Longer / shorter pattern (8 to 64 steps)                     |
+| `<` / `>`                          | Shift the row a step earlier / later (Steps screen)          |
+| `Shift+P` / `P`                    | Copy the row / paste it onto the row under the cursor        |
+| `H` / `Shift+H`                    | Spread one more / one fewer hit evenly over the row          |
 | `M` / `Backspace` or `\`           | Mute the row / clear the row (the whole pattern in Pads)     |
 | `U` / `Y`                          | Undo / redo (a whole recording take at a time)               |
 | `Shift+U`                          | Take back the last recorded hit, one hit at a time           |
@@ -79,6 +82,8 @@ The keys tDrums shares with [tPiano](https://github.com/gfargo/tPiano) and [tBan
 - **Steps** is the step sequencer: one row per pad, one column per sixteenth note. Steps can be off, ghost notes, normal or accented. A pattern longer than the window shows a page at a time, following the cursor: the pattern line says which steps are on screen (`steps 17–32 of 64`), and the marks in the grid's corner show the page you're on (`▫▪▫▫`) and, while playing, the page the playhead is on (`▸`). The Pads screen follows the playhead instead.
 
   Each step can also have a chance and a ratchet. `;` steps the chance through 100, 75, 50 and 25 %, so a step plays every time or only some of the time and the pattern varies from bar to bar. `'` steps the ratchet through 1 to 4 quick hits spread evenly through the step, for rolls without using more steps. `Shift` goes the other way, and either key switches an empty step on. The grid marks them in the step's cell: `▓½` plays half the time, `▓3` plays three quick hits, and `¼2` is both. Narrow grids have one column a step, so they show the ratchet (`3`) over the chance (`½`). Switching a step off clears both, and they're saved with the pattern.
+
+  On the Steps screen `<` and `>` move the row a step earlier or later, wrapping round the end of the pattern, so a groove can be pushed off the beat without re-entering it. `Shift+P` copies the row and `P` pastes it onto the row under the cursor, in this pattern or another one (a short row repeats to fill a longer pattern). `H` spreads one more hit than the row has as evenly as it can over the pattern (a Euclidean rhythm: three hits in eight steps is `x..x..x.`), and `Shift+H` one fewer; `P` and `H` work on the chosen pad's row on any screen. `U` undoes each of them.
 
 - **Sounds** lets you change each pad's level, pan, tune and decay. `←` `→` pick the setting and `,` `.` change it (`Shift`: four times as far). Each bar marks the setting's usual value with a tick: a level bar full up to the tick is 100%, and the dotted cells after it are room to boost to 150%. Tune fills out from a centre tick at 0, and pan shows the sound's place either side of the centre.
 

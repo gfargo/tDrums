@@ -292,6 +292,109 @@ export const clearTrack = (pattern: Pattern, track: number): Pattern => {
   }
 }
 
+const replaceRow = (
+  pattern: Pattern,
+  track: number,
+  next: readonly Level[]
+): Pattern =>
+  next.every((level, step) => level === pattern.tracks[track]![step])
+    ? pattern
+    : {
+        ...pattern,
+        tracks: pattern.tracks.map((row, index) =>
+          index === track ? next : row
+        ),
+      }
+
+/**
+Move a row's steps by `by` steps (negative: earlier), wrapping round the
+pattern's length. Steps past the length stay where they are.
+*/
+export const shiftTrack = (
+  pattern: Pattern,
+  track: number,
+  by: number
+): Pattern => {
+  const row = pattern.tracks[track]
+  const { length } = pattern
+  if (row === undefined || by % length === 0) {
+    return pattern
+  }
+
+  return replaceRow(
+    pattern,
+    track,
+    row.map((level, step) =>
+      step < length ? row[(((step - by) % length) + length) % length]! : level
+    )
+  )
+}
+
+/**
+Put a copied row on a track. The copy repeats to fill all of the row, as
+lengthening a pattern does, so it fits a pattern of any length.
+*/
+export const pasteTrack = (
+  pattern: Pattern,
+  track: number,
+  steps: readonly Level[]
+): Pattern => {
+  const row = pattern.tracks[track]
+  if (row === undefined || steps.length === 0) {
+    return pattern
+  }
+
+  return replaceRow(
+    pattern,
+    track,
+    row.map((_, step) => steps[step % steps.length]!)
+  )
+}
+
+/**
+Which steps of `length` get a hit when `hits` are spread as evenly as they
+go (a Euclidean rhythm, starting on the first step): 3 in 8 is `x..x..x.`.
+*/
+export const euclidean = (hits: number, length: number): boolean[] => {
+  const count = Math.max(0, Math.min(length, Math.round(hits)))
+  return Array.from(
+    { length },
+    (_, step) => count > 0 && (step * count) % length < count
+  )
+}
+
+/**
+How many of a row's steps have a hit, within the pattern's length.
+*/
+export const hitCount = (pattern: Pattern, track: number): number =>
+  (pattern.tracks[track] ?? [])
+    .slice(0, pattern.length)
+    .filter((level) => level > 0).length
+
+/**
+Fill a row with `hits` normal hits spread evenly over the pattern's length.
+Steps past the length stay where they are.
+*/
+export const fillEuclidean = (
+  pattern: Pattern,
+  track: number,
+  hits: number
+): Pattern => {
+  const row = pattern.tracks[track]
+  if (row === undefined) {
+    return pattern
+  }
+
+  const spread = euclidean(hits, pattern.length)
+  return replaceRow(
+    pattern,
+    track,
+    row.map((level, step): Level =>
+      step < pattern.length ? (spread[step] === true ? 2 : 0) : level
+    )
+  )
+}
+
 export const clearPattern = (pattern: Pattern): Pattern =>
   createPattern(pattern.tracks.length, pattern.length)
 

@@ -420,6 +420,9 @@ export class Controls {
       '.': () => {
         if (view === 'sounds') {
           this.changeSound(1, press)
+        } else if (view === 'steps' && press.shift) {
+          // >: move the row a step later.
+          machine.shiftTrack(cursor.track, 1)
         } else {
           machine.toggleStep(cursor.track, cursor.step)
         }
@@ -427,6 +430,9 @@ export class Controls {
       ',': () => {
         if (view === 'sounds') {
           this.changeSound(-1, press)
+        } else if (view === 'steps' && press.shift) {
+          // <: move the row a step earlier.
+          machine.shiftTrack(cursor.track, -1)
         } else {
           machine.cycleStep(cursor.track, cursor.step)
         }
@@ -440,6 +446,16 @@ export class Controls {
         if (view !== 'sounds') {
           machine.cycleRatchet(cursor.track, cursor.step, press.shift ? -1 : 1)
         }
+      },
+      p() {
+        if (press.shift) {
+          machine.copyTrack(cursor.track)
+        } else {
+          machine.pasteTrack(cursor.track)
+        }
+      },
+      h() {
+        machine.spreadHits(cursor.track, press.shift ? -1 : 1)
       },
       '['() {
         machine.cycleKit(-1)

@@ -79,9 +79,31 @@ export const APP_KEYS: Record<string, ActionKeys> = {
     label: 'move',
   },
   screens: { keys: [{ name: 'tab' }], label: 'next / previous screen' },
-  step: { keys: [{ char: '.' }, { char: ',' }], label: 'step, accent, sound' },
+  step: {
+    keys: [
+      { char: '.', shift: false },
+      { char: ',', shift: false },
+    ],
+    label: 'step, accent, sound',
+  },
   chance: { keys: [{ char: ';' }], label: 'chance a step plays' },
   ratchet: { keys: [{ char: "'" }], label: 'quick hits in a step' },
+  shiftRow: {
+    keys: [
+      { char: ',', shift: true },
+      { char: '.', shift: true },
+    ],
+    label: 'shift the row, or sound ×4',
+  },
+  copyRow: {
+    keys: [{ char: 'p', shift: true }],
+    label: 'copy the row',
+  },
+  pasteRow: {
+    keys: [{ char: 'p', shift: false }],
+    label: 'paste the row',
+  },
+  spreadHits: { keys: [{ char: 'h' }], label: 'spread hits evenly' },
   kits: { keys: [{ char: '[' }, { char: ']' }], label: 'kit' },
   swing: { keys: [{ char: 'g' }], label: 'swing' },
   repeat: { keys: [{ char: 'n' }], label: 'note repeat' },
