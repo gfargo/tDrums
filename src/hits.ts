@@ -6,6 +6,7 @@ import {
   getRatchet,
   getStep,
   levelGain,
+  rowStep,
   type Level,
 } from './sequencer/pattern.js'
 
@@ -37,8 +38,9 @@ export const padHit = (bank: Bank, track: number, level: Level): Hit => {
 }
 
 /**
-Every hit a pattern plays on one step, skipping muted tracks and the steps
-whose chance doesn't come up this time. `random` gives numbers from 0 to 1;
+Every hit a pattern plays on one of its steps, skipping muted tracks and
+the steps whose chance doesn't come up this time. Each row plays its own
+step: a short row has started again by then. `random` gives numbers from 0 to 1;
 it's only asked about steps with a chance under 100 %.
 */
 export const hitsAt = (
@@ -54,17 +56,19 @@ export const hitsAt = (
 
   const hits: Hit[] = []
   for (const [track, pad] of PADS.entries()) {
-    const level = getStep(pattern, track, step)
+    // A row shorter than the pattern plays its own steps over again.
+    const own = rowStep(pattern, track, step)
+    const level = getStep(pattern, track, own)
     if (level === 0 || bank.pads[pad.id].mute) {
       continue
     }
 
-    const chance = getChance(pattern, track, step)
+    const chance = getChance(pattern, track, own)
     if (chance < 100 && random() * 100 >= chance) {
       continue
     }
 
-    const ratchet = getRatchet(pattern, track, step)
+    const ratchet = getRatchet(pattern, track, own)
     const hit = padHit(bank, track, level)
     hits.push(ratchet > 1 ? { ...hit, ratchet } : hit)
   }

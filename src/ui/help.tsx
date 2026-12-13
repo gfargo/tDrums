@@ -38,6 +38,7 @@ export const HELP_SECTIONS: ReadonlyArray<
       ["; '", 'chance, ratchet (Shift: back)'],
       ['L  Shift+L', 'longer / shorter'],
       ['< >', 'shift the row a step'],
+      ['|', 'end the row here (again: whole)'],
       ['Shift+P  P', 'copy / paste the row'],
       ['H  Shift+H', 'spread more / fewer hits'],
       ['M', 'mute the row'],

@@ -457,6 +457,18 @@ export class Controls {
       h() {
         machine.spreadHits(cursor.track, press.shift ? -1 : 1)
       },
+      '\\'() {
+        // Shift+\ (|) ends the row on the cursor; plain \ clears.
+        if (!press.shift) {
+          return
+        }
+
+        if (view === 'steps') {
+          machine.setRowEnd(cursor.track, cursor.step)
+        } else {
+          machine.showMessage('| ends a row on the Steps screen')
+        }
+      },
       '['() {
         machine.cycleKit(-1)
       },

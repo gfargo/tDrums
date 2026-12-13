@@ -7,6 +7,8 @@ import {
   getChance,
   getRatchet,
   getStep,
+  rowLength,
+  rowStep,
   STEPS_PER_BEAT,
   type Chance,
   type Level,
@@ -49,18 +51,25 @@ const CHANCE_MARK: Record<Chance, string> = {
 How a step draws: its level's glyph, with a ratchet's count (2 to 4) and a
 chance's fraction (¾ ½ ¼) in place of part of it, so `▓3` is three quick
 hits and `▓½` plays half the time. One-column cells have room for one mark,
-so the ratchet wins. Exported for tests.
+so the ratchet wins. Past a short row's end a step shows what the row
+repeats there, and is blank where that's off, so the row's end shows
+without colour too. Exported for tests.
 */
 export const stepGlyph = (
   pattern: Pattern,
   track: number,
-  step: number,
+  at: number,
   {
     narrow = false,
     cursor = false,
   }: { readonly narrow?: boolean; readonly cursor?: boolean } = {}
 ): string => {
+  const step = rowStep(pattern, track, at)
   const level = getStep(pattern, track, step)
+  if (level === 0 && !cursor && isPastEnd(pattern, track, at)) {
+    return narrow ? ' ' : '  '
+  }
+
   const glyph = (
     narrow
       ? cursor
@@ -88,6 +97,22 @@ export const stepGlyph = (
 
   return glyph.slice(0, 1) + (marks[0] ?? glyph.slice(1))
 }
+
+/**
+Whether a step is past its row's end, where a short row repeats.
+*/
+export const isPastEnd = (pattern: Pattern, track: number, step: number) =>
+  step >= rowLength(pattern, track) && step < pattern.length
+
+/**
+Whether a row plays its own step `step` when the pattern is on `playhead`.
+*/
+export const isRowPlayhead = (
+  pattern: Pattern,
+  track: number,
+  step: number,
+  playhead: number | undefined
+) => playhead !== undefined && rowStep(pattern, track, playhead) === step
 
 /**
 Columns the grid needs: the pad name, then each step and the bar lines.
@@ -292,9 +317,15 @@ export default function Grid({
               {` ${pad.name.padEnd(8).slice(0, 8)}${mute ? 'M' : ' '}${narrow ? ' ' : ''}`}
             </Text>
             {columns.map((step) => {
-              const level = getStep(pattern, track, step)
+              // Past a short row's end, dimmed: the steps it repeats there.
+              const past = isPastEnd(pattern, track, step)
+              const level = getStep(
+                pattern,
+                track,
+                rowStep(pattern, track, step)
+              )
               const isCursor = isCursorRow && cursor?.step === step
-              const isPlayhead = step === playhead
+              const isPlayhead = isRowPlayhead(pattern, track, step, playhead)
               let cellColor: string | undefined
               if (level > 0) {
                 cellColor = level === 3 ? FAMILY_BRIGHT[pad.family] : color
@@ -320,8 +351,8 @@ export default function Grid({
                   ) : (
                     <Text
                       color={cellColor}
-                      dimColor={(level === 0 && !isPlayhead) || mute}
-                      bold={level === 3 || isPlayhead}
+                      dimColor={(level === 0 && !isPlayhead) || mute || past}
+                      bold={!past && (level === 3 || isPlayhead)}
                     >
                       {stepGlyph(pattern, track, step, { narrow })}
                     </Text>
