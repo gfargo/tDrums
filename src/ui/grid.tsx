@@ -4,8 +4,11 @@ import { Box, Text } from '@gfargo/tsoundkit/ink'
 import { PADS, type PadId } from '../drums/pads.js'
 import type { PadSettings } from '../drums/sounds.js'
 import {
+  getChance,
+  getRatchet,
   getStep,
   STEPS_PER_BEAT,
+  type Chance,
   type Level,
   type Pattern,
 } from '../sequencer/pattern.js'
@@ -26,6 +29,66 @@ const NARROW_CURSOR_GLYPH: Record<Level, string> = {
   3: '■',
 }
 
+// Under the cursor a full block would hide the highlight, so smaller marks
+// sit on a light background instead.
+const CURSOR_GLYPH: Record<Level, string> = {
+  0: '··',
+  1: '▫▫',
+  2: '▪▪',
+  3: '■■',
+}
+
+const CHANCE_MARK: Record<Chance, string> = {
+  100: '',
+  75: '¾',
+  50: '½',
+  25: '¼',
+}
+
+/**
+How a step draws: its level's glyph, with a ratchet's count (2 to 4) and a
+chance's fraction (¾ ½ ¼) in place of part of it, so `▓3` is three quick
+hits and `▓½` plays half the time. One-column cells have room for one mark,
+so the ratchet wins. Exported for tests.
+*/
+export const stepGlyph = (
+  pattern: Pattern,
+  track: number,
+  step: number,
+  {
+    narrow = false,
+    cursor = false,
+  }: { readonly narrow?: boolean; readonly cursor?: boolean } = {}
+): string => {
+  const level = getStep(pattern, track, step)
+  const glyph = (
+    narrow
+      ? cursor
+        ? NARROW_CURSOR_GLYPH
+        : NARROW_GLYPH
+      : cursor
+        ? CURSOR_GLYPH
+        : GLYPH
+  )[level]
+  if (level === 0) {
+    return glyph
+  }
+
+  const ratchet = getRatchet(pattern, track, step)
+  const chance = CHANCE_MARK[getChance(pattern, track, step)]
+  const count = ratchet > 1 ? String(ratchet) : ''
+  const marks = [count, chance].filter((mark) => mark !== '')
+  if (narrow) {
+    return marks[0] ?? glyph
+  }
+
+  if (marks.length === 2) {
+    return chance + count
+  }
+
+  return glyph.slice(0, 1) + (marks[0] ?? glyph.slice(1))
+}
+
 /**
 Columns the grid needs: the pad name, then each step and the bar lines.
 */
@@ -36,14 +99,6 @@ export const gridWidth = (steps: number, narrow: boolean): number =>
 
 // The pad's key, its name and a mute mark.
 const LABEL_WIDTH = 11
-// Under the cursor a full block would hide the highlight, so smaller marks
-// sit on a light background instead.
-const CURSOR_GLYPH: Record<Level, string> = {
-  0: '··',
-  1: '▫▫',
-  2: '▪▪',
-  3: '■■',
-}
 
 /**
 The beat-number row's text over one step: the beat's number on its first
@@ -161,9 +216,8 @@ export const rowText = (
   from = 0,
   to = pattern.length
 ) =>
-  Array.from(
-    { length: to - from },
-    (_, offset) => GLYPH[getStep(pattern, track, from + offset)]
+  Array.from({ length: to - from }, (_, offset) =>
+    stepGlyph(pattern, track, from + offset)
   ).join(' ')
 
 /**
@@ -180,8 +234,6 @@ export default function Grid({
   narrow = false,
   showRange = false,
 }: GridProps) {
-  const glyph = narrow ? NARROW_GLYPH : GLYPH
-  const cursorGlyph = narrow ? NARROW_CURSOR_GLYPH : CURSOR_GLYPH
   // Narrow cells only get a bar line before each beat.
   const gap = (step: number) =>
     step !== firstStep && step % STEPS_PER_BEAT === 0 ? '│' : narrow ? '' : ' '
@@ -260,7 +312,10 @@ export default function Grid({
                       color={level > 0 ? color : 'black'}
                       backgroundColor="whiteBright"
                     >
-                      {cursorGlyph[level]}
+                      {stepGlyph(pattern, track, step, {
+                        narrow,
+                        cursor: true,
+                      })}
                     </Text>
                   ) : (
                     <Text
@@ -268,7 +323,7 @@ export default function Grid({
                       dimColor={(level === 0 && !isPlayhead) || mute}
                       bold={level === 3 || isPlayhead}
                     >
-                      {glyph[level]}
+                      {stepGlyph(pattern, track, step, { narrow })}
                     </Text>
                   )}
                 </Text>

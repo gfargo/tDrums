@@ -10,12 +10,31 @@ import type { Bank } from './bank.js'
 import { CHANNELS, Mixer } from './audio/mixer.js'
 import { PADS } from './drums/pads.js'
 import { shapeSound, type SoundSet } from './drums/sounds.js'
-import { hitsAt } from './hits.js'
+import { hitsAt, ratchetOffsets, seededRandom, type Hit } from './hits.js'
 import { STEPS_PER_BEAT, type Level } from './sequencer/pattern.js'
 import { Transport } from './sequencer/transport.js'
 import { SYNTH_RATE } from './drums/synth.js'
 
 const MIDI_VELOCITY: Record<Level, number> = { 0: 0, 1: 45, 2: 92, 3: 124 }
+
+/**
+Which hits an export plays on each step, `loops` times through. Steps with
+a chance under 100 % are decided by a seeded random stream, so the same
+pattern always exports the same hits, and the WAV and MIDI files of one
+export agree.
+*/
+export const exportedHits = (
+  bank: Bank,
+  patternIndex = bank.current,
+  loops = 1,
+  seed = 1
+): Hit[][] => {
+  const pattern = bank.patterns[patternIndex]!
+  const random = seededRandom(seed)
+  return Array.from({ length: pattern.length * loops }, (_, index) =>
+    hitsAt(bank, patternIndex, index % pattern.length, random)
+  )
+}
 
 /**
 Render a pattern to stereo audio, `loops` times through, plus the tail of
@@ -41,17 +60,27 @@ export const renderPattern = (
     },
   })
   const steps = pattern.length * loops
+  const stepTime = (index: number) =>
+    index * transport.stepDuration + transport.swingOffset(index)
   let tail = 0
-  for (let index = 0; index < steps; index++) {
-    const time = index * transport.stepDuration + transport.swingOffset(index)
-    for (const hit of hitsAt(bank, patternIndex, index % pattern.length)) {
+  for (const [index, hits] of exportedHits(
+    bank,
+    patternIndex,
+    loops
+  ).entries()) {
+    const time = stepTime(index)
+    const span = stepTime(index + 1) - time
+    for (const hit of hits) {
       const sound = shaped[hit.track]!
-      mixer.play(sound, time * SYNTH_RATE, {
-        gain: hit.gain,
-        pan: hit.pan,
-        chokeGroup: hit.chokeGroup,
-      })
-      tail = Math.max(tail, time * SYNTH_RATE + sound.length)
+      for (const offset of ratchetOffsets(hit)) {
+        const start = (time + offset * span) * SYNTH_RATE
+        mixer.play(sound, start, {
+          gain: hit.gain,
+          pan: hit.pan,
+          chokeGroup: hit.chokeGroup,
+        })
+        tail = Math.max(tail, start + sound.length)
+      }
     }
   }
 
@@ -88,17 +117,25 @@ export const patternToMidi = (
   const stepTicks = TICKS_PER_BEAT / STEPS_PER_BEAT
   const swingTicks = ((bank.swing / 100) * 2 - 1) * stepTicks
   const notes: MidiNote[] = []
-  for (let index = 0; index < pattern.length * loops; index++) {
-    const tick = Math.round(
-      index * stepTicks + (index % 2 === 1 ? swingTicks : 0)
-    )
-    for (const hit of hitsAt(bank, patternIndex, index % pattern.length)) {
-      notes.push({
-        tick,
-        note: PADS[hit.track]!.midi,
-        velocity: MIDI_VELOCITY[hit.level],
-        duration: Math.round(stepTicks / 2),
-      })
+  const stepTick = (index: number) =>
+    index * stepTicks + (index % 2 === 1 ? swingTicks : 0)
+  for (const [index, hits] of exportedHits(
+    bank,
+    patternIndex,
+    loops
+  ).entries()) {
+    const tick = stepTick(index)
+    const span = stepTick(index + 1) - tick
+    for (const hit of hits) {
+      const offsets = ratchetOffsets(hit)
+      for (const offset of offsets) {
+        notes.push({
+          tick: Math.round(tick + offset * span),
+          note: PADS[hit.track]!.midi,
+          velocity: MIDI_VELOCITY[hit.level],
+          duration: Math.max(1, Math.round(stepTicks / offsets.length / 2)),
+        })
+      }
     }
   }
 

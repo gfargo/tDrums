@@ -80,6 +80,8 @@ export const APP_KEYS: Record<string, ActionKeys> = {
   },
   screens: { keys: [{ name: 'tab' }], label: 'next / previous screen' },
   step: { keys: [{ char: '.' }, { char: ',' }], label: 'step, accent, sound' },
+  chance: { keys: [{ char: ';' }], label: 'chance a step plays' },
+  ratchet: { keys: [{ char: "'" }], label: 'quick hits in a step' },
   kits: { keys: [{ char: '[' }, { char: ']' }], label: 'kit' },
   swing: { keys: [{ char: 'g' }], label: 'swing' },
   repeat: { keys: [{ char: 'n' }], label: 'note repeat' },

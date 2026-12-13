@@ -15,12 +15,16 @@ import {
   type PadSettings,
   type SoundSet,
 } from './drums/sounds.js'
-import { hitsAt, padHit } from './hits.js'
+import { hitsAt, padHit, ratchetOffsets } from './hits.js'
 import {
   clearPattern,
   clearTrack,
+  cycleChance,
+  cycleRatchet,
   cycleStep,
   extendPattern,
+  getChance,
+  getRatchet,
   getStep,
   LENGTHS,
   setStep,
@@ -124,6 +128,11 @@ export type MachineOptions = {
   tempo.
   */
   sync?: BeatLink
+  /**
+  Numbers from 0 to 1 that decide whether a step with a chance plays.
+  Defaults to Math.random.
+  */
+  random?: () => number
 }
 
 /**
@@ -193,6 +202,7 @@ export class DrumMachine {
   private readonly countInWhenOn: number
   private readonly taps = new TapTempo({ min: MIN_TEMPO, max: MAX_TEMPO })
   private messageTimer: unknown
+  private readonly random: () => number
   private disposed = false
 
   constructor(options: MachineOptions) {
@@ -201,6 +211,7 @@ export class DrumMachine {
     this.samples = options.samples
     this.kitLoader = options.kitLoader ?? inlineKitLoader
     this.onBankChange = options.onBankChange ?? (() => undefined)
+    this.random = options.random ?? Math.random
     const countIn = clampCountIn(options.countIn ?? 1)
     this.hits = new UndoHistory(options.undoHits)
     this.countInWhenOn = countIn > 0 ? countIn : 1
@@ -524,6 +535,32 @@ export class DrumMachine {
     }
   }
 
+  /**
+  Step a step's chance through 100, 75, 50 and 25 %, switching it on if
+  it's off.
+  */
+  cycleChance(track: number, step: number, direction: 1 | -1 = 1): void {
+    this.editPattern((pattern) => cycleChance(pattern, track, step, direction))
+    const chance = getChance(this.currentPattern, track, step)
+    this.showMessage(
+      `${PADS[track]!.name}, step ${step + 1}: ${
+        chance === 100 ? 'plays every time' : `plays ${chance}% of the time`
+      }`
+    )
+  }
+
+  /**
+  Step a step's ratchet through 1 to 4 quick hits, switching it on if it's
+  off.
+  */
+  cycleRatchet(track: number, step: number, direction: 1 | -1 = 1): void {
+    this.editPattern((pattern) => cycleRatchet(pattern, track, step, direction))
+    const count = getRatchet(this.currentPattern, track, step)
+    this.showMessage(
+      `${PADS[track]!.name}, step ${step + 1}: ${plural(count, 'hit')}`
+    )
+  }
+
   clearPattern(): void {
     this.editPattern(clearPattern)
   }
@@ -751,7 +788,7 @@ export class DrumMachine {
       }
     }
 
-    const hits = hitsAt(this.bank, patternIndex, step).filter(
+    const hits = hitsAt(this.bank, patternIndex, step, this.random).filter(
       (hit) => !this.skipOnce.delete(skipKey(patternIndex, hit.track, step))
     )
     for (const track of rolls) {
@@ -760,8 +797,15 @@ export class DrumMachine {
       }
     }
 
+    // Ratchets spread their hits over the step as it's played, swing and all.
+    const span =
+      this.transport.stepDuration +
+      this.transport.swingOffset(index + 1) -
+      this.transport.swingOffset(index)
     for (const hit of hits) {
-      this.playHit(hit, time)
+      for (const offset of ratchetOffsets(hit)) {
+        this.playHit(hit, time + offset * span)
+      }
     }
 
     if (this.state.metronome && step % STEPS_PER_BEAT === 0) {

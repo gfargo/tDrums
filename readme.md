@@ -60,6 +60,7 @@ Hold `Shift` while you hit a pad for an accent.
 | `Tab` / `Shift+Tab`                | Switch between the Pads, Steps and Sounds screens            |
 | Arrows                             | Move the cursor (`Shift`: four steps at a time)              |
 | `.` / `,`                          | Switch a step on or off / cycle accent and ghost notes       |
+| `;` / `'` (`Shift`: back)          | A step's chance (100, 75, 50, 25 %) / ratchet (1 to 4 hits)  |
 | `L` / `Shift+L`                    | Longer / shorter pattern (8 to 64 steps)                     |
 | `M` / `Backspace` or `\`           | Mute the row / clear the row (the whole pattern in Pads)     |
 | `U` / `Y`                          | Undo / redo (a whole recording take at a time)               |
@@ -76,6 +77,9 @@ The keys tDrums shares with [tPiano](https://github.com/gfargo/tPiano) and [tBan
 
 - **Pads** shows the twelve pads lighting up as they play, with a strip of the current pattern under them. In windows big enough (about 100×30), each pad also shows its own row of the pattern, with the playhead in reverse video, and a muted pad gets an `M` beside its name.
 - **Steps** is the step sequencer: one row per pad, one column per sixteenth note. Steps can be off, ghost notes, normal or accented. A pattern longer than the window shows a page at a time, following the cursor: the pattern line says which steps are on screen (`steps 17–32 of 64`), and the marks in the grid's corner show the page you're on (`▫▪▫▫`) and, while playing, the page the playhead is on (`▸`). The Pads screen follows the playhead instead.
+
+  Each step can also have a chance and a ratchet. `;` steps the chance through 100, 75, 50 and 25 %, so a step plays every time or only some of the time and the pattern varies from bar to bar. `'` steps the ratchet through 1 to 4 quick hits spread evenly through the step, for rolls without using more steps. `Shift` goes the other way, and either key switches an empty step on. The grid marks them in the step's cell: `▓½` plays half the time, `▓3` plays three quick hits, and `¼2` is both. Narrow grids have one column a step, so they show the ratchet (`3`) over the chance (`½`). Switching a step off clears both, and they're saved with the pattern.
+
 - **Sounds** lets you change each pad's level, pan, tune and decay. `←` `→` pick the setting and `,` `.` change it (`Shift`: four times as far). Each bar marks the setting's usual value with a tick: a level bar full up to the tick is 100%, and the dotted cells after it are room to boost to 150%. Tune fills out from a centre tick at 0, and pan shows the sound's place either side of the centre.
 
 | Pads                                                          | Steps                                                           |
@@ -191,6 +195,8 @@ tdrums export beat.wav              # render the current pattern
 tdrums export beat.wav --loops 4    # play it four times
 tdrums export beat.mid              # a General MIDI drum track for your DAW
 ```
+
+Steps with a chance under 100 % are decided the same way on every export, so exporting a pattern twice gives the same files, and the WAV and MIDI files of one export agree; each loop of `--loops` decides afresh. Ratchets are written as their quick hits.
 
 Export writes `.wav` or `.mid` files only, and won't replace a file that's already there unless you add `--force`. `O` inside tDrums writes both files next to where you started it, with a new name each time.
 
