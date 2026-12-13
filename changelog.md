@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.9.1](https://github.com/gfargo/tDrums/compare/v0.9.0...v0.9.1) (2026-12-13)
+
+
+### 🐞 Bug Fixes
+
+* a bank from a newer tDrums or of the wrong shape is never saved over ([dc2c518](https://github.com/gfargo/tDrums/commit/dc2c518789bdbd85babb52821d1aed72ecea578e))
+* exports have limits, and the export key no longer stops the beat ([f64c460](https://github.com/gfargo/tDrums/commit/f64c4603626f319ea35e3507eae3aa6c8dd8f5d2))
+* names in the settings file that aren't settings are reported ([e4a2dd0](https://github.com/gfargo/tDrums/commit/e4a2dd05412b4c45800eb0cd4eaaf33b20cb0dee))
+* never save over a newer or wrong-shaped bank, and report unknown settings ([407391a](https://github.com/gfargo/tDrums/commit/407391a450472830a40429dbb6fa46354fcd7d5e))
+* playback stays on the grid when the pattern shrinks, after a stall and at odd lengths ([0166a8b](https://github.com/gfargo/tDrums/commit/0166a8b39c6aa0c93f8878b622affbdb16814914))
+
 ## [0.9.0](https://github.com/gfargo/tDrums/compare/v0.8.0...v0.9.0) (2026-12-13)
 
 
