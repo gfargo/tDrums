@@ -6,20 +6,15 @@
 ### 🌟 New Features
 
 * load a WAV onto one pad from the Sounds screen ([e31bd1b](https://github.com/gfargo/tDrums/commit/e31bd1bf522ffbfc21844b55c035fe9265398e0a))
-* load a WAV onto one pad from the Sounds screen ([794f9b6](https://github.com/gfargo/tDrums/commit/794f9b62268e09f973ff7607a2f1f1f50f97285e))
 * rows with their own length (polymeter) ([4d20364](https://github.com/gfargo/tDrums/commit/4d20364208671b28b3d41d700c6f3b953a78f1dc))
-* rows with their own length (polymeter) ([08a9c00](https://github.com/gfargo/tDrums/commit/08a9c00929f6073ba7c694ef8294eac56ad38f41))
 * song mode, chaining patterns into a song ([018bd85](https://github.com/gfargo/tDrums/commit/018bd858452cfb498da84616f04a401991715a15))
-* song mode, chaining patterns into a song ([58f7541](https://github.com/gfargo/tDrums/commit/58f75419fa26bdd943c5d59f8095b8ab1efa86cd))
 
 
 ### 🐞 Bug Fixes
 
 * **help:** fold the sample line into the sound value line so export stays in view ([c215fbf](https://github.com/gfargo/tDrums/commit/c215fbfb167019241cae30742f0baf9fa132868a))
 * place recorded hits, the playhead and sync by when steps are heard ([1b7c151](https://github.com/gfargo/tDrums/commit/1b7c151643fe3d21aad208cd195f59c9fcdd31fc))
-* place recorded hits, the playhead and sync by when steps are heard ([bc01870](https://github.com/gfargo/tDrums/commit/bc01870a572e8bb111df67795a247722a2379cc0))
 * play every key when several reach the app in one read ([cbe2bea](https://github.com/gfargo/tDrums/commit/cbe2bea5e3e71f77f99fd4d5bda3852c51f475b1))
-* play every key when several reach the app in one read ([27f86ec](https://github.com/gfargo/tDrums/commit/27f86ec4f6c14ab2fafd6ca66f60d8f4ef30f44d))
 
 
 ### ✅ Tests
