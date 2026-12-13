@@ -1,3 +1,4 @@
+import path from 'node:path'
 import React from 'react'
 import { noColor } from '@gfargo/tsoundkit/terminal'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
@@ -5,10 +6,16 @@ import { PADS, type PadId } from '../drums/pads.js'
 import type { PadSettings } from '../drums/sounds.js'
 import { FAMILY_BRIGHT, FAMILY_COLOR } from './theme.js'
 
-export const SOUND_PARAMETERS = ['level', 'pan', 'tune', 'decay'] as const
+export const NUMBER_PARAMETERS = ['level', 'pan', 'tune', 'decay'] as const
+export type NumberParameter = (typeof NUMBER_PARAMETERS)[number]
+
+/**
+The settings ← → pick from: the numbers, then the pad's own sample.
+*/
+export const SOUND_PARAMETERS = [...NUMBER_PARAMETERS, 'sample'] as const
 export type SoundParameter = (typeof SOUND_PARAMETERS)[number]
 
-export const PARAMETER_STEP: Record<SoundParameter, number> = {
+export const PARAMETER_STEP: Record<NumberParameter, number> = {
   level: 0.05,
   pan: 0.1,
   tune: 1,
@@ -79,14 +86,36 @@ const panText = (pan: number) => {
   ).join('')
 }
 
+const SAMPLE_NAME = 14
+
 /**
-Text and bar for one setting, exported for tests.
+A file name cut to fit, keeping its end out of the way: `long-name-of…`.
+*/
+export const shortName = (file: string, width = SAMPLE_NAME): string => {
+  const name = path.basename(file)
+  return name.length <= width ? name : `${name.slice(0, width - 1)}…`
+}
+
+/**
+Text and bar for one setting, exported for tests. A pad whose sample is
+missing plays the kit's sound, and says so.
 */
 export const parameterText = (
   parameter: SoundParameter,
-  settings: PadSettings
+  settings: PadSettings,
+  missing = false
 ): string => {
   switch (parameter) {
+    case 'sample': {
+      if (settings.sample === undefined) {
+        return 'kit'
+      }
+
+      return missing
+        ? `✗ ${shortName(settings.sample, SAMPLE_NAME - 2)}`
+        : shortName(settings.sample)
+    }
+
     case 'level': {
       return `${levelBar(settings.level)} ${Math.round(settings.level * 100)
         .toString()
@@ -125,9 +154,28 @@ export type SoundsProps = {
   readonly active: ReadonlySet<number>
   readonly kitName: string
   /**
+  Pads whose own sample is missing.
+  */
+  readonly missing?: ReadonlySet<PadId>
+  /**
+  What the selected pad can play, for the line under the table while the
+  sample is being picked: the kit's sound (undefined), then the folder's
+  WAV files.
+  */
+  readonly choices?: ReadonlyArray<string | undefined>
+  /**
+  Columns the line under the table may use.
+  */
+  readonly width?: number
+  /**
   Show only the selected setting, for narrow windows.
   */
   readonly compact?: boolean
+  /**
+  Leave out the sample column (it shows on its own while picked), for
+  windows too narrow for it.
+  */
+  readonly noSampleColumn?: boolean
   /**
   Leave out the line under the table, for short windows.
   */
@@ -140,6 +188,7 @@ const COLUMN: Record<SoundParameter, number> = {
   pan: 15,
   tune: 17,
   decay: 16,
+  sample: SAMPLE_NAME + 1,
 }
 
 /**
@@ -150,6 +199,63 @@ export const SOUNDS_WIDTH =
   13 + Object.values(COLUMN).reduce((total, width) => total + width, 0)
 
 /**
+Columns the table needs with the numbers shown, but not the sample.
+*/
+export const NUMBERS_WIDTH = SOUNDS_WIDTH - COLUMN.sample
+
+/**
+The part of the choices that fits in `width` columns around the current
+one, as names, with marks where more are left out. Exported for tests.
+*/
+export const choiceStrip = (
+  choices: ReadonlyArray<string | undefined>,
+  current: string | undefined,
+  width: number
+): Array<{ text: string; current: boolean }> => {
+  const names = choices.map((choice) =>
+    choice === undefined ? 'kit' : shortName(choice, 24)
+  )
+  const at = Math.max(0, choices.indexOf(current))
+  let first = at
+  let last = at
+  // Names and the two spaces between them, leaving room for the padding
+  // round the current one and the marks at each end.
+  let used = names[at]!.length
+  const fits = (name: string) => used + name.length + 2 <= width - 8
+  // Take a name from each side in turn, so the choice stays near the
+  // middle.
+  let fromBefore = true
+  for (;;) {
+    const before = names[first - 1]
+    const after = names[last + 1]
+    const takeBefore = before !== undefined && fits(before)
+    const takeAfter = after !== undefined && fits(after)
+    if (takeBefore && (fromBefore || !takeAfter)) {
+      first--
+      used += before.length + 2
+    } else if (takeAfter) {
+      last++
+      used += after.length + 2
+    } else {
+      break
+    }
+
+    fromBefore = !fromBefore
+  }
+
+  return [
+    ...(first > 0 ? [{ text: '…', current: false }] : []),
+    ...names
+      .slice(first, last + 1)
+      .map((text, index) => ({ text, current: first + index === at })),
+    ...(last < names.length - 1 ? [{ text: '…', current: false }] : []),
+  ]
+}
+
+const NO_PADS: ReadonlySet<PadId> = new Set()
+const KIT_ONLY: ReadonlyArray<string | undefined> = [undefined]
+
+/**
 Per-pad sound settings: level, pan, tune and decay.
 */
 export default function Sounds({
@@ -158,10 +264,22 @@ export default function Sounds({
   parameter,
   active,
   kitName,
+  missing = NO_PADS,
+  choices = KIT_ONLY,
+  width = SOUNDS_WIDTH,
   compact = false,
+  noSampleColumn = false,
   short = false,
 }: SoundsProps) {
-  const shown = compact ? [parameter] : SOUND_PARAMETERS
+  let shown: readonly SoundParameter[] = SOUND_PARAMETERS
+  if (compact || (noSampleColumn && parameter === 'sample')) {
+    shown = [parameter]
+  } else if (noSampleColumn) {
+    shown = NUMBER_PARAMETERS
+  }
+
+  const selectedPad = PADS[selected]!
+  const selectedSample = settings[selectedPad.id].sample
   return (
     <Box flexDirection="column">
       <Box>
@@ -207,15 +325,23 @@ export default function Sounds({
                   backgroundColor={isCurrent ? 'gray' : undefined}
                   dimColor={!isSelected}
                 >
-                  {parameterText(name, padSettings).padEnd(COLUMN[name] - 1) +
-                    ' '}
+                  {parameterText(name, padSettings, missing.has(pad.id))
+                    .padEnd(COLUMN[name] - 1)
+                    .slice(0, COLUMN[name] - 1) + ' '}
                 </Text>
               )
             })}
           </Box>
         )
       })}
-      {short ? null : (
+      {short ? null : parameter === 'sample' ? (
+        <SampleLine
+          choices={choices}
+          current={selectedSample}
+          missing={missing.has(selectedPad.id)}
+          width={width}
+        />
+      ) : (
         <Text dimColor wrap="truncate-end">
           {compact
             ? `Kit: ${kitName}. ← → picks the setting.`
@@ -223,5 +349,60 @@ export default function Sounds({
         </Text>
       )}
     </Box>
+  )
+}
+
+const STRIP_LABEL = ', . pick: '
+
+/**
+The line under the table while a pad's sample is picked: the WAV files
+around the pad's choice, or why there's nothing to pick.
+*/
+function SampleLine({
+  choices,
+  current,
+  missing,
+  width,
+}: {
+  readonly choices: ReadonlyArray<string | undefined>
+  readonly current: string | undefined
+  readonly missing: boolean
+  readonly width: number
+}) {
+  if (missing && current !== undefined) {
+    return (
+      <Text color="yellow" wrap="truncate-end">
+        {`Can't find ${current}; , . picks another.`}
+      </Text>
+    )
+  }
+
+  if (choices.length < 2) {
+    return (
+      <Text dimColor wrap="truncate-end">
+        No WAV files in this folder. Start tDrums where your samples are.
+      </Text>
+    )
+  }
+
+  return (
+    <Text wrap="truncate-end">
+      <Text dimColor>{STRIP_LABEL}</Text>
+      {choiceStrip(choices, current, width - STRIP_LABEL.length).map(
+        (item, index) => (
+          // The strip never repeats a position.
+          <Text key={index}>
+            {index > 0 ? '  ' : ''}
+            <Text
+              bold={item.current}
+              inverse={item.current}
+              dimColor={!item.current}
+            >
+              {item.current ? ` ${item.text} ` : item.text}
+            </Text>
+          </Text>
+        )
+      )}
+    </Text>
   )
 }

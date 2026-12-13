@@ -50,6 +50,7 @@ export const HELP_SECTIONS: ReadonlyArray<
     [
       ['Tab  Shift+Tab', 'next / previous screen'],
       [', .', 'sound value (Shift: ×4)'],
+      [', . on sample', 'a WAV from this folder'],
       shared('exportMidi'),
       shared('silence'),
       shared('help'),

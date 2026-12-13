@@ -163,6 +163,8 @@ export const parseBank = (value: unknown): Bank => {
       tune: Math.round(clamp(settings['tune'], -12, 12, base.tune)),
       decay: clamp(settings['decay'], 0.1, 1, base.decay),
       mute: settings['mute'] === true,
+      ...(typeof settings['sample'] === 'string' &&
+        settings['sample'] !== '' && { sample: settings['sample'] }),
     }
   }
 

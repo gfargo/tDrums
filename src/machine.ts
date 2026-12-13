@@ -1,10 +1,16 @@
+import path from 'node:path'
 import { realTimers, type Timers } from '@gfargo/tsoundkit/stream'
 import { TapTempo } from '@gfargo/tsoundkit/tempo'
 import { UndoHistory } from '@gfargo/tsoundkit/undo'
 import type { AudioOutput } from './audio/output.js'
 import { PATTERN_SLOTS, type Bank } from './bank.js'
 import { findKit, KITS } from './drums/kits.js'
-import { PADS } from './drums/pads.js'
+import { PADS, type PadId } from './drums/pads.js'
+import {
+  loadPadSample,
+  sampleProblemText,
+  type PadSampleProblem,
+} from './drums/pad-samples.js'
 import { inlineKitLoader, type KitLoader } from './drums/kit-loader.js'
 import {
   cachedKitSounds,
@@ -85,6 +91,10 @@ export type MachineState = {
   */
   readonly active: ReadonlySet<number>
   readonly kitName: string
+  /**
+  Pads whose own sample couldn't be loaded, so they play the kit's sound.
+  */
+  readonly missingSamples: ReadonlySet<PadId>
   readonly canUndo: boolean
   readonly canRedo: boolean
   /**
@@ -182,6 +192,13 @@ export class DrumMachine {
   private readonly samples: SoundSet | undefined
   private readonly kitLoader: KitLoader
   private sounds: SoundSet
+  // Each pad's own sample, while the bank asks for it.
+  private readonly padSamples = new Map<
+    PadId,
+    { file: string; sound: Float32Array }
+  >()
+
+  private readonly sampleProblems = new Map<PadId, PadSampleProblem>()
   private readonly onBankChange: (bank: Bank) => void
   private readonly undoStack: Bank[] = []
   private redoStack: Bank[] = []
@@ -241,6 +258,7 @@ export class DrumMachine {
       queued: undefined,
       active: new Set(),
       kitName,
+      missingSamples: new Set(),
       canUndo: false,
       canRedo: false,
       message: undefined,
@@ -271,7 +289,17 @@ export class DrumMachine {
     this.output.load('click-high', clicks.high)
     this.output.load('click-low', clicks.low)
     this.loadSounds()
+    this.sampleNotice =
+      this.sampleProblems.size > 0
+        ? sampleProblemText(this.sampleProblems.values())
+        : undefined
   }
+
+  /**
+  Which pads' own samples couldn't be loaded at start, for the start-up
+  notice.
+  */
+  readonly sampleNotice: string | undefined
 
   getState = (): MachineState => this.state
 
@@ -689,6 +717,7 @@ export class DrumMachine {
 
     const current = this.bank.pads[pad.id]
     const next: PadSettings = {
+      ...current,
       level: clampNumber(change.level ?? current.level, 0, 1.5),
       pan: clampNumber(change.pan ?? current.pan, -1, 1),
       tune: Math.round(clampNumber(change.tune ?? current.tune, -12, 12)),
@@ -704,6 +733,49 @@ export class DrumMachine {
     }
   }
 
+  /**
+  Give a pad its own WAV file, or the kit's sound back (undefined). A file
+  that can't be used leaves the pad as it was; returns whether it worked.
+  */
+  setPadSample(track: number, file: string | undefined): boolean {
+    const pad = PADS[track]
+    if (!pad) {
+      return false
+    }
+
+    const current = this.bank.pads[pad.id]
+    if (file !== undefined) {
+      try {
+        loadPadSample(file)
+      } catch (error) {
+        this.showMessage(
+          `Can't use ${path.basename(file)}: ${(error as Error).message}`
+        )
+        return false
+      }
+    }
+
+    if (current.sample !== file) {
+      const { sample: _, ...rest } = current
+      const next: PadSettings =
+        file === undefined ? rest : { ...rest, sample: file }
+      this.updateBank({
+        ...this.bank,
+        pads: { ...this.bank.pads, [pad.id]: next },
+      })
+    }
+
+    // Also tries a missing file again.
+    this.loadSound(track)
+
+    this.showMessage(
+      file === undefined
+        ? `${pad.name}: the kit's own sound`
+        : `${pad.name}: ${path.basename(file)}`
+    )
+    return true
+  }
+
   toggleMute(track: number): void {
     const pad = PADS[track]
     if (pad) {
@@ -711,8 +783,65 @@ export class DrumMachine {
     }
   }
 
+  /**
+  What each pad plays now: the kit's sounds, with each pad's own sample in
+  place of its sound. Exports use this.
+  */
   get soundSet(): SoundSet {
-    return this.sounds
+    if (this.padSamples.size === 0) {
+      return this.sounds
+    }
+
+    const sounds = { ...this.sounds.sounds }
+    for (const [id, { sound }] of this.padSamples) {
+      sounds[id] = sound
+    }
+
+    return { name: this.sounds.name, sounds }
+  }
+
+  private soundFor(id: PadId): Float32Array {
+    return this.padSamples.get(id)?.sound ?? this.sounds.sounds[id]
+  }
+
+  /**
+  Load or drop a pad's own sample to match the bank. A file that can't be
+  loaded leaves the kit's sound on the pad, and the pad is marked missing.
+  */
+  private syncSample(id: PadId): void {
+    const file = this.bank.pads[id].sample
+    const loaded = this.padSamples.get(id)
+    let problem: PadSampleProblem | undefined
+    if (file === undefined) {
+      this.padSamples.delete(id)
+    } else if (loaded?.file !== file) {
+      try {
+        this.padSamples.set(id, { file, sound: loadPadSample(file) })
+      } catch (error) {
+        this.padSamples.delete(id)
+        problem = { pad: id, file, reason: (error as Error).message }
+      }
+    }
+
+    if (problem) {
+      this.sampleProblems.set(id, problem)
+    } else {
+      this.sampleProblems.delete(id)
+    }
+
+    const missing = this.state.missingSamples.has(id)
+    if (missing === (problem !== undefined)) {
+      return
+    }
+
+    const missingSamples = new Set(this.state.missingSamples)
+    if (problem) {
+      missingSamples.add(id)
+    } else {
+      missingSamples.delete(id)
+    }
+
+    this.set({ missingSamples })
   }
 
   // Undo -------------------------------------------------------------------
@@ -1083,7 +1212,8 @@ export class DrumMachine {
 
   private loadSound(track: number): void {
     const pad = PADS[track]!
-    const sound = this.soundSet.sounds[pad.id]
+    this.syncSample(pad.id)
+    const sound = this.soundFor(pad.id)
     const settings = this.bank.pads[pad.id]
     if (this.tuned.ready(sound, settings.tune)) {
       this.output.load(pad.id, shapeSound(sound, settings, this.tuned))
@@ -1106,7 +1236,7 @@ export class DrumMachine {
         const now = this.bank.pads[pad.id]
         if (
           !this.disposed &&
-          this.soundSet.sounds[pad.id] === sound &&
+          this.soundFor(pad.id) === sound &&
           now.tune === settings.tune
         ) {
           this.output.load(pad.id, shapeSound(sound, now, this.tuned))
