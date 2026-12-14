@@ -193,8 +193,8 @@ export type MachineOptions = {
   */
   undoHits?: number
   /**
-  The link to tPiano and tBand (`--sync`): play on its beat and share the
-  tempo.
+  The link to tPiano, tBand and tBass (`--sync`): play on its beat and share
+  the tempo.
   */
   sync?: BeatLink
   /**
@@ -514,6 +514,8 @@ export class DrumMachine {
 
     this.transport.stop()
     this.clearPending()
+    // Hits already handed to the output for the next moment don't play.
+    this.output.cancelScheduled()
     // The next hits recorded start a new take with its own undo step.
     this.takeStarted = false
     this.takeStart = undefined
@@ -957,6 +959,17 @@ export class DrumMachine {
       decay: clampNumber(change.decay ?? current.decay, 0.1, 1),
       mute: change.mute ?? current.mute,
     }
+    // Holding a key at a limit changes nothing: keep the undo steps.
+    if (
+      next.level === current.level &&
+      next.pan === current.pan &&
+      next.tune === current.tune &&
+      next.decay === current.decay &&
+      next.mute === current.mute
+    ) {
+      return
+    }
+
     this.updateBank({
       ...this.bank,
       pads: { ...this.bank.pads, [pad.id]: next },

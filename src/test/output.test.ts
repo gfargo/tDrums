@@ -91,6 +91,28 @@ test('the file output chokes open hats', (t) => {
   output.close()
 })
 
+test('the file output drops queued hits but lets a playing one finish', (t) => {
+  const time = new FakeTime()
+  const fake = fakeSpawn()
+  const output = new FileOutput(
+    { name: 'player', command: 'player', args: (file) => [file] },
+    {
+      directory: temporaryDirectory(),
+      clock: time.clock,
+      timers: time.timers,
+      spawnProcess: fake.spawnProcess,
+    }
+  )
+  output.load('kick', new Float32Array(10))
+  output.play('kick', 0)
+  output.play('kick', 0.1)
+  output.cancelScheduled()
+  time.advance(0.5)
+  t.is(fake.started.length, 1)
+  t.false(fake.started[0]!.killed)
+  output.close()
+})
+
 test('the file output limits how many players run at once', (t) => {
   const time = new FakeTime()
   const fake = fakeSpawn()

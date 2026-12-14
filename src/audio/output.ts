@@ -73,6 +73,11 @@ export type AudioOutput = {
   load(id: string, sound: Float32Array): void
   play(id: string, time: number, options?: PlayOptions): void
   choke(group: string, time: number): void
+  /**
+  Forget sounds asked for ahead that haven't started yet, as when playback
+  stops. What's already sounding rings on.
+  */
+  cancelScheduled(): void
   stopAll(): void
   close(): void
 }
@@ -163,6 +168,13 @@ export class StreamOutput implements AudioOutput {
 
   choke(group: string, time: number): void {
     this.mixer.choke(group, this.stream.frameAt(time))
+  }
+
+  /**
+  Only sounds not yet mixed: those mixed into the stream's lead still play.
+  */
+  cancelScheduled(): void {
+    this.mixer.cancelScheduled()
   }
 
   stopAll(): void {
@@ -404,12 +416,16 @@ export class FileOutput implements AudioOutput {
     this.pending.add(handle)
   }
 
-  stopAll(): void {
+  cancelScheduled(): void {
     for (const handle of this.pending) {
       this.timers.clear(handle)
     }
 
     this.pending.clear()
+  }
+
+  stopAll(): void {
+    this.cancelScheduled()
     for (const entry of this.running) {
       entry.child.kill()
     }
@@ -496,6 +512,10 @@ export class SilentOutput implements AudioOutput {
 
   choke(): void {
     // Silent.
+  }
+
+  cancelScheduled(): void {
+    // Nothing is scheduled.
   }
 
   stopAll(): void {

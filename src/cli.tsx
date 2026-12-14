@@ -92,8 +92,8 @@ const cli = meow(
     --latency        Output latency in seconds, to line up recorded hits
     --count-in       Bars of clicks before recording starts, 0-2 (default 1)
     --undo           Recorded hits Backspace can take back, 0-${MAX_UNDO_STEPS} (default ${DEFAULT_UNDO_STEPS})
-    --sync           Play in time with tPiano, tDrums or tBand running with
-                     --sync in another terminal
+    --sync           Play in time with tPiano, tDrums, tBand or tBass running
+                     with --sync in another terminal
     --calibrate      Measure the output latency first: tap along to a few
                      bars of clicks, and the result is saved as the latency
     --loops          With export: how many times to play the pattern or song,
@@ -118,9 +118,9 @@ const cli = meow(
     Flags typed on the command line win over the file.
 
   Playing together
-    Start tDrums, tPiano or tBand with --sync in separate terminals. The
-    first one leads and the others follow its beat; play starts on the next
-    bar, and a tempo change in any of them reaches all of them.
+    Start tDrums, tPiano, tBand or tBass with --sync in separate terminals.
+    The first one leads and the others follow its beat; play starts on the
+    next bar, and a tempo change in any of them reaches all of them.
 
   Hit and release
     Holding pads for note repeat needs a terminal that reports key releases
@@ -467,7 +467,7 @@ if (cli.flags.calibrate) {
 }
 
 /**
-Join tPiano and tBand (`--sync`). Without them, play on its own.
+Join tPiano, tBand and tBass (`--sync`). Without them, play on its own.
 */
 const joinOthers = async (): Promise<BeatLink | undefined> => {
   if (!cli.flags.sync) {
@@ -504,6 +504,7 @@ let showSaveProblem = (_message: string): void => undefined
 const saver = bankSaver({
   file: bankFile,
   bank: () => latestBank,
+  loaded,
   onError(error) {
     showSaveProblem(saveProblem(error))
   },

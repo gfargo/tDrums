@@ -4,8 +4,14 @@ import path from 'node:path'
 import process from 'node:process'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import test from 'ava'
-import { BANK_VERSION, bankShapeProblem, loadBank } from '../bank.js'
+import test, { type ExecutionContext } from 'ava'
+import {
+  BANK_VERSION,
+  bankSaver,
+  bankShapeProblem,
+  createBank,
+  loadBank,
+} from '../bank.js'
 
 const withBank = (contents: string) => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-bank-'))
@@ -57,6 +63,80 @@ const holdsNoBank = test.macro({
 for (const contents of ['[]', '"bank"', '{"patterns": {}}', '{"song": 3}']) {
   test(holdsNoBank, contents)
 }
+
+test('a bank that opens and is quit unchanged is not written again', (t) => {
+  // Not laid out as tDrums would write it, so a save would show.
+  const contents = JSON.stringify({ ...createBank(), tempo: 97 })
+  const { file, done } = withBank(contents)
+  const loaded = loadBank(file)
+  const saver = bankSaver({ file, bank: () => loaded.bank, loaded })
+  saver.change()
+  saver.close()
+  t.is(saver.saves, 0)
+  t.is(fs.readFileSync(file, 'utf8'), contents)
+  done()
+})
+
+test('a bank that changed is still saved on quit', (t) => {
+  const { file, done } = withBank(JSON.stringify(createBank()))
+  const loaded = loadBank(file)
+  const saver = bankSaver({
+    file,
+    bank: () => ({ ...loaded.bank, tempo: 133 }),
+    loaded,
+  })
+  saver.close()
+  t.is(loadBank(file).bank.tempo, 133)
+  done()
+})
+
+const keepsUnreadable = (t: ExecutionContext, file: string, code: RegExp) => {
+  const loaded = loadBank(file)
+  t.false(loaded.isNew)
+  t.true(loaded.unreadable)
+  t.regex(loaded.problem ?? '', code)
+  const saver = bankSaver({
+    file,
+    bank: () => ({ ...loaded.bank, tempo: 150 }),
+    loaded,
+  })
+  saver.change()
+  saver.close()
+  t.is(saver.saves, 0)
+  t.is(saver.problem, undefined)
+}
+
+// Root and Windows can read a file without permission to.
+const withPermissions =
+  process.platform === 'win32' || process.getuid?.() === 0 ? test.skip : test
+
+withPermissions(
+  'a bank file tDrums may not read is reported and not saved over',
+  (t) => {
+    const contents = JSON.stringify({ ...createBank(), tempo: 173 })
+    const { file, done } = withBank(contents)
+    fs.chmodSync(file, 0o000)
+    try {
+      keepsUnreadable(t, file, /EACCES/v)
+    } finally {
+      fs.chmodSync(file, 0o644)
+    }
+
+    t.is(fs.readFileSync(file, 'utf8'), contents)
+    done()
+  }
+)
+
+test('a folder where the bank should be is reported and left alone', (t) => {
+  const { folder, file, done } = withBank('')
+  fs.rmSync(file)
+  fs.mkdirSync(file)
+  fs.writeFileSync(path.join(file, 'notes.txt'), 'mine')
+  keepsUnreadable(t, file, /EISDIR/v)
+  t.deepEqual(fs.readdirSync(file), ['notes.txt'])
+  t.deepEqual(fs.readdirSync(folder), ['bank.json'])
+  done()
+})
 
 test('the shape of a bank is checked, and missing parts are fine', (t) => {
   t.is(bankShapeProblem({}), undefined)
