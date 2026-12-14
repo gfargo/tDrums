@@ -192,8 +192,8 @@ export type MachineOptions = {
   */
   undoHits?: number
   /**
-  The link to tPiano and tBand (`--sync`): play on its beat and share the
-  tempo.
+  The link to tPiano, tBand and tBass (`--sync`): play on its beat and share
+  the tempo.
   */
   sync?: BeatLink
   /**
