@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/gfargo/tDrums/compare/v0.12.0...v0.13.0) (2026-12-14)
+
+
+### 🌟 New Features
+
+* load a tSampler set onto the pads ([afe213a](https://github.com/gfargo/tDrums/commit/afe213ac7c836a0d033342a0d35f9717cc5f12f9))
+
 ## [0.12.0](https://github.com/gfargo/tDrums/compare/v0.11.1...v0.12.0) (2026-12-14)
 
 
