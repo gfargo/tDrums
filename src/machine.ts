@@ -513,6 +513,8 @@ export class DrumMachine {
 
     this.transport.stop()
     this.clearPending()
+    // Hits already handed to the output for the next moment don't play.
+    this.output.cancelScheduled()
     // The next hits recorded start a new take with its own undo step.
     this.takeStarted = false
     this.takeStart = undefined

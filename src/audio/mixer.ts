@@ -126,6 +126,13 @@ export class Mixer {
     }
   }
 
+  /**
+  Drop every sound that hasn't started yet. Sounds already playing ring on.
+  */
+  cancelScheduled(): void {
+    this.voices = this.voices.filter((voice) => voice.start < this.frame)
+  }
+
   stopAll(): void {
     for (const voice of this.voices) {
       if (voice.stopAt === undefined || voice.stopAt > this.frame) {

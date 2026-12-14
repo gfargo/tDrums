@@ -72,7 +72,8 @@ test('the pattern keeps to the grid after the steps of a stall are skipped', (t)
   time.advance(0.5)
   // The process is suspended for a while, then comes back.
   time.stall(10.5)
-  time.advance(3)
+  // Stopped just after a kick, which a stop no longer cuts.
+  time.advance(3.1)
   machine.stop()
   const kicks = kickTimes(output)
   t.true(kicks.length > 3)
