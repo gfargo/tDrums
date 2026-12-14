@@ -9,6 +9,7 @@ export const FLAGS = {
   pattern: { type: 'number', shortFlag: 'p' },
   view: { type: 'string' },
   samples: { type: 'string' },
+  slices: { type: 'string' },
   bank: { type: 'string' },
   output: { type: 'string' },
   stream: { type: 'string' },

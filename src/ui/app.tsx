@@ -22,6 +22,7 @@ import { Controls, VIEWS, type View } from './controls.js'
 import Grid, { gridWidth, PageStrip, pageText } from './grid.js'
 import Help, { helpLayout } from './help.js'
 import Pads from './pads.js'
+import SampleSets from './sample-sets.js'
 import Sounds, { NUMBERS_WIDTH, SOUNDS_WIDTH } from './sounds.js'
 import { ink } from './theme.js'
 
@@ -58,6 +59,11 @@ export type AppProps = {
   Where pads' samples are picked from. Defaults to the working folder.
   */
   readonly sampleFolder?: string
+  /**
+  Where saved sample sets are listed from. Defaults to tSoundKit's shared
+  slices folder.
+  */
+  readonly slicesFolder?: string
 }
 
 export default function App({
@@ -69,6 +75,7 @@ export default function App({
   notice,
   noticeSeconds = 10,
   sampleFolder,
+  slicesFolder,
 }: AppProps) {
   const state = useSyncExternalStore(machine.subscribe, machine.getState)
   const { suspendTerminal } = useApp()
@@ -79,6 +86,7 @@ export default function App({
         initialView,
         onExport,
         sampleFolder,
+        slicesFolder,
         onSuspend() {
           suspendToShell(suspendTerminal).catch((error: unknown) => {
             machine.showMessage(
@@ -93,8 +101,17 @@ export default function App({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [machine]
   )
-  const { view, cursor, parameter, showHelp, mode, samples, unusable } =
-    useSyncExternalStore(controls.subscribe, controls.getState)
+  const {
+    view,
+    cursor,
+    parameter,
+    showHelp,
+    mode,
+    samples,
+    unusable,
+    sets,
+    setIndex,
+  } = useSyncExternalStore(controls.subscribe, controls.getState)
   const { columns, rows } = useWindowSize()
 
   useEffect(
@@ -229,7 +246,14 @@ export default function App({
     }
 
     case 'sounds': {
-      main = (
+      main = sets ? (
+        <SampleSets
+          sets={sets}
+          selected={setIndex}
+          width={inner}
+          height={height - (compact ? 5 : 9)}
+        />
+      ) : (
         <Sounds
           settings={bank.pads}
           selected={cursor.track}
@@ -255,27 +279,17 @@ export default function App({
   const song = songStrip(state, compact ? inner - VIEWS_WIDTH - 3 : inner)
 
   const message = state.message ?? (showNotice ? notice : undefined)
-  const quitHint = '  Ctrl+C quit'
   const help = {
     width: inner,
     height: height - 3,
     mode,
     syncText: state.sync,
   }
-  let footer = '? or Esc closes help'
-  if (showHelp && helpLayout(help).pages.length > 1) {
-    footer = `PgUp PgDn pages  ${footer}`
-  }
-
-  if (!showHelp) {
-    // The pad keys as they are now, which a padKeys setting can move.
-    const wide = FOOTER[view].replace('QWER ASDF ZXCV', () => padKeyRows())
-    footer = wide.length <= inner ? wide : NARROW_FOOTER[view]
-  }
-
-  if (!showHelp && footer.length + quitHint.length <= inner) {
-    footer += quitHint
-  }
+  const footer = footerText({
+    keys: sets ? 'sets' : view,
+    inner,
+    helpPages: showHelp ? helpLayout(help).pages.length : undefined,
+  })
 
   return (
     <Box flexDirection="column" paddingX={1} height={height}>
@@ -406,16 +420,45 @@ function MessageLine({
   )
 }
 
-const FOOTER: Record<View, string> = {
+const FOOTER: Record<View | 'sets', string> = {
   pads: 'QWER ASDF ZXCV pads  Space play  Enter rec  Tab view  ? help',
   steps: '↑↓←→ move  . step  , accent  M mute  Tab view  ? help',
-  sounds: '↑↓ pad  ←→ setting  , . change  M mute  Tab view  ? help',
+  sounds: '↑↓ pad  ←→ setting  , . change  M mute  ` sets  Tab view  ? help',
+  sets: '↑↓ pick a set  Enter load it  Esc cancel  QWER ASDF ZXCV pads',
 }
 
-const NARROW_FOOTER: Record<View, string> = {
+const NARROW_FOOTER: Record<View | 'sets', string> = {
   pads: 'Space play  Enter rec  Tab view  ? help',
   steps: '. step  , accent  M mute  Tab  ? help',
-  sounds: '←→ setting  , . change  Tab  ? help',
+  sounds: '←→ setting  , . change  ` sets  ? help',
+  sets: '↑↓ pick  Enter load  Esc cancel',
+}
+
+/**
+The line at the bottom: the keys for the screen, or for the list of sample
+sets (`sets`), or how to close the help while it's open (`helpPages` is
+how many pages it has).
+*/
+const footerText = ({
+  keys,
+  inner,
+  helpPages,
+}: {
+  readonly keys: View | 'sets'
+  readonly inner: number
+  readonly helpPages: number | undefined
+}): string => {
+  if (helpPages !== undefined) {
+    return helpPages > 1
+      ? 'PgUp PgDn pages  ? or Esc closes help'
+      : '? or Esc closes help'
+  }
+
+  // The pad keys as they are now, which a padKeys setting can move.
+  const wide = FOOTER[keys].replace('QWER ASDF ZXCV', () => padKeyRows())
+  const footer = wide.length <= inner ? wide : NARROW_FOOTER[keys]
+  const quitHint = '  Ctrl+C quit'
+  return footer.length + quitHint.length <= inner ? footer + quitHint : footer
 }
 
 /**

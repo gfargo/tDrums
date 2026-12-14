@@ -13,6 +13,7 @@ import {
   type PadSampleProblem,
 } from './drums/pad-samples.js'
 import { inlineKitLoader, type KitLoader } from './drums/kit-loader.js'
+import { padsWithSet, setLoadedText } from './drums/slice-sets.js'
 import {
   cachedKitSounds,
   kitSounds,
@@ -1022,6 +1023,31 @@ export class DrumMachine {
         : `${pad.name}: ${path.basename(file)}`
     )
     return true
+  }
+
+  /**
+  Put a saved sample set's slices on the pads as their own samples, in
+  pad order: slice 1 on the kick, slice 2 on the snare and so on. Pads past
+  the set's last slice, and pads whose slice can't be used, keep their
+  sound. One undo step takes the whole set back off. Returns how many pads
+  took a slice.
+  */
+  loadSliceSet(name: string, files: readonly string[]): number {
+    const result = padsWithSet(this.bank.pads, files)
+    const changed = result.loaded.filter(
+      (id) => this.bank.pads[id].sample !== result.pads[id].sample
+    )
+    if (changed.length > 0) {
+      this.updateBank({ ...this.bank, pads: result.pads })
+    }
+
+    // Also tries a missing file again.
+    for (const id of result.loaded) {
+      this.loadSound(PADS.findIndex((pad) => pad.id === id))
+    }
+
+    this.showMessage(setLoadedText(name, result), 6)
+    return result.loaded.length
   }
 
   toggleMute(track: number): void {

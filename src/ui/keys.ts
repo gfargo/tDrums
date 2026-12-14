@@ -120,6 +120,7 @@ export const APP_KEYS: Record<string, ActionKeys> = {
   countIn: { keys: [{ char: 'i' }], label: 'count-in' },
   mute: { keys: [{ char: 'm' }], label: 'mute' },
   length: { keys: [{ char: 'l' }], label: 'pattern length' },
+  sets: { keys: [{ char: '`' }], label: 'load a sample set' },
   undo: { keys: [{ char: 'u', shift: false }], label: 'undo' },
   redo: { keys: [{ char: 'y' }], label: 'redo' },
 }

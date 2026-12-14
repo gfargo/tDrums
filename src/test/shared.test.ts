@@ -49,7 +49,7 @@ test('the bank is written in one step, with no temporary file left', (t) => {
   fs.rmSync(directory, { recursive: true, force: true })
 })
 
-test('the bank saves a moment after a change, and on quit', (t) => {
+test('the bank saves a moment after a change, and on quit', async (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-test-'))
   const file = path.join(directory, 'bank.json')
   const time = new FakeTime()
@@ -64,6 +64,8 @@ test('the bank saves a moment after a change, and on quit', (t) => {
   time.advance(0.7)
   t.false(fs.existsSync(file))
   time.advance(0.2)
+  // The timer's save is written in the background.
+  await saver.settled()
   t.is(loadBank(file).bank.tempo, 110)
   // Quitting saves what came after the last save.
   bank = { ...bank, tempo: 111 }
@@ -74,7 +76,7 @@ test('the bank saves a moment after a change, and on quit', (t) => {
   fs.rmSync(directory, { recursive: true, force: true })
 })
 
-test('a failed save is reported and tried again on quit', (t) => {
+test('a failed save is reported and tried again on quit', async (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-test-'))
   // A file where the bank's folder should be.
   const blocker = path.join(directory, 'tdrums')
@@ -91,6 +93,7 @@ test('a failed save is reported and tried again on quit', (t) => {
   })
   saver.change()
   time.advance(1)
+  await saver.settled()
   t.is(errors.length, 1)
   t.truthy(saver.problem)
   fs.rmSync(blocker)

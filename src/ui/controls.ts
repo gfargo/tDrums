@@ -11,6 +11,11 @@ import {
   unusableReason,
 } from '../drums/pad-samples.js'
 import { PADS, trackForKey } from '../drums/pads.js'
+import {
+  sliceSetFiles,
+  sliceSets,
+  type SliceSetEntry,
+} from '../drums/slice-sets.js'
 import type { DrumMachine } from '../machine.js'
 import { STEPS_PER_BEAT } from '../sequencer/pattern.js'
 import {
@@ -41,6 +46,15 @@ export type ControlsState = {
   strip.
   */
   readonly unusable: ReadonlySet<string>
+  /**
+  The saved sample sets while the list to load one from is open, or
+  undefined when it is closed.
+  */
+  readonly sets: readonly SliceSetEntry[] | undefined
+  /**
+  The set picked in that list.
+  */
+  readonly setIndex: number
 }
 
 export type ControlsOptions = {
@@ -60,6 +74,11 @@ export type ControlsOptions = {
   Where pads' samples are picked from. Defaults to the working folder.
   */
   readonly sampleFolder?: string
+  /**
+  Where saved sample sets are listed from. Defaults to tSoundKit's shared
+  slices folder.
+  */
+  readonly slicesFolder?: string
 }
 
 // Held keys that should keep going.
@@ -79,6 +98,7 @@ export class Controls {
   private exporting = false
   private readonly onSuspend: (() => void) | undefined
   private readonly sampleFolder: string
+  private readonly slicesFolder: string | undefined
   private readonly tracker: KeyTracker
   private readonly accents = new Map<string, boolean>()
 
@@ -88,11 +108,13 @@ export class Controls {
     onExport,
     onSuspend,
     sampleFolder = process.cwd(),
+    slicesFolder,
   }: ControlsOptions) {
     this.machine = machine
     this.onExport = onExport
     this.onSuspend = onSuspend
     this.sampleFolder = sampleFolder
+    this.slicesFolder = slicesFolder
     this.state = {
       view: initialView,
       cursor: { track: 0, step: 0 },
@@ -101,6 +123,8 @@ export class Controls {
       mode: 'unknown',
       samples: [],
       unusable: new Set(),
+      sets: undefined,
+      setIndex: 0,
     }
     this.tracker = new KeyTracker({
       onDown: (key) => {
@@ -349,6 +373,11 @@ export class Controls {
   }
 
   private command(press: KeyPress): void {
+    if (this.state.sets !== undefined) {
+      this.setsCommand(press)
+      return
+    }
+
     const action = sharedAction(press)
     if (action !== undefined) {
       this.sharedCommand(action, press)
@@ -359,6 +388,84 @@ export class Controls {
     } else {
       this.namedCommand(press)
     }
+  }
+
+  /**
+  `: open the list of saved sample sets on the Sounds screen, or close it.
+  */
+  private toggleSets(): void {
+    if (this.state.sets !== undefined) {
+      this.set({ sets: undefined })
+      return
+    }
+
+    this.set({
+      sets: sliceSets(this.slicesFolder),
+      setIndex: 0,
+      view: 'sounds',
+      showHelp: false,
+    })
+  }
+
+  /**
+  Keys while the list of sample sets is open: ↑ ↓ pick a set, Enter loads
+  it onto the pads, and Esc or ` closes the list. The pads, Space and
+  Ctrl+Z still work; other keys wait until the list is closed.
+  */
+  private setsCommand(press: KeyPress): void {
+    const { sets = [], setIndex } = this.state
+    if (press.name === 'up' || press.name === 'down') {
+      const index = setIndex + (press.name === 'up' ? -1 : 1)
+      this.set({ setIndex: Math.max(0, Math.min(sets.length - 1, index)) })
+      return
+    }
+
+    if (press.name === 'return') {
+      this.loadSet(sets[setIndex])
+      return
+    }
+
+    if (press.name === 'escape' || (press.char === '`' && !press.ctrl)) {
+      this.set({ sets: undefined })
+      return
+    }
+
+    const action = sharedAction(press)
+    if (action === 'playStop' || action === 'suspend') {
+      this.sharedCommand(action, press)
+    }
+  }
+
+  /**
+  Put a set's slices on the pads, close the list, and show the pads'
+  samples.
+  */
+  private loadSet(entry: SliceSetEntry | undefined): void {
+    if (entry === undefined) {
+      // Nothing saved yet: the list says how to make a set.
+      return
+    }
+
+    const { machine } = this
+    let files: string[]
+    try {
+      files = sliceSetFiles(entry.folder)
+    } catch (error) {
+      machine.showMessage(
+        `Can't load ${entry.name}: ${(error as Error).message}`,
+        6
+      )
+      // Read the list again: a set that can't be read drops out of it.
+      const sets = sliceSets(this.slicesFolder)
+      this.set({
+        sets,
+        setIndex: Math.max(0, Math.min(this.state.setIndex, sets.length - 1)),
+      })
+      return
+    }
+
+    this.set({ sets: undefined, parameter: 'sample' })
+    machine.loadSliceSet(entry.name, files)
   }
 
   /**
@@ -664,6 +771,9 @@ export class Controls {
       },
       y() {
         machine.redo()
+      },
+      '`': () => {
+        this.toggleSets()
       },
     }
     actions[char]?.()

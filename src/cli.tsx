@@ -27,6 +27,14 @@ import { createWorkerKitLoader } from './drums/kit-loader.js'
 import { findKit, KITS } from './drums/kits.js'
 import { setPadKeys } from './drums/pads.js'
 import { sampleProblemText, withPadSamples } from './drums/pad-samples.js'
+import {
+  findSliceSet,
+  NO_SETS_TEXT,
+  padsWithSet,
+  setLoadedText,
+  sliceSetFiles,
+  sliceSets,
+} from './drums/slice-sets.js'
 import { kitSounds, type SoundSet } from './drums/sounds.js'
 import {
   exportFormat,
@@ -74,6 +82,8 @@ const cli = meow(
     --pattern, -p    Pattern to start on, 1-${PATTERN_SLOTS}
     --view           Screen to start on: pads, steps or sounds
     --samples        A folder of your own WAV files (kick.wav, snare.wav, hat.wav, ...)
+    --slices         A sample set saved by tSampler, by name, to put on the
+                     pads: slice 1 on the kick, 2 on the snare, and so on
     --bank           Where patterns are saved (default: ${defaultBankPath()})
     --output         Sound output to use: pacat, aplay, sox, ffplay, afplay, ..., or none
     --stream         Custom command that plays raw audio from stdin,
@@ -207,6 +217,37 @@ if (cli.flags.pattern !== undefined) {
   }
 }
 
+/**
+The sample set `--slices` names, and its slice files.
+*/
+const startSet = (name: string): { name: string; files: string[] } => {
+  const sets = sliceSets()
+  const found = findSliceSet(name, sets)
+  if (found === undefined) {
+    if (sets.length === 0) {
+      return fail(`There's no sample set called "${name}". ${NO_SETS_TEXT}`)
+    }
+
+    const names = sets.slice(0, 10).map((set) => set.name)
+    const more =
+      sets.length > names.length
+        ? `, and ${sets.length - names.length} more`
+        : ''
+    return fail(
+      `There's no sample set called "${name}". Sets: ${names.join(', ')}${more}`
+    )
+  }
+
+  try {
+    return { name: found.name, files: sliceSetFiles(found.folder) }
+  } catch (error) {
+    return fail(`Can't load ${found.name}: ${(error as Error).message}`)
+  }
+}
+
+const slices =
+  cli.flags.slices === undefined ? undefined : startSet(cli.flags.slices)
+
 const notices: string[] = [...settingsProblems]
 if (loaded.problem !== undefined) {
   notices.push(loaded.problem)
@@ -288,6 +329,15 @@ if (cli.input[0] === 'export') {
     fail(
       'The song is empty. Add patterns to it with J in tDrums, then export again.'
     )
+  }
+
+  if (slices !== undefined) {
+    // On the pads for this export only: the bank isn't saved.
+    const result = padsWithSet(bank.pads, slices.files)
+    bank = { ...bank, pads: result.pads }
+    if (result.problems.length > 0 || result.leftOver > 0) {
+      console.error(setLoadedText(slices.name, result))
+    }
   }
 
   const what = exportChain(bank, cli.flags.song)
@@ -477,6 +527,11 @@ const machine = new DrumMachine({
     saver.change()
   },
 })
+if (slices !== undefined) {
+  // One undo step, saved with the bank like any pad's sample.
+  machine.loadSliceSet(slices.name, slices.files)
+}
+
 latestBank = machine.bank
 if (machine.sampleNotice !== undefined) {
   notices.push(machine.sampleNotice)

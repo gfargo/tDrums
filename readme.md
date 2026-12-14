@@ -15,7 +15,7 @@ Play twelve pads on your keyboard, program patterns on a step grid, record loops
 - **A step sequencer** with eight saved patterns, 8 to 64 steps, ghost notes, swing and tap tempo
 - **Song mode** that chains patterns into an arrangement, plays it and exports it
 - **Loop recording** that lines your hits up with what you heard, and undoes a whole take at once
-- **Four synthesized kits**, or your own WAV samples matched to pads by name
+- **Four synthesized kits**, or your own WAV samples matched to pads by name, or a sample set you cut in [tSampler](https://github.com/gfargo/tSampler)
 - **Tight timing** from a built-in mixer that streams to one audio player
 - **WAV and MIDI export**, from inside the app or the command line
 - **Plays in time with tPiano, tBand and tBass** with `--sync`
@@ -60,6 +60,7 @@ On an AZERTY keyboard, set `"padKeys": "azerty"` in your [settings file](#settin
 | `B`                                | Metronome click                                              |
 | `N`                                | Note repeat: hold a pad while playing to roll it             |
 | `[` `]`                            | Previous / next kit                                          |
+| `` ` ``                            | Load a sample set from tSampler onto the pads                |
 | `J` / `Shift+J`                    | Add this pattern to the song / take the last one off         |
 | `K` / `Shift+K`                    | Play the song instead of one pattern, or back / clear song   |
 | `Tab` / `Shift+Tab`                | Switch between the Pads, Steps and Sounds screens            |
@@ -98,6 +99,8 @@ The keys tDrums shares with [tPiano](https://github.com/gfargo/tPiano) and [tBan
 - **Sounds** lets you change each pad's level, pan, tune and decay. `←` `→` pick the setting and `,` `.` change it (`Shift`: four times as far). Each bar marks the setting's usual value with a tick: a level bar full up to the tick is 100%, and the dotted cells after it are room to boost to 150%. Tune fills out from a centre tick at 0, and pan shows the sound's place either side of the centre.
 
   The last setting is the pad's sample. On it, `,` `.` step the pad through the WAV files in the folder you started tDrums in, one at a time, and you hear each one as you land on it; the line under the table shows the files around your choice. The first choice is `kit`, the kit's own sound, so `,` back to the start puts it back. The choice is saved with your patterns as the file's path, and exports use it. If the file has gone when tDrums starts, the pad plays the kit's sound, tDrums says so, and the column marks it with `✗` until the file is back. Files over 20 seconds, or that aren't WAV files tDrums can read, are passed over: the strip marks them with `✗` and the message says why.
+
+  `` ` `` lists the sample sets you've saved in tSampler, in place of the table, and puts a whole set on the pads at once (see [Sample sets from tSampler](#sample-sets-from-tsampler)).
 
 | Pads                                                          | Steps                                                           |
 | ------------------------------------------------------------- | --------------------------------------------------------------- |
@@ -157,6 +160,24 @@ Point `--samples` at a folder of WAV files and tDrums uses them in place of the 
 
 16-bit, 24-bit, 32-bit and float WAV files at any sample rate work.
 
+### Sample sets from tSampler
+
+[tSampler](https://github.com/gfargo/tSampler) records a take or opens a WAV file and cuts it into slices, such as each hit of a drum loop, and saves them as a set in a folder every tSoundKit app shares. tDrums puts a set on its pads as one-shots: slice 1 on the kick, slice 2 on the snare, and so on in pad order:
+
+| Slice | 1    | 2     | 3    | 4   | 5   | 6        | 7       | 8       | 9        | 10    | 11   | 12      |
+| ----- | ---- | ----- | ---- | --- | --- | -------- | ------- | ------- | -------- | ----- | ---- | ------- |
+| Pad   | Kick | Snare | Clap | Rim | Hat | Open hat | Low tom | Mid tom | High tom | Crash | Ride | Cowbell |
+
+Press `` ` `` (on any screen) to list your sets on the Sounds screen: each with how many slices it has, whether it was saved as hits or as an instrument, and which pads it fills. Sets of hits come first, newest first. `↑` `↓` pick one, `Enter` loads it and `Esc` (or `` ` `` again) closes the list without changing anything. While the list is open the pads still play and `Space` still starts and stops the beat.
+
+Pads past the set's last slice keep the sound they had, and slices past the twelfth are left out; the message says so, such as `Loaded drum-loop onto 8 pads`. A slice that can't go on a pad (over 20 seconds, say) leaves its pad as it was, and the message names it. `U` takes the whole set off again in one step. Each pad's sample is the slice's own file in the set's folder, so the set is saved with your patterns like any pad's sample and is still there next time; `,` `.` on the sample setting change one pad afterwards. If you cut the set again in tSampler and save over it, the pads play the new slices the next time tDrums starts.
+
+The hat and the open hat cut each other off, as on a drum machine, so slices 5 and 6 do too: give the hat a short slice and the open hat a long one, or move the slice you want ringing to another pad.
+
+To start with a set on the pads, name it with `--slices`, such as `tdrums --slices drum-loop` (any case works, and `"Drum Loop"` finds `drum-loop`). That loads it as `` ` `` does, so `U` undoes it and it's saved. With `tdrums export`, `--slices` puts the set on the pads for that file only and leaves your saved patterns as they were. A name that isn't a set lists the sets there are.
+
+Sets are kept in `~/.config/tsoundkit/slices` on Linux, `~/Library/Application Support/tsoundkit/slices` on macOS and `%APPDATA%\tsoundkit\slices` on Windows, or wherever `TSOUNDKIT_SLICES_DIR` points (an absolute path), as in tSampler.
+
 ## Options
 
 ```text
@@ -165,6 +186,7 @@ Point `--samples` at a folder of WAV files and tDrums uses them in place of the 
 --pattern, -p    Pattern to start on, 1-8
 --view           Screen to start on: pads, steps or sounds
 --samples        A folder of your own WAV files
+--slices         A sample set saved by tSampler, by name, to put on the pads
 --bank           Where patterns are saved
 --output         Sound output to use: pacat, aplay, sox, ffplay, afplay, ..., or none
 --stream         Custom command that plays raw audio from stdin
