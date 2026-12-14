@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.11.0](https://github.com/gfargo/tDrums/compare/v0.10.1...v0.11.0) (2026-12-14)
+
+
+### 🌟 New Features
+
+* a light theme for white terminals ([8481de9](https://github.com/gfargo/tDrums/commit/8481de963e8bbe1a9d9b077913febb17f958113f))
+* a padKeys setting for AZERTY keyboards and pads on keys of your own ([0cda695](https://github.com/gfargo/tDrums/commit/0cda695ac1d5e477406cb3d783cf4b8c71f3a5ff))
+* Backspace takes back the last hit, as in tPiano and tBand ([072999f](https://github.com/gfargo/tDrums/commit/072999f671c18e04a9b7725408f9b10f54211f4a))
+* flash and maxFps settings ([84656cf](https://github.com/gfargo/tDrums/commit/84656cf5e9da6593fb0aea965c13685fedacc444))
+* load a sample folder every time with the samples setting ([3aa5829](https://github.com/gfargo/tDrums/commit/3aa5829c6766b12aa86575a2498b27cacfbdf320))
+* load a sample folder every time with the samples setting ([c6c216e](https://github.com/gfargo/tDrums/commit/c6c216e448177154d2958ed7aa962fdf283d9a1b))
+* loop-ready WAV exports and local-time export names ([d360392](https://github.com/gfargo/tDrums/commit/d3603922200884d6d0b4d16b07541818e9e3381d))
+* settings for the click volume and the export folder ([3c113db](https://github.com/gfargo/tDrums/commit/3c113dbf09313eb0e7bdd7c5da068b964783cefb))
+* settings for the click volume and the export folder ([df70980](https://github.com/gfargo/tDrums/commit/df70980769395503b0a2476aabc07b90c4a3191a))
+* settings for the tempo, swing and kit a new bank starts with ([92b8061](https://github.com/gfargo/tDrums/commit/92b806189289bf41aec2cc6a84b51f3e34b0c6be))
+
+
+### 🚀 Performance Improvements
+
+* draw the step grid and pad rows as a few runs of text ([dd5e599](https://github.com/gfargo/tDrums/commit/dd5e59983f4f26d4cf415845bf4d9fe7bea5ba92))
+* draw the step grid and pad rows as a few runs of text ([eaee238](https://github.com/gfargo/tDrums/commit/eaee2387f6c7d26b6ebba2653ce6a23bf3c8d4a6))
+
 ## [0.10.1](https://github.com/gfargo/tDrums/compare/v0.10.0...v0.10.1) (2026-12-13)
 
 
