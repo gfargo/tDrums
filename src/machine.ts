@@ -178,14 +178,14 @@ export type MachineOptions = {
   */
   countIn?: number
   /**
+  Seconds a pad stays lit after a hit, 0.02 to 0.5. Defaults to 0.09.
+  */
+  flashSeconds?: number
+  /**
   How loud the metronome clicks, from 0 to 1. The count-in plays a little
   louder, so the take's start stands out. Defaults to 0.5.
   */
   clickVolume?: number
-  /**
-  Seconds a pad stays lit after a hit, 0.02 to 0.5. Defaults to 0.09.
-  */
-  flashSeconds?: number
   /**
   How many recorded hits Shift+U can take back, one at a time (`--undo`).
   Defaults to 50; 0 turns hit-by-hit undo off.
