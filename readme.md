@@ -18,7 +18,7 @@ Play twelve pads on your keyboard, program patterns on a step grid, record loops
 - **Four synthesized kits**, or your own WAV samples matched to pads by name
 - **Tight timing** from a built-in mixer that streams to one audio player
 - **WAV and MIDI export**, from inside the app or the command line
-- **Plays in time with tPiano and tBand** with `--sync`
+- **Plays in time with tPiano, tBand and tBass** with `--sync`
 
 ## Install
 
@@ -172,7 +172,7 @@ Point `--samples` at a folder of WAV files and tDrums uses them in place of the 
 --latency        Output latency in seconds, to line up recorded hits
 --count-in       Bars of clicks before recording starts, 0-2 (default 1)
 --undo           Recorded hits Backspace can take back, 0-1000 (default 50)
---sync           Play in time with tPiano, tDrums or tBand running with --sync in another terminal
+--sync           Play in time with tPiano, tDrums, tBand or tBass running with --sync in another terminal
 --calibrate      Measure the output latency first, by tapping along to a click, and save it
 --loops          With export: how many times to play the pattern or song, 1-256 (default 1)
 --song           With export: write the song instead of the current pattern
@@ -241,9 +241,9 @@ Steps with a chance under 100 % are decided the same way on every export, so exp
 
 Export writes `.wav` or `.mid` files only, and won't replace a file that's already there unless you add `--force`. `--loops` goes up to 256, and a WAV file can last at most 20 minutes, as it's built in memory; a longer export says so and writes nothing (a `.mid` file has no such limit). `O` inside tDrums writes both files next to where you started it (or in the `exportFolder` setting's folder), with a new name each time; the beat and the screen carry on while it does, and the message line says `Exporting…` until it's done.
 
-### Playing with tPiano and tBand
+### Playing with tPiano, tBand and tBass
 
-Start tDrums with `--sync`, and [tPiano](https://github.com/gfargo/tPiano) or [tBand](https://github.com/gfargo/tBand) with `--sync` in another terminal, and they play on one beat:
+Start tDrums with `--sync`, and [tPiano](https://github.com/gfargo/tPiano), [tBand](https://github.com/gfargo/tBand) or [tBass](https://github.com/gfargo/tBass) with `--sync` in another terminal, and they play on one beat:
 
 ```bash
 tdrums --sync     # in one terminal
