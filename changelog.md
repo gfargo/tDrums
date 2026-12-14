@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.11.1](https://github.com/gfargo/tDrums/compare/v0.11.0...v0.11.1) (2026-12-14)
+
+
+### 🐞 Bug Fixes
+
+* carry long tails over the start of a loop-ready export ([11dbfd3](https://github.com/gfargo/tDrums/commit/11dbfd3fd9fb535d4abd458734b58b687267722c))
+* keep a ringing crash in a busy export ([af8fadd](https://github.com/gfargo/tDrums/commit/af8faddd0ce1356debd3e6cd883b2fa52cc85230))
+* keep the app responsive through an in-app export ([2b343e6](https://github.com/gfargo/tDrums/commit/2b343e6fd8748d1a7c6367bbd4467aefd54f8cc0))
+* stop a recorded hit from silencing a later loop ([0558748](https://github.com/gfargo/tDrums/commit/0558748757f32ddcf9841a486b12445c2fb75a99))
+
+
+### 📝 Documentation
+
+* retake the readme screenshots as SVG ([719d0aa](https://github.com/gfargo/tDrums/commit/719d0aad0e8f8bc08faab8786da97fc6a19252be))
+
 ## [0.11.0](https://github.com/gfargo/tDrums/compare/v0.10.1...v0.11.0) (2026-12-14)
 
 
