@@ -6,25 +6,41 @@
  Each scene starts the built app in its own detached tmux session at a fixed
  size, presses its keys, waits, captures the screen with its colors, and
  draws it as an SVG terminal window. Sound goes to a player that throws it
- away, and settings live in a fresh temporary folder, so nothing in your
- home folder is read or written.
+ away, and each scene starts in a fresh temporary folder that also holds
+ its settings, so nothing in your home folder is read or written.
 
  yarn build
- yarn screenshots                  every scene
- yarn screenshots help held-chord  only these
+ yarn screenshots                    every scene
+ yarn screenshots some-scene x.gif   only these
+
+ A scene, in SCENES below:
+
+ name    the file it makes in OUTPUT: name.svg, or name itself for a
+         name.gif, which is filmed frame by frame
+ size    [columns, rows] of the window
+ args    the app's options
+ keys    what to press, below
+ wait    ms to wait after the last key before the capture (default 300)
+ start   ms to wait for the app to settle before the first key (default 700)
+ kitty   send keys as the kitty keyboard protocol does (see below)
+ files   files to write in the scene's folder first, by path: the app
+         starts there, and keeps its settings in config/<app>
+ sound   false to leave out --stream, for an option that must come alone
+ trim    cut the blank rows and columns from the edges
+ title   the window's title (default: the app's name)
 
  Keys, as a scene lists them:
 
  'a', 'Enter', 'S-a'   press and let go (S- holds Shift, C- Ctrl, M- Alt)
  '+a', '-a'            press and hold, then let go later
  250                   wait 250 ms before the next key
- 'frame' or 'frame:N'  a frame of the scene's GIF, shown for N ms
+ 'frame' or 'frame:N'  a frame of the GIF, shown for N ms (default 150)
 
  Named keys: Enter, Tab, Space, Backspace, Escape, Delete, Up, Down, Left,
- Right, PageUp, PageDown. With `kitty: true`, which most scenes use, keys are
- sent as the kitty keyboard protocol sends them, releases included, as in
- kitty or Ghostty. Without it they're sent as a plain terminal sends them,
- and holding a key isn't possible.
+ Right, PageUp, PageDown. With `kitty: true` keys are sent as the kitty
+ keyboard protocol sends them, releases included, as in kitty or Ghostty,
+ and the app is told the terminal reports releases. Without it they're sent
+ as a plain terminal sends them, and holding a key isn't possible.
  */
 /* eslint-disable no-await-in-loop -- Keys go to the app one at a time, in order. */
 import { Buffer } from 'node:buffer'
@@ -684,15 +700,18 @@ const renderSvg = (screen, title, { corners = 10 } = {}) => {
 const takeScene = async (scene, folder) => {
   // A dot in a session's name reads to tmux as a pane.
   const session = `${APP}-${scene.name}`.replaceAll('.', '-')
-  // A config folder of its own: an app still saving as the last scene's
-  // session closes can't reach it.
-  const configHome = path.join(folder, session)
-  const appConfig = path.join(configHome, APP)
-  fs.mkdirSync(appConfig, { recursive: true })
+  // A folder of its own, which the app starts in and keeps its settings in
+  // (under config): an app still saving as the last scene's session closes
+  // can't reach it.
+  const home = path.join(folder, session)
+  const configHome = path.join(home, 'config')
+  fs.mkdirSync(path.join(configHome, APP), { recursive: true })
   for (const [name, content] of Object.entries(scene.files ?? {})) {
+    const file = path.join(home, name)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
     fs.writeFileSync(
-      path.join(appConfig, name),
-      typeof content === 'string'
+      file,
+      typeof content === 'string' || content instanceof Uint8Array
         ? content
         : `${JSON.stringify(content, undefined, 2)}\n`
     )
@@ -720,7 +739,7 @@ const takeScene = async (scene, folder) => {
     '-y',
     String(rows),
     '-c',
-    folder,
+    home,
     'sh',
     '-c',
     'stty -echo; "$@"; exec sleep 3600',
@@ -888,7 +907,13 @@ if (unknown.length > 0) {
       console.log(`${OUTPUT}/${file}`)
     }
   } finally {
-    fs.rmSync(folder, { recursive: true, force: true })
+    // Apps that save as they quit may still be writing: try a few times.
+    fs.rmSync(folder, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 200,
+    })
   }
 } else {
   console.error('Build the app first: yarn build')
