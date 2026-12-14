@@ -146,6 +146,21 @@ test('a pad hit at any moment between pumps sounds one lead later', (t) => {
   output.close()
 })
 
+test('cancelling drops sounds yet to start and lets ringing ones ring', (t) => {
+  const mixer = new Mixer(1000, 8, 1)
+  mixer.play(ones(100), 0)
+  mixer.render(10)
+  mixer.play(ones(10), 50)
+  mixer.cancelScheduled()
+  t.is(mixer.activeVoices, 1)
+  const out = mixer.render(90)
+  const centre = (frame: number) =>
+    Math.abs(out[(frame - 10) * CHANNELS]! - Math.SQRT1_2) < 1e-6
+  t.true(centre(30))
+  // Only the first sound: the second would have doubled it.
+  t.true(centre(55))
+})
+
 test('the stream output mixes scheduled sounds at the right frame', (t) => {
   const time = new FakeTime()
   const fake = fakeSink()
