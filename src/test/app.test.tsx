@@ -330,7 +330,7 @@ test('space plays, enter records, undo keys work', (t) => {
   t.true(machine.getState().recording)
   controls.handle(named('return'))
   controls.handle(named('space'))
-  controls.handle(named('backspace'))
+  controls.handle(press('\\'))
   t.true(
     machine.currentPattern.tracks.every((row) =>
       row.every((level) => level === 0)
@@ -469,7 +469,7 @@ test('Shift+U takes back a recorded hit and says which', (t) => {
     countIn: 0,
   })
   const controls = new Controls({ machine })
-  controls.handle(named('backspace'))
+  controls.handle(press('\\'))
   controls.handle(press('u', { shift: true }))
   t.regex(machine.getState().message ?? '', /No recorded hits/v)
   machine.toggleRecord()
@@ -479,6 +479,35 @@ test('Shift+U takes back a recorded hit and says which', (t) => {
   controls.handle(press('u', { shift: true }))
   t.is(getStep(machine.currentPattern, 0, 0), 0)
   t.is(machine.getState().message, 'Took back a Kick hit')
+})
+
+test('Backspace takes back the last recorded hit on screen and leaves the row', async (t) => {
+  const { stdin, lastFrame, machine, time, unmount } = renderApp()
+  await delay(20)
+  const before = machine.currentPattern.tracks.map((row) => [...row])
+  stdin.write('\u{7F}') // Backspace, with nothing recorded
+  await delay(20)
+  t.regex(lastFrame() ?? '', /No recorded hits to take back/v)
+  t.deepEqual(machine.currentPattern.tracks, before)
+  machine.toggleCountIn()
+  machine.toggleRecord()
+  time.advance(0.01)
+  machine.padDown(SNARE)
+  t.not(getStep(machine.currentPattern, SNARE, 0), 0)
+  stdin.write('\u{7F}')
+  await delay(20)
+  t.true((lastFrame() ?? '').includes('Took back a Snare hit'))
+  t.deepEqual(machine.currentPattern.tracks, before)
+  // \ still clears the whole pattern on the Pads screen.
+  stdin.write('\\')
+  await delay(20)
+  t.true((lastFrame() ?? '').includes('Cleared pattern 1'))
+  t.true(
+    machine.currentPattern.tracks.every((row) =>
+      row.every((level) => level === 0)
+    )
+  )
+  unmount()
 })
 
 test('page marks show the page on screen and the playhead page', (t) => {

@@ -2,9 +2,10 @@ import test from 'ava'
 import { helpRows, keyClashes, SHARED_KEYS } from '@gfargo/tsoundkit/keymap'
 import type { KeyPress } from '@gfargo/tsoundkit/keys'
 import { createBank } from '../bank.js'
+import { PADS } from '../drums/pads.js'
 import { DrumMachine } from '../machine.js'
 import { getStep, isEmpty } from '../sequencer/pattern.js'
-import { Controls, type View } from '../ui/controls.js'
+import { Controls, VIEWS, type View } from '../ui/controls.js'
 import { HELP_SECTIONS } from '../ui/help.js'
 import { APP_KEYS, KEYS, sharedAction } from '../ui/keys.js'
 import { FakeTime, RecordingOutput } from './helpers.js'
@@ -21,6 +22,11 @@ const press = (char: string, change: Partial<KeyPress> = {}): KeyPress => ({
 
 const named = (name: KeyPress['name'], change: Partial<KeyPress> = {}) =>
   press('', { name, ...change })
+
+const KICK = PADS.findIndex((pad) => pad.id === 'kick')
+const SNARE = PADS.findIndex((pad) => pad.id === 'snare')
+const NOTHING_TO_TAKE_BACK =
+  'No recorded hits to take back (U undoes the last change)'
 
 const setup = (initialView: View = 'pads') => {
   const time = new FakeTime()
@@ -79,13 +85,16 @@ test('the shared tap, export, clear and help keys work beside the old ones', (t)
   t.is(sharedAction(press('9')), 'exportMidi')
   t.is(sharedAction(press('o')), 'exportMidi')
   t.is(sharedAction(press('\\')), 'clear')
-  t.is(sharedAction(named('backspace')), 'clear')
-  t.is(sharedAction(named('backspace', { shift: true })), 'clear')
+  t.is(sharedAction(press('\\', { shift: true })), undefined)
   t.is(sharedAction(press('/', { shift: true })), 'help')
   t.is(sharedAction(press('/')), 'help')
   t.is(sharedAction(press('b')), 'click')
   t.is(sharedAction(press('u', { shift: true })), 'takeBackNote')
   t.is(sharedAction(press('u')), undefined)
+  // Backspace takes back a hit, as in tPiano and tBand; with Shift it would
+  // take back a layer there, and tDrums has none.
+  t.is(sharedAction(named('backspace')), 'takeBackNote')
+  t.is(sharedAction(named('backspace', { shift: true })), undefined)
   // Ctrl makes a different key; Alt is read as the key itself, as before.
   t.is(sharedAction(press('t', { ctrl: true })), undefined)
   t.is(sharedAction(press('t', { meta: true })), 'tapTempo')
@@ -127,7 +136,7 @@ test('9 and O both export', (t) => {
   t.is(exports(), 2)
 })
 
-test('\\ clears like Backspace: the row on Steps, the pattern on Pads', (t) => {
+test('\\ clears the row on Steps and the pattern on Pads', (t) => {
   const { machine, controls } = setup('steps')
   t.false(isEmpty(machine.currentPattern))
   t.not(getStep(machine.currentPattern, 0, 0), 0)
@@ -141,8 +150,45 @@ test('\\ clears like Backspace: the row on Steps, the pattern on Pads', (t) => {
   controls.handle(press('\\'))
   t.true(isEmpty(machine.currentPattern))
   controls.handle(press('u'))
-  controls.handle(named('backspace'))
-  t.true(isEmpty(machine.currentPattern))
+  t.false(isEmpty(machine.currentPattern))
+})
+
+test('Backspace and Shift+Backspace no longer clear, on any screen', (t) => {
+  for (const view of VIEWS) {
+    const { machine, controls } = setup(view)
+    const before = structuredClone(machine.currentPattern)
+    controls.handle(named('backspace'))
+    controls.handle(named('backspace', { shift: true }))
+    controls.handle(named('backspace', { meta: true }))
+    t.deepEqual(machine.currentPattern, before, view)
+    t.is(machine.getState().message, NOTHING_TO_TAKE_BACK, view)
+  }
+})
+
+test('Backspace takes back the last hit like Shift+U, on every screen', (t) => {
+  for (const view of VIEWS) {
+    for (const key of [named('backspace'), press('u', { shift: true })]) {
+      const { time, machine, controls } = setup(view)
+      controls.handle(press('\\'))
+      machine.toggleRecord()
+      time.advance(0.01)
+      machine.padDown(KICK)
+      time.advance(0.25)
+      machine.padDown(SNARE)
+      const name = `${key.name ?? 'Shift+U'} on ${view}`
+      t.not(getStep(machine.currentPattern, KICK, 0), 0, name)
+      t.not(getStep(machine.currentPattern, SNARE, 2), 0, name)
+      controls.handle(key)
+      t.is(machine.getState().message, 'Took back a Snare hit', name)
+      t.is(getStep(machine.currentPattern, SNARE, 2), 0, name)
+      t.not(getStep(machine.currentPattern, KICK, 0), 0, name)
+      controls.handle(key)
+      t.is(machine.getState().message, 'Took back a Kick hit', name)
+      t.is(getStep(machine.currentPattern, KICK, 0), 0, name)
+      controls.handle(key)
+      t.is(machine.getState().message, NOTHING_TO_TAKE_BACK, name)
+    }
+  }
 })
 
 test('? and / both open the help, and Esc closes it', (t) => {
@@ -178,6 +224,8 @@ test('the help lists the shared keys from the key map', (t) => {
     t.true(has(row.keys, row.label), `${action} is in the help`)
   }
 
+  t.true(has('\\', 'clear row or pattern'))
+  t.true(has('U  Y  Backspace', 'undo / redo / last hit'))
   t.true(has('0, T', 'tap the tempo'))
   t.true(has('9, O', 'export WAV and MIDI'))
   t.true(has('?, /', 'this help'))

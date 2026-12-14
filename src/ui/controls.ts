@@ -440,8 +440,8 @@ export class Controls {
   }
 
   /**
-  Backspace or backslash: clear the row on the cursor, or the whole pattern on the
-  Pads screen.
+  Backslash: clear the row on the cursor, or the whole pattern on the Pads
+  screen.
   */
   private clear(): void {
     const { machine } = this
@@ -484,7 +484,7 @@ export class Controls {
         break
       }
 
-      // Shared actions, handled before this.
+      // Shared actions, handled before this. Shift+Backspace does nothing.
       case 'backspace':
       case 'escape':
       case 'return':
@@ -537,8 +537,8 @@ export class Controls {
   }
 
   /**
-  Shift+U: take back the last recorded hit, or undo as usual when
-  hit-by-hit undo is off.
+  Backspace or Shift+U: take back the last recorded hit, or undo as usual
+  when hit-by-hit undo is off.
   */
   private undoHit(): void {
     const { machine } = this
@@ -659,7 +659,7 @@ export class Controls {
         machine.cycleLength(press.shift ? -1 : 1)
       },
       u() {
-        // Shift+U is the shared take-back key.
+        // Shift+U takes back a hit, like Backspace (see keys.ts).
         machine.undo()
       },
       y() {

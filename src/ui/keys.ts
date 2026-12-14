@@ -13,26 +13,28 @@ import { PADS } from '../drums/pads.js'
 The keys tDrums shares with tPiano and tBand, from tSoundKit's key map, with
 tDrums's own changes:
 
-- Backspace clears the row (the whole pattern on the Pads screen), as it
-  always has, alongside the shared `\`; Shift+U takes back the last hit.
+- Backspace takes back the last hit, as it takes back the last note in
+  tPiano and tBand, and Shift+U still does too. The Delete key reads as
+  Backspace here, so it takes back a hit as well. Only the shared `\`
+  clears the row (the whole pattern on the Pads screen).
+- tDrums has no layers to take back, so Shift+Backspace does nothing.
 - T still taps the tempo, B still turns the click on and off, O still
   exports and `/` still opens the help, beside the shared 0, 9 and ?.
 - 5 and 8 pick patterns, so the click stays on B, and there is no snap to
   a grid: steps are always on it.
-- tDrums has no layers to take back.
 */
 export const KEYS = keyMap({
   record: { label: 'record what you play' },
   playStop: { label: 'play / stop' },
   takeBackNote: {
-    keys: [{ char: 'u', shift: true }],
+    keys: [
+      { name: 'backspace', shift: false },
+      { char: 'u', shift: true },
+    ],
     label: 'take back the last hit',
   },
   takeBackLayer: undefined,
-  clear: {
-    keys: [{ char: '\\', shift: false }, { name: 'backspace' }],
-    label: 'clear row or pattern',
-  },
+  clear: { label: 'clear row or pattern' },
   tempoDown: { label: 'tempo down (Shift: 5)' },
   tempoUp: { label: 'tempo up (Shift: 5)' },
   tapTempo: {
