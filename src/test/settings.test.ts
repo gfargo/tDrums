@@ -210,9 +210,14 @@ test('the click volume and export folder settings are read and checked', (t) => 
     return { ...result, folder: path.dirname(file), file }
   }
 
-  const good = read({ clickVolume: 0.3, exportFolder: 'beats' })
+  const good = read({
+    clickVolume: 0.3,
+    exportFolder: 'beats',
+    loopReady: true,
+  })
   t.deepEqual(good.problems, [])
   t.is(good.settings.clickVolume, 0.3)
+  t.true(good.settings.loopReady)
   // Folders read like samples: from the settings folder, or ~ for home.
   t.is(good.settings.exportFolder, path.join(good.folder, 'beats'))
   t.is(
@@ -222,9 +227,10 @@ test('the click volume and export folder settings are read and checked', (t) => 
   t.is(startOptions(good.settings, {}).clickVolume, 0.3)
   t.is(startOptions({}, {}).clickVolume, DEFAULT_OPTIONS.clickVolume)
 
-  const bad = read({ clickVolume: 1.5, exportFolder: ' ' })
+  const bad = read({ clickVolume: 1.5, exportFolder: ' ', loopReady: 'yes' })
   t.deepEqual(bad.settings, {})
   t.deepEqual(bad.problems, [
+    `"loopReady" in ${bad.file} should be a boolean, so it was skipped`,
     `"clickVolume" in ${bad.file} needs a number from 0 to 1, so it was skipped`,
     `"exportFolder" in ${bad.file} needs a folder, so it was skipped`,
   ])

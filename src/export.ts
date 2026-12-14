@@ -133,7 +133,8 @@ whole of it.
 function* renderSlices(
   bank: Bank,
   sounds: SoundSet,
-  chain: Chain
+  chain: Chain,
+  loopReady = false
 ): Generator<void, Float32Array> {
   const mixer = new Mixer(SYNTH_RATE)
   const shaped = PADS.map((pad) =>
@@ -148,12 +149,19 @@ function* renderSlices(
     },
   })
   const steps = chainSteps(bank, chain)
-  const numbers = chainStepNumbers(bank, chain)
+  const chained = chainHits(bank, chain)
+  // A loop-ready file starts as the chain sounds when it comes round again:
+  // the last pattern plays first, unheard, so its ringing hits carry over
+  // the start, and the file ends exactly where the loop does.
+  const lead = loopReady ? bank.patterns[chain.at(-1)!]!.length : 0
+  const leadHits = chained.slice(chained.length - lead)
+  const stepNumbers = chainStepNumbers(bank, chain)
+  const numbers = [...stepNumbers.slice(steps - lead), ...stepNumbers]
   const stepTime = (index: number) =>
     index * transport.stepDuration + transport.swingFor(numbers[index] ?? 0)
   const queue: Array<{ start: number; sound: Float32Array; hit: Hit }> = []
   let tail = 0
-  for (const [index, hits] of chainHits(bank, chain).entries()) {
+  for (const [index, hits] of [...leadHits, ...chained].entries()) {
     const time = stepTime(index)
     const span = stepTime(index + 1) - time
     for (const hit of hits) {
@@ -168,8 +176,12 @@ function* renderSlices(
 
   // A ratchet's later hits can start after the next step's first.
   queue.sort((a, b) => a.start - b.start)
-  const loopEnd = Math.round(steps * transport.stepDuration * SYNTH_RATE)
-  const frames = Math.max(loopEnd, Math.ceil(tail))
+  const skipped = Math.round(lead * transport.stepDuration * SYNTH_RATE)
+  const loopEnd =
+    Math.round((lead + steps) * transport.stepDuration * SYNTH_RATE) - skipped
+  const frames = loopReady
+    ? skipped + loopEnd
+    : Math.max(loopEnd, Math.ceil(tail))
   // Limit as playback does, and drop the limiter's look-ahead from the start
   // so the first hit is still on frame 0.
   const limiter = new Limiter({ sampleRate: SYNTH_RATE, channels: CHANNELS })
@@ -197,19 +209,21 @@ function* renderSlices(
     yield
   }
 
-  return audio
+  return skipped > 0 ? audio.slice(skipped * CHANNELS) : audio
 }
 
 /**
 Render patterns one after another to stereo audio, as playback chains them,
-plus the tail of the last hits.
+plus the tail of the last hits; or, `loopReady`, ending exactly on the loop
+with that tail carried over the start.
 */
 export const renderChain = (
   bank: Bank,
   sounds: SoundSet,
-  chain: Chain
+  chain: Chain,
+  loopReady = false
 ): Float32Array => {
-  const slices = renderSlices(bank, sounds, chain)
+  const slices = renderSlices(bank, sounds, chain, loopReady)
   for (;;) {
     const { done, value } = slices.next()
     if (done) {
@@ -234,9 +248,12 @@ export const renderChainInSlices = async (
   bank: Bank,
   sounds: SoundSet,
   chain: Chain,
-  pause: () => Promise<void> = breathe
+  {
+    pause = breathe,
+    loopReady = false,
+  }: { pause?: () => Promise<void>; loopReady?: boolean } = {}
 ): Promise<Float32Array> => {
-  const slices = renderSlices(bank, sounds, chain)
+  const slices = renderSlices(bank, sounds, chain, loopReady)
   for (;;) {
     const { done, value } = slices.next()
     if (done) {
@@ -255,8 +272,13 @@ export const patternToWav = (
   loops = 1
 ) => chainToWav(bank, sounds, repeatPattern(patternIndex, loops))
 
-export const chainToWav = (bank: Bank, sounds: SoundSet, chain: Chain) =>
-  encodeWav(renderChain(bank, sounds, chain), SYNTH_RATE, CHANNELS)
+export const chainToWav = (
+  bank: Bank,
+  sounds: SoundSet,
+  chain: Chain,
+  loopReady = false
+) =>
+  encodeWav(renderChain(bank, sounds, chain, loopReady), SYNTH_RATE, CHANNELS)
 
 /**
 `chainToWav` a second of audio at a time, letting the app draw and play in
@@ -266,10 +288,10 @@ export const chainToWavInSlices = async (
   bank: Bank,
   sounds: SoundSet,
   chain: Chain,
-  pause?: () => Promise<void>
+  options: { pause?: () => Promise<void>; loopReady?: boolean } = {}
 ) =>
   encodeWav(
-    await renderChainInSlices(bank, sounds, chain, pause),
+    await renderChainInSlices(bank, sounds, chain, options),
     SYNTH_RATE,
     CHANNELS
   )

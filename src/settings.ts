@@ -41,6 +41,7 @@ export const SETTINGS_SCHEMA = {
   samples: 'string',
   clickVolume: 'number',
   exportFolder: 'string',
+  loopReady: 'boolean',
   tempo: 'number',
   swing: 'number',
   kit: 'string',
@@ -133,6 +134,8 @@ const checks: {
       : '--clickVolume needs a number from 0 to 1',
   exportFolder: (value) =>
     value?.trim() === '' ? '--exportFolder needs a folder' : undefined,
+  // The loader already turns down anything but true or false.
+  loopReady: () => undefined,
   tempo: (value) =>
     value === undefined ||
     (Number.isFinite(value) && value >= MIN_TEMPO && value <= MAX_TEMPO)

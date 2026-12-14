@@ -20,6 +20,7 @@ export const FLAGS = {
   undo: { type: 'number' },
   force: { type: 'boolean', default: false },
   song: { type: 'boolean', default: false },
+  loopReady: { type: 'boolean' },
   sync: { type: 'boolean', default: false },
   calibrate: { type: 'boolean', default: false },
 } as const

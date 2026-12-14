@@ -177,6 +177,7 @@ Point `--samples` at a folder of WAV files and tDrums uses them in place of the 
 --loops          With export: how many times to play the pattern or song, 1-256 (default 1)
 --song           With export: write the song instead of the current pattern
 --force          With export: replace the file if it already exists
+--loop-ready     With export: end a .wav exactly on the loop, so it loops cleanly
 ```
 
 Your eight patterns, tempo, kit and sound settings (each pad's sample included) are saved to `bank.json` in your config folder (`~/.config/tdrums` on Linux, `~/Library/Application Support/tdrums` on macOS, `%APPDATA%\tdrums` on Windows) whenever you change them. If the file can't be read as a bank, tDrums keeps a copy of it beside the original (`bank.json.broken-…`), says so, and starts with the starter patterns. A bank saved by a newer tDrums is never opened or saved over: tDrums says so and stops, so update it or pick another file with `--bank`.
@@ -217,6 +218,7 @@ If `XDG_CONFIG_HOME` is set, the folder is `$XDG_CONFIG_HOME/tdrums` on any plat
 | `samples`      | `--samples`  | A folder of your own WAV files                                                          |
 | `clickVolume`  |              | How loud the metronome clicks, 0 to 1 (0.5 unless set); the count-in is a little louder |
 | `exportFolder` |              | Where the export key saves (the folder you started in unless set)                       |
+| `loopReady`    | `false`      | WAV exports end exactly on the loop, so they loop cleanly (see [Exporting](#exporting)) |
 | `tempo`        |              | The tempo a new bank starts at, 30 to 300                                               |
 | `swing`        |              | The swing a new bank starts with, 50 to 75                                              |
 | `kit`          |              | The kit a new bank starts with: `Circuit`, `Studio`, `Dusty` or `Boom`                  |
@@ -230,9 +232,10 @@ tdrums export beat.wav              # render the current pattern
 tdrums export beat.wav --loops 4    # play it four times
 tdrums export beat.mid              # a General MIDI drum track for your DAW
 tdrums export song.wav --song       # the whole song, pattern after pattern
+tdrums export loop.wav --loop-ready # ends on the beat, ready to loop in a sampler
 ```
 
-Steps with a chance under 100 % are decided the same way on every export, so exporting a pattern twice gives the same files, and the WAV and MIDI files of one export agree; each loop of `--loops` decides afresh. Ratchets are written as their quick hits. A pad with its own sample exports with that sample; if the file is gone, the export uses the kit's sound and says so.
+Steps with a chance under 100 % are decided the same way on every export, so exporting a pattern twice gives the same files, and the WAV and MIDI files of one export agree; each loop of `--loops` decides afresh. Ratchets are written as their quick hits. A WAV file normally runs on past the last step until the last hits fade; with `--loop-ready` (or `"loopReady": true` in the settings file) it ends exactly where the loop does, and those last hits ring on over its start instead, as they would when the beat comes round again, so it loops without a gap or a click. Exported files are named by your local date and time, such as `tdrums-pattern-1-20261214-213005.wav`. A pad with its own sample exports with that sample; if the file is gone, the export uses the kit's sound and says so.
 
 Export writes `.wav` or `.mid` files only, and won't replace a file that's already there unless you add `--force`. `--loops` goes up to 256, and a WAV file can last at most 20 minutes, as it's built in memory; a longer export says so and writes nothing (a `.mid` file has no such limit). `O` inside tDrums writes both files next to where you started it (or in the `exportFolder` setting's folder), with a new name each time; the beat and the screen carry on while it does, and the message line says `Exporting…` until it's done.
 
