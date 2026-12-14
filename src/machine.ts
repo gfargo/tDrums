@@ -1198,8 +1198,11 @@ export class DrumMachine {
     }
 
     const hits = hitsAt(this.bank, patternIndex, step, this.random).filter(
-      (hit) => !this.skipOnce.delete(skipKey(patternIndex, hit.track, step))
+      (hit) => !this.skipOnce.has(skipKey(patternIndex, hit.track, step))
     )
+    // Skips only ever wait on the step just scheduled. One that step didn't
+    // play (muted, or its chance missed) mustn't swallow a later loop's hit.
+    this.skipOnce.clear()
     for (const track of rolls) {
       if (hits.every((hit) => hit.track !== track)) {
         hits.push(padHit(this.bank, track, this.held.get(track) ?? 2))
