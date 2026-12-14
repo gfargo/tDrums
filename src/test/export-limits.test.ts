@@ -97,13 +97,47 @@ test('how long a chain lasts decides whether it fits in a WAV file', (t) => {
   )
 })
 
+test('a loop-ready export ends on the loop and starts as the loop comes round', (t) => {
+  const bank = createBank()
+  const sounds = kitSounds(KITS[0]!)
+  for (const slot of [0, 4]) {
+    const loop = renderChain(bank, sounds, repeatPattern(slot), true)
+    // Exactly the pattern's length: at 100 BPM, 0.15 seconds a step.
+    t.is(
+      loop.length / 2,
+      Math.round(bank.patterns[slot]!.length * 0.15 * 44_100)
+    )
+    t.true(renderChain(bank, sounds, repeatPattern(slot)).length > loop.length)
+    // The same audio as the second time through a pattern played on, with
+    // the first time's ringing hits over its start.
+    const played = renderChain(bank, sounds, repeatPattern(slot, 3))
+    t.deepEqual(played.subarray(loop.length, loop.length * 2), loop)
+  }
+})
+
+test('--loop-ready writes a shorter WAV that ends on the loop', (t) => {
+  const plain = runExport('out.wav', [])
+  const ready = runExport('out.wav', ['--loop-ready'])
+  // The command says where it wrote: "Wrote pattern 1 to /…/out.wav".
+  const size = (run: typeof plain) =>
+    fs.statSync(run.result.stdout.trim().split(' to ').at(-1)!).size
+  t.is(ready.result.status, 0)
+  t.true(size(ready) < size(plain))
+  // 16 steps at 100 BPM, 16-bit stereo, after a 44-byte header.
+  t.is(size(ready), 44 + Math.round(16 * 0.15 * 44_100) * 4)
+  plain.done()
+  ready.done()
+})
+
 test('an export rendered in slices pauses between them and matches one rendered at once', async (t) => {
   const bank = createBank()
   const sounds = kitSounds(KITS[0]!)
   const chain = repeatPattern(4, 3)
   let pauses = 0
-  const sliced = await renderChainInSlices(bank, sounds, chain, async () => {
-    pauses++
+  const sliced = await renderChainInSlices(bank, sounds, chain, {
+    async pause() {
+      pauses++
+    },
   })
   const whole = renderChain(bank, sounds, chain)
   // About a pause for each second of audio.

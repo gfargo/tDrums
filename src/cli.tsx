@@ -90,6 +90,9 @@ const cli = meow(
                      1-${MAX_LOOPS} (default 1)
     --song           With export: write the song instead of the current pattern
     --force          With export: replace the file if it already exists
+    --loop-ready     With export: end a .wav exactly on the loop, with the
+                     last hits' ring carried over its start, so it loops
+                     cleanly (--no-loop-ready turns the setting off)
 
   Sound
     tDrums mixes its own audio and streams it to a player on your PATH:
@@ -127,6 +130,8 @@ ${HELP_SECTIONS.map(
   {
     importMeta: import.meta,
     flags: FLAGS,
+    // Leave --loop-ready unset when it isn't typed, so the setting decides.
+    booleanDefault: undefined,
   }
 )
 /* eslint-enable unicorn/no-incorrect-template-string-interpolation -- end of help text */
@@ -157,6 +162,8 @@ if (cli.flags.tempo !== undefined && !Number.isFinite(cli.flags.tempo)) {
 const settingsFile = defaultSettingsPath()
 const { settings, problems: settingsProblems } = readSettings(settingsFile)
 const options = startOptions(settings, cli.flags)
+// WAV exports that loop cleanly: the flag, or else the setting.
+const loopReady = cli.flags.loopReady ?? settings.loopReady ?? false
 const chosenPadKeys = padKeysFor(settings.padKeys)
 if (chosenPadKeys !== undefined) {
   setPadKeys(chosenPadKeys)
@@ -229,12 +236,15 @@ const soundsFor = (current: Bank) =>
 
 const kitFor = (current: Bank): SoundSet => soundsFor(current).set
 
-const timestamp = () =>
-  new Date()
-    .toISOString()
-    .replaceAll(/[\-:]/gv, '')
-    .replace('T', '-')
-    .slice(0, 15)
+/**
+The local date and time for export names, as 20261214-213005. The same
+shape as tSoundKit's fileStamp, which can replace this once tDrums depends
+on a tSoundKit that has it.
+*/
+const timestamp = (now = new Date()) => {
+  const two = (value: number) => String(value).padStart(2, '0')
+  return `${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`
+}
 
 /**
 Write a chain of patterns. `replace` false refuses to write over an
@@ -249,7 +259,7 @@ const writeExport = (
   const data =
     exportFormat(file) === 'mid'
       ? chainToMidi(current, chain, name)
-      : chainToWav(current, sounds, chain)
+      : chainToWav(current, sounds, chain, loopReady)
   fs.writeFileSync(file, data, { flag: replace ? 'w' : 'wx' })
 }
 
@@ -510,7 +520,12 @@ const onExport = async (): Promise<string> => {
     (file) => fs.existsSync(path.resolve(exportFolder, file))
   )
   try {
-    const wav = await chainToWavInSlices(current, machine.soundSet, what.chain)
+    const wav = await chainToWavInSlices(
+      current,
+      machine.soundSet,
+      what.chain,
+      { loopReady }
+    )
     // The exportFolder setting may name a folder that isn't there yet.
     await fs.promises.mkdir(exportFolder, { recursive: true })
     await fs.promises.writeFile(
