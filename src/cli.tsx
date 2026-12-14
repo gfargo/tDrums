@@ -25,6 +25,7 @@ import {
 } from './bank.js'
 import { createWorkerKitLoader } from './drums/kit-loader.js'
 import { findKit, KITS } from './drums/kits.js'
+import { setPadKeys } from './drums/pads.js'
 import { sampleProblemText, withPadSamples } from './drums/pad-samples.js'
 import { kitSounds, type SoundSet } from './drums/sounds.js'
 import {
@@ -46,6 +47,7 @@ import { clampTempo } from './sequencer/transport.js'
 import {
   defaultSettingsPath,
   loadStartSamples,
+  padKeysFor,
   readSettings,
   sampleFolder,
   startOptions,
@@ -153,6 +155,10 @@ if (cli.flags.tempo !== undefined && !Number.isFinite(cli.flags.tempo)) {
 const settingsFile = defaultSettingsPath()
 const { settings, problems: settingsProblems } = readSettings(settingsFile)
 const options = startOptions(settings, cli.flags)
+const chosenPadKeys = padKeysFor(settings.padKeys)
+if (chosenPadKeys !== undefined) {
+  setPadKeys(chosenPadKeys)
+}
 
 const bankFile = path.resolve(cli.flags.bank ?? defaultBankPath())
 const loaded = loadBank(bankFile)

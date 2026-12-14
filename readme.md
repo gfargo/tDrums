@@ -45,6 +45,8 @@ The pads sit on the left of your keyboard, laid out like a pad controller:
 
 Hold `Shift` while you hit a pad for an accent.
 
+On an AZERTY keyboard, set `"padKeys": "azerty"` in your [settings file](#settings) and the pads stay in the same places. `padKeys` can also be 12 keys of your own, one for each pad in this order: kick, snare, clap, rim, hat, open hat, low tom, mid tom, high tom, crash, ride, cowbell. tDrums turns down keys that already do something else, so on QWERTZ, Dvorak or Colemak, where the pads' places type keys tDrums uses, those layouts aren't offered yet.
+
 ![The Pads screen lighting up as a pattern plays and pads are hit on top](media/tdrums-pads.gif)
 
 | Keys                               | What they do                                                 |
@@ -210,6 +212,7 @@ If `XDG_CONFIG_HOME` is set, the folder is `$XDG_CONFIG_HOME/tdrums` on any plat
 | `countIn`      | `--count-in` | Bars of clicks before recording, 0 to 2                                                 |
 | `undo`         | `--undo`     | Recorded hits `Shift+U` can take back, 0 to 1000                                        |
 | `view`         | `--view`     | Screen to start on: `pads`, `steps` or `sounds`                                         |
+| `padKeys`      |              | The pad keys: `qwerty`, `azerty`, or 12 keys in pad order (see [Playing](#playing))     |
 | `samples`      | `--samples`  | A folder of your own WAV files                                                          |
 | `clickVolume`  |              | How loud the metronome clicks, 0 to 1 (0.5 unless set); the count-in is a little louder |
 | `exportFolder` |              | Where the export key saves (the folder you started in unless set)                       |

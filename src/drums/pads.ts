@@ -197,7 +197,45 @@ export const PAD_ROWS: ReadonlyArray<readonly PadId[]> = [
 export const padIndex = (id: PadId): number =>
   PADS.findIndex((pad) => pad.id === id)
 
-const byKey = new Map(PADS.map((pad, index) => [pad.key, index]))
+/**
+The pad keys for the keyboard layouts tDrums knows, in track order. Each
+puts the pads on the same keys by position: the bottom-left four, the
+four above them and the four above those, as on a US keyboard.
+*/
+export const PAD_LAYOUTS = {
+  qwerty: PADS.map((pad) => pad.key),
+  // A and Q, and Z and W, trade places.
+  azerty: PADS.map(
+    (pad) => ({ a: 'q', q: 'a', z: 'w', w: 'z' })[pad.key] ?? pad.key
+  ),
+} as const satisfies Record<string, readonly string[]>
+
+export type PadLayout = keyof typeof PAD_LAYOUTS
+
+let padKeys: readonly string[] = PAD_LAYOUTS.qwerty
+let byKey = new Map(padKeys.map((key, index) => [key, index]))
+
+/**
+Play the pads with these keys, one for each track in order, from now on.
+The `padKeys` setting does this once, as tDrums starts.
+*/
+export const setPadKeys = (keys: readonly string[]): void => {
+  padKeys = keys.map((key) => key.toLowerCase())
+  byKey = new Map(padKeys.map((key, index) => [key, index]))
+}
+
+/**
+The key that plays a track's pad.
+*/
+export const padKey = (track: number): string => padKeys[track] ?? ''
+
+/**
+The pad keys row by row, as on the Pads screen: `QWER ASDF ZXCV`.
+*/
+export const padKeyRows = (): string =>
+  PAD_ROWS.map((row) =>
+    row.map((id) => padKey(padIndex(id)).toUpperCase()).join('')
+  ).join(' ')
 
 /**
 The track index a key plays, if any.
