@@ -133,6 +133,11 @@ export type MachineOptions = {
   Sounds to use instead of the bank's kit (from `--samples`).
   */
   samples?: SoundSet
+  /**
+  Whether `samples` came from the settings file rather than `--samples`, to
+  say where to turn them off.
+  */
+  samplesFromSettings?: boolean
   onBankChange?: (bank: Bank) => void
   /**
   Where kits other than the first come from. Defaults to synthesizing on the
@@ -216,6 +221,7 @@ export class DrumMachine {
   private readonly link: BeatLink | undefined
   private readonly unlink: (() => void) | undefined
   private readonly samples: SoundSet | undefined
+  private readonly samplesFromSettings: boolean
   private readonly kitLoader: KitLoader
   private sounds: SoundSet
   // Each pad's own sample, while the bank asks for it.
@@ -267,6 +273,7 @@ export class DrumMachine {
     this.output = options.output
     this.timers = options.timers ?? realTimers
     this.samples = options.samples
+    this.samplesFromSettings = options.samplesFromSettings ?? false
     this.kitLoader = options.kitLoader ?? inlineKitLoader
     this.onBankChange = options.onBankChange ?? (() => undefined)
     this.random = options.random ?? Math.random
@@ -861,7 +868,9 @@ export class DrumMachine {
   cycleKit(direction: 1 | -1): void {
     if (this.samples) {
       this.showMessage(
-        'Using your samples; restart without --samples to pick a kit'
+        this.samplesFromSettings
+          ? 'Using your samples; take "samples" out of settings.json to pick a kit'
+          : 'Using your samples; restart without --samples to pick a kit'
       )
       return
     }

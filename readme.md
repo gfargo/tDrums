@@ -138,7 +138,7 @@ In song mode, `O` exports the whole song as WAV and MIDI. From the command line,
 
 ### Your own samples
 
-Point `--samples` at a folder of WAV files and tDrums uses them in place of the synthesized sounds. Files are matched to pads by name, so `kick.wav`, `bd.wav` or `BassDrum.wav` all land on the kick. Pads without a file keep the kit's own sound. To put one file on one pad instead, pick it on the Sounds screen (see [Screens](#screens)); a pad's own sample wins over `--samples`. Files over 20 seconds keep the kit's sound too, and tDrums says why as it starts.
+Point `--samples` at a folder of WAV files and tDrums uses them in place of the synthesized sounds. Files are matched to pads by name, so `kick.wav`, `bd.wav` or `BassDrum.wav` all land on the kick. Pads without a file keep the kit's own sound. To put one file on one pad instead, pick it on the Sounds screen (see [Screens](#screens)); a pad's own sample wins over `--samples`. Files over 20 seconds keep the kit's sound too, and tDrums says why as it starts. To load the same folder every time, put it in your [settings file](#settings) as `samples`.
 
 | Pad      | File names                                          |
 | -------- | --------------------------------------------------- |
@@ -196,7 +196,8 @@ If `XDG_CONFIG_HOME` is set, the folder is `$XDG_CONFIG_HOME/tdrums` on any plat
   "output": "sox",
   "latency": 0.062,
   "countIn": 2,
-  "view": "steps"
+  "view": "steps",
+  "samples": "~/drums"
 }
 ```
 
@@ -209,8 +210,9 @@ If `XDG_CONFIG_HOME` is set, the folder is `$XDG_CONFIG_HOME/tdrums` on any plat
 | `countIn` | `--count-in` | Bars of clicks before recording, 0 to 2          |
 | `undo`    | `--undo`     | Recorded hits `Shift+U` can take back, 0 to 1000 |
 | `view`    | `--view`     | Screen to start on: `pads`, `steps` or `sounds`  |
+| `samples` | `--samples`  | A folder of your own WAV files                   |
 
-Every key is optional, and a flag typed on the command line wins over the file. `tdrums --calibrate` writes `latency` for you (see [Sound](#sound)) and leaves the rest of the file as it was. tPiano and tBand read the same `output`, `stream`, `player` and `latency` keys from their own folders. The tempo, kit and patterns aren't settings: the bank already remembers them. If a value isn't right, or a key isn't one of these (a typo such as `count-in` for `countIn`), tDrums says so when it starts and uses its default for that one.
+Every key is optional, and a flag typed on the command line wins over the file. `tdrums --calibrate` writes `latency` for you (see [Sound](#sound)) and leaves the rest of the file as it was. tPiano and tBand read the same `output`, `stream`, `player` and `latency` keys from their own folders. In `samples`, `~` is your home folder, and a relative folder starts from the settings file's folder. The tempo, kit and patterns aren't settings: the bank already remembers them. If a value isn't right, or a key isn't one of these (a typo such as `count-in` for `countIn`), tDrums says so when it starts and uses its default for that one. A `samples` folder that can't be read, or has no matching files, is reported the same way as with `--samples`, and the kit plays.
 
 ### Exporting
 

@@ -1,3 +1,6 @@
+import os from 'node:os'
+import path from 'node:path'
+import process from 'node:process'
 import { commandProblem } from '@gfargo/tsoundkit/players'
 import {
   loadSettings,
@@ -7,6 +10,8 @@ import {
   type SettingValues,
 } from '@gfargo/tsoundkit/settings'
 import { DEFAULT_UNDO_STEPS, undoBudgetProblem } from '@gfargo/tsoundkit/undo'
+import type { Kit } from './drums/kits.js'
+import { loadSampleDirectory, type SoundSet } from './drums/sounds.js'
 import { checkSeconds, checkWholeNumber } from './options.js'
 import { VIEWS, type View } from './ui/controls.js'
 
@@ -20,6 +25,7 @@ export const SETTINGS_SCHEMA = {
   countIn: 'number',
   undo: 'number',
   view: 'string',
+  samples: 'string',
 } as const
 
 export type Settings = SettingValues<typeof SETTINGS_SCHEMA>
@@ -70,6 +76,8 @@ const checks: {
     value === undefined || VIEWS.includes(value as View)
       ? undefined
       : `--view needs one of: ${VIEWS.join(', ')}`,
+  samples: (value) =>
+    value?.trim() === '' ? '--samples needs a folder' : undefined,
 }
 
 /**
@@ -81,6 +89,19 @@ const meantSetting = (name: string): string | undefined => {
   return Object.keys(SETTINGS_SCHEMA).find(
     (setting) => setting.toLowerCase() === plain
   )
+}
+
+/**
+A folder named in the settings file, as a full path: `~` is the home
+folder, and a relative path starts from the settings file's own folder, so
+it means the same wherever tDrums is started.
+*/
+const settingFolder = (value: string, file: string): string => {
+  const fromHome =
+    value === '~' || value.startsWith('~/') || value.startsWith('~\\')
+  return fromHome
+    ? path.join(os.homedir(), value.slice(1))
+    : path.resolve(path.dirname(file), value)
 }
 
 /**
@@ -113,7 +134,8 @@ export const readSettings = (
     ) => string | undefined
     const problem = check(value)
     if (problem === undefined) {
-      settings[name] = value
+      settings[name] =
+        name === 'samples' ? settingFolder(value as string, file) : value
     } else {
       problems.push(
         `${problem.replace(/^--\S+/v, () => `"${name}" in ${file}`)}, so it was skipped`
@@ -132,11 +154,58 @@ export const startOptions = (
   settings: Settings,
   flags: Partial<Record<keyof StartOptions, unknown>>
 ): StartOptions => {
-  const typed = Object.fromEntries(
-    Object.keys(DEFAULT_OPTIONS).map((name) => [
-      name,
-      flags[name as keyof StartOptions],
-    ])
-  ) as Partial<StartOptions>
-  return mergeOptions(DEFAULT_OPTIONS, settings as Partial<StartOptions>, typed)
+  // Only the options: the sample folder is worked out on its own, by
+  // sampleFolder.
+  const pick = (from: Partial<Record<string, unknown>>) =>
+    Object.fromEntries(
+      Object.keys(DEFAULT_OPTIONS).map((name) => [name, from[name]])
+    ) as Partial<StartOptions>
+  return mergeOptions(DEFAULT_OPTIONS, pick(settings), pick(flags))
+}
+
+/**
+The sample folder to load, and where it was named: `--samples` (from the
+folder tDrums started in) wins over the `samples` setting. `named` is the
+folder as the player wrote it. Undefined when neither names one.
+*/
+export const sampleFolder = (
+  setting: string | undefined,
+  flag: string | undefined,
+  cwd = process.cwd()
+): SampleFolder | undefined => {
+  if (flag !== undefined) {
+    return { folder: path.resolve(cwd, flag), named: flag, from: 'flag' }
+  }
+
+  return setting === undefined
+    ? undefined
+    : { folder: setting, named: setting, from: 'settings' }
+}
+
+export type SampleFolder = {
+  folder: string
+  named: string
+  from: 'flag' | 'settings'
+}
+
+/**
+Load the sample folder for the start, over `kit`, with the lines to show
+about it: the files that couldn't be used, and a note when nothing in it
+matched a pad. A folder that can't be read is reported, not a reason to
+stop, whichever way it was named.
+*/
+export const loadStartSamples = (
+  { folder, named, from }: SampleFolder,
+  kit: Kit
+): { set: SoundSet; notices: string[] } => {
+  const { set, found, problems } = loadSampleDirectory(folder, kit)
+  const notices = [...problems]
+  if (found.length === 0) {
+    // The setting comes first, so a narrow window still shows where the
+    // folder was named.
+    const where = from === 'settings' ? "the samples setting's folder, " : ''
+    notices.push(`No matching WAV files in ${where}${named}; see the readme`)
+  }
+
+  return { set, notices }
 }

@@ -26,11 +26,7 @@ import {
 import { createWorkerKitLoader } from './drums/kit-loader.js'
 import { findKit, KITS } from './drums/kits.js'
 import { sampleProblemText, withPadSamples } from './drums/pad-samples.js'
-import {
-  kitSounds,
-  loadSampleDirectory,
-  type SoundSet,
-} from './drums/sounds.js'
+import { kitSounds, type SoundSet } from './drums/sounds.js'
 import {
   exportFormat,
   freeExportBase,
@@ -47,7 +43,13 @@ import { DrumMachine, songText } from './machine.js'
 import { FLAGS } from './flags.js'
 import { checkSeconds, checkWholeNumber } from './options.js'
 import { clampTempo } from './sequencer/transport.js'
-import { defaultSettingsPath, readSettings, startOptions } from './settings.js'
+import {
+  defaultSettingsPath,
+  loadStartSamples,
+  readSettings,
+  sampleFolder,
+  startOptions,
+} from './settings.js'
 import { SYNC_APP, type BeatLink } from './sync.js'
 import Calibrate from './ui/calibrate.js'
 import App from './ui/app.js'
@@ -93,9 +95,9 @@ const cli = meow(
     brew install sox, apt install sox, or winget install sox.
 
   Settings
-    Defaults for --output, --stream, --player, --latency, --count-in, --undo
-    and --view can be kept in ${defaultSettingsPath()}
-    as JSON, e.g. {"output": "sox", "latency": 0.06, "view": "steps"}.
+    Defaults for --output, --stream, --player, --latency, --count-in, --undo,
+    --view and --samples can be kept in ${defaultSettingsPath()}
+    as JSON, e.g. {"output": "sox", "latency": 0.06, "samples": "~/drums"}.
     Flags typed on the command line win over the file.
 
   Playing together
@@ -186,23 +188,20 @@ if (loaded.problem !== undefined) {
   notices.push(loaded.problem)
 }
 
+// --samples, or else the samples setting.
+const samplesFrom = sampleFolder(settings.samples, cli.flags.samples)
 let samples: SoundSet | undefined
-if (cli.flags.samples !== undefined) {
-  const result = loadSampleDirectory(
-    path.resolve(cli.flags.samples),
-    findKit(bank.kit) ?? KITS[0]
+if (samplesFrom !== undefined) {
+  const loadedSamples = loadStartSamples(
+    samplesFrom,
+    findKit(bank.kit) ?? KITS[0]!
   )
-  samples = result.set
-  notices.push(...result.problems)
-  if (result.found.length === 0) {
-    notices.push(
-      `No matching WAV files in ${cli.flags.samples}; see the readme`
-    )
-  }
+  samples = loadedSamples.set
+  notices.push(...loadedSamples.notices)
 }
 
 /**
-The kit (or --samples), with each pad's own sample on it. Pads whose sample
+The kit (or the sample folder), with each pad's own sample on it. Pads whose sample
 can't be loaded keep the kit's sound.
 */
 const soundsFor = (current: Bank) =>
@@ -438,6 +437,7 @@ const machine = new DrumMachine({
   output,
   bank,
   samples,
+  samplesFromSettings: samplesFrom?.from === 'settings',
   kitLoader,
   countIn: options.countIn,
   undoHits: options.undo,
