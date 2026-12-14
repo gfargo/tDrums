@@ -109,6 +109,38 @@ test('the metronome clicks on each beat', (t) => {
   ])
 })
 
+test('the click volume sets the metronome, and the count-in a little louder', (t) => {
+  const clickGains = (clickVolume: number | undefined) => {
+    const time = new FakeTime()
+    const output = new RecordingOutput(time.clock, 0)
+    const machine = new DrumMachine({
+      output,
+      bank: withPattern({})({ ...createBank(), tempo: 120 }),
+      timers: time.timers,
+      lookahead: 0.1,
+      countIn: 1,
+      clickVolume,
+    })
+    machine.toggleMetronome()
+    // A bar of count-in first, then the pattern with the metronome.
+    machine.toggleRecord()
+    time.advance(2.6)
+    const gains = output.played
+      .filter((hit) => hit.id.startsWith('click-'))
+      .map((hit) => hit.options?.gain)
+    machine.dispose()
+    return { countIn: gains[0], metronome: gains.at(-1) }
+  }
+
+  t.deepEqual(clickGains(undefined), { countIn: 0.6, metronome: 0.5 })
+  const quiet = clickGains(0.2)
+  t.is(quiet.metronome, 0.2)
+  t.true(Math.abs(quiet.countIn! - 0.24) < 1e-9)
+  // The count-in never goes past full volume.
+  t.deepEqual(clickGains(1), { countIn: 1, metronome: 1 })
+  t.deepEqual(clickGains(0), { countIn: 0, metronome: 0 })
+})
+
 test('recording quantizes hits to the nearest step', (t) => {
   const { machine, time } = setup(withPattern({}))
   machine.toggleRecord()

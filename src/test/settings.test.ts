@@ -171,6 +171,34 @@ test('the samples setting is a folder: ~ is home, and others start from the sett
   t.is(read(3).settings.samples, undefined)
 })
 
+test('the click volume and export folder settings are read and checked', (t) => {
+  const read = (values: Record<string, unknown>) => {
+    const { file, done } = withFile(JSON.stringify(values))
+    const result = readSettings(file)
+    done()
+    return { ...result, folder: path.dirname(file), file }
+  }
+
+  const good = read({ clickVolume: 0.3, exportFolder: 'beats' })
+  t.deepEqual(good.problems, [])
+  t.is(good.settings.clickVolume, 0.3)
+  // Folders read like samples: from the settings folder, or ~ for home.
+  t.is(good.settings.exportFolder, path.join(good.folder, 'beats'))
+  t.is(
+    read({ exportFolder: '~/beats' }).settings.exportFolder,
+    path.join(os.homedir(), 'beats')
+  )
+  t.is(startOptions(good.settings, {}).clickVolume, 0.3)
+  t.is(startOptions({}, {}).clickVolume, DEFAULT_OPTIONS.clickVolume)
+
+  const bad = read({ clickVolume: 1.5, exportFolder: ' ' })
+  t.deepEqual(bad.settings, {})
+  t.deepEqual(bad.problems, [
+    `"clickVolume" in ${bad.file} needs a number from 0 to 1, so it was skipped`,
+    `"exportFolder" in ${bad.file} needs a folder, so it was skipped`,
+  ])
+})
+
 test('--samples wins over the samples setting, from the folder tDrums started in', (t) => {
   t.is(sampleFolder(undefined, undefined), undefined)
   t.deepEqual(sampleFolder('/srv/drums', undefined), {

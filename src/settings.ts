@@ -12,6 +12,7 @@ import {
 import { DEFAULT_UNDO_STEPS, undoBudgetProblem } from '@gfargo/tsoundkit/undo'
 import type { Kit } from './drums/kits.js'
 import { loadSampleDirectory, type SoundSet } from './drums/sounds.js'
+import { DEFAULT_CLICK_VOLUME } from './machine.js'
 import { checkSeconds, checkWholeNumber } from './options.js'
 import { VIEWS, type View } from './ui/controls.js'
 
@@ -26,6 +27,8 @@ export const SETTINGS_SCHEMA = {
   undo: 'number',
   view: 'string',
   samples: 'string',
+  clickVolume: 'number',
+  exportFolder: 'string',
 } as const
 
 export type Settings = SettingValues<typeof SETTINGS_SCHEMA>
@@ -41,6 +44,7 @@ export type StartOptions = {
   countIn: number
   undo: number
   view: View
+  clickVolume: number
 }
 
 export const DEFAULT_OPTIONS: StartOptions = {
@@ -51,6 +55,7 @@ export const DEFAULT_OPTIONS: StartOptions = {
   countIn: 1,
   undo: DEFAULT_UNDO_STEPS,
   view: 'pads',
+  clickVolume: DEFAULT_CLICK_VOLUME,
 }
 
 /**
@@ -78,7 +83,18 @@ const checks: {
       : `--view needs one of: ${VIEWS.join(', ')}`,
   samples: (value) =>
     value?.trim() === '' ? '--samples needs a folder' : undefined,
+  clickVolume: (value) =>
+    value === undefined || (Number.isFinite(value) && value >= 0 && value <= 1)
+      ? undefined
+      : '--clickVolume needs a number from 0 to 1',
+  exportFolder: (value) =>
+    value?.trim() === '' ? '--exportFolder needs a folder' : undefined,
 }
+
+/**
+The settings that name a folder, read the same way as `samples`.
+*/
+const FOLDER_SETTINGS = new Set(['samples', 'exportFolder'])
 
 /**
 The setting a name that isn't one was probably meant to be, such as
@@ -134,8 +150,9 @@ export const readSettings = (
     ) => string | undefined
     const problem = check(value)
     if (problem === undefined) {
-      settings[name] =
-        name === 'samples' ? settingFolder(value as string, file) : value
+      settings[name] = FOLDER_SETTINGS.has(name)
+        ? settingFolder(value as string, file)
+        : value
     } else {
       problems.push(
         `${problem.replace(/^--\S+/v, () => `"${name}" in ${file}`)}, so it was skipped`
