@@ -201,6 +201,30 @@ test('a hit recorded just before its step is not played twice', (t) => {
   t.is(output.ids().filter((id) => id === 'kick').length, 2)
 })
 
+test('a recorded hit that its step does not play skips nothing later', (t) => {
+  // 60 BPM: a step is 250 ms and the loop 2 s.
+  const { output, machine, time } = setup((bank) => ({
+    ...withPattern({})(bank),
+    tempo: 60,
+  }))
+  machine.toggleMute(KICK)
+  machine.toggleRecord()
+  // Step 4 (1.03 s) hasn't been scheduled yet, and the muted kick won't
+  // play there.
+  time.advance(0.91)
+  machine.padDown(KICK)
+  machine.padUp(KICK)
+  time.advance(0.5)
+  machine.toggleRecord()
+  machine.toggleMute(KICK)
+  // Both later loops play it.
+  time.advance(4)
+  const kicks = output.played
+    .filter((hit) => hit.id === 'kick' && hit.time > 1)
+    .map((hit) => hit.time.toFixed(2))
+  t.deepEqual(kicks, ['3.03', '5.03'])
+})
+
 test('recording allows for output latency', (t) => {
   const { machine, time } = setup(withPattern({}), 0.1)
   machine.toggleRecord()
