@@ -49,6 +49,7 @@ import {
   readSettings,
   sampleFolder,
   startOptions,
+  withNewBankSettings,
 } from './settings.js'
 import { SYNC_APP, type BeatLink } from './sync.js'
 import Calibrate from './ui/calibrate.js'
@@ -161,6 +162,11 @@ if (loaded.refused !== undefined) {
 }
 
 let { bank } = loaded
+// The settings file says how a new bank starts; flags still win.
+if (loaded.isNew) {
+  bank = withNewBankSettings(bank, settings)
+}
+
 if (cli.flags.kit !== undefined) {
   const kit = findKit(cli.flags.kit)
   if (!kit) {

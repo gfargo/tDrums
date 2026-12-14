@@ -10,10 +10,17 @@ import {
   type SettingValues,
 } from '@gfargo/tsoundkit/settings'
 import { DEFAULT_UNDO_STEPS, undoBudgetProblem } from '@gfargo/tsoundkit/undo'
-import type { Kit } from './drums/kits.js'
+import type { Bank } from './bank.js'
+import { findKit, KITS, type Kit } from './drums/kits.js'
 import { loadSampleDirectory, type SoundSet } from './drums/sounds.js'
 import { DEFAULT_CLICK_VOLUME } from './machine.js'
 import { checkSeconds, checkWholeNumber } from './options.js'
+import {
+  clampSwing,
+  clampTempo,
+  MAX_TEMPO,
+  MIN_TEMPO,
+} from './sequencer/transport.js'
 import { VIEWS, type View } from './ui/controls.js'
 
 /**
@@ -29,6 +36,9 @@ export const SETTINGS_SCHEMA = {
   samples: 'string',
   clickVolume: 'number',
   exportFolder: 'string',
+  tempo: 'number',
+  swing: 'number',
+  kit: 'string',
 } as const
 
 export type Settings = SettingValues<typeof SETTINGS_SCHEMA>
@@ -89,6 +99,20 @@ const checks: {
       : '--clickVolume needs a number from 0 to 1',
   exportFolder: (value) =>
     value?.trim() === '' ? '--exportFolder needs a folder' : undefined,
+  tempo: (value) =>
+    value === undefined ||
+    (Number.isFinite(value) && value >= MIN_TEMPO && value <= MAX_TEMPO)
+      ? undefined
+      : `--tempo needs a number of beats per minute, ${MIN_TEMPO} to ${MAX_TEMPO}`,
+  swing: (value) =>
+    value === undefined ||
+    (Number.isFinite(value) && value >= 50 && value <= 75)
+      ? undefined
+      : '--swing needs a number from 50 to 75',
+  kit: (value) =>
+    value === undefined || findKit(value) !== undefined
+      ? undefined
+      : `--kit needs one of: ${KITS.map((kit) => kit.name).join(', ')}`,
 }
 
 /**
@@ -226,3 +250,17 @@ export const loadStartSamples = (
 
   return { set, notices }
 }
+
+/**
+A new bank with the tempo, swing and kit the settings file starts one
+with. A bank that already exists keeps its own: it remembers them.
+*/
+export const withNewBankSettings = (
+  bank: Bank,
+  { tempo, swing, kit }: Pick<Settings, 'tempo' | 'swing' | 'kit'>
+): Bank => ({
+  ...bank,
+  ...(tempo !== undefined && { tempo: clampTempo(tempo) }),
+  ...(swing !== undefined && { swing: clampSwing(swing) }),
+  ...(kit !== undefined && { kit: findKit(kit)?.name ?? bank.kit }),
+})
