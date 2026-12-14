@@ -454,6 +454,7 @@ let showSaveProblem = (_message: string): void => undefined
 const saver = bankSaver({
   file: bankFile,
   bank: () => latestBank,
+  loaded,
   onError(error) {
     showSaveProblem(saveProblem(error))
   },
