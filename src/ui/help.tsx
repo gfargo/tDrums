@@ -8,6 +8,7 @@ import {
   KEY_RELEASE_TEXT,
   layoutHelp,
   type HelpLayout,
+  type HelpPageKeys,
 } from '@gfargo/tsoundkit/ink'
 import { padKeyRows } from '../drums/pads.js'
 import { keysFor, labelFor } from './keys.js'
@@ -94,6 +95,12 @@ export const HELP_SECTIONS: ReadonlyArray<
   ],
 ]
 
+/**
+The keys the help's page line names, back then on: the ones that turn its
+pages, not the ↑ ↓ it would name by default, which move the cursor here.
+*/
+export const HELP_PAGE_KEYS: HelpPageKeys = ['PgUp', 'PgDn']
+
 export type HelpProps = {
   readonly width: number
   readonly height: number
@@ -158,6 +165,7 @@ export default function Help(props: HelpProps) {
       keyRelease={mode}
       notes={helpNotes(syncText)}
       page={page}
+      pageKeys={HELP_PAGE_KEYS}
     />
   )
 }
