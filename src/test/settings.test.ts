@@ -2,13 +2,14 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
-import { defaultBankPath } from '../bank.js'
+import { createBank, defaultBankPath } from '../bank.js'
 import {
   DEFAULT_OPTIONS,
   defaultSettingsPath,
   readSettings,
   sampleFolder,
   startOptions,
+  withNewBankSettings,
 } from '../settings.js'
 
 const withFile = (contents: string | undefined) => {
@@ -43,7 +44,7 @@ test('the settings file sets the player, latency and start-up defaults', (t) => 
       view: 'steps',
       // Not tDrums settings: not read, and named so a typo is noticed.
       theme: 'dark',
-      tempo: 140,
+      pattern: 3,
     })
   )
   t.deepEqual(readSettings(file), {
@@ -57,7 +58,7 @@ test('the settings file sets the player, latency and start-up defaults', (t) => 
     },
     problems: [
       `"theme" in ${file} isn't a tDrums setting, so it was skipped`,
-      `"tempo" in ${file} isn't a tDrums setting, so it was skipped`,
+      `"pattern" in ${file} isn't a tDrums setting, so it was skipped`,
     ],
   })
   done()
@@ -139,6 +140,36 @@ test('flags win over the settings file, which wins over the defaults', (t) => {
   t.is(typed.view, 'sounds')
   t.is(typed.countIn, 2)
   t.false('kit' in typed)
+})
+
+test('tempo, swing and kit set how a new bank starts', (t) => {
+  const { file, done } = withFile(
+    JSON.stringify({ tempo: 92.5, swing: 58, kit: 'dusty' })
+  )
+  const { settings, problems } = readSettings(file)
+  done()
+  t.deepEqual(problems, [])
+  const bank = withNewBankSettings(createBank(), settings)
+  t.is(bank.tempo, 92.5)
+  t.is(bank.swing, 58)
+  // The kit's own name, whatever the case it was typed in.
+  t.is(bank.kit, 'Dusty')
+  // No settings leave the bank as it was.
+  t.deepEqual(withNewBankSettings(createBank(), {}), createBank())
+})
+
+test('a tempo, swing or kit that is not right is skipped', (t) => {
+  const { file, done } = withFile(
+    JSON.stringify({ tempo: 400, swing: 80, kit: 'Jazz' })
+  )
+  const { settings, problems } = readSettings(file)
+  done()
+  t.deepEqual(settings, {})
+  t.deepEqual(problems, [
+    `"tempo" in ${file} needs a number of beats per minute, 30 to 300, so it was skipped`,
+    `"swing" in ${file} needs a number from 50 to 75, so it was skipped`,
+    `"kit" in ${file} needs one of: Circuit, Studio, Dusty, Boom, so it was skipped`,
+  ])
 })
 
 test('the settings file sits next to the bank', (t) => {

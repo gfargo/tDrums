@@ -213,8 +213,11 @@ If `XDG_CONFIG_HOME` is set, the folder is `$XDG_CONFIG_HOME/tdrums` on any plat
 | `samples`      | `--samples`  | A folder of your own WAV files                                                          |
 | `clickVolume`  |              | How loud the metronome clicks, 0 to 1 (0.5 unless set); the count-in is a little louder |
 | `exportFolder` |              | Where the export key saves (the folder you started in unless set)                       |
+| `tempo`        |              | The tempo a new bank starts at, 30 to 300                                               |
+| `swing`        |              | The swing a new bank starts with, 50 to 75                                              |
+| `kit`          |              | The kit a new bank starts with: `Circuit`, `Studio`, `Dusty` or `Boom`                  |
 
-Every key is optional, and a flag typed on the command line wins over the file. `tdrums --calibrate` writes `latency` for you (see [Sound](#sound)) and leaves the rest of the file as it was. tPiano and tBand read the same `output`, `stream`, `player` and `latency` keys from their own folders. In `samples` and `exportFolder`, `~` is your home folder, and a relative folder starts from the settings file's folder. The tempo, kit and patterns aren't settings: the bank already remembers them. If a value isn't right, or a key isn't one of these (a typo such as `count-in` for `countIn`), tDrums says so when it starts and uses its default for that one. A `samples` folder that can't be read, or has no matching files, is reported the same way as with `--samples`, and the kit plays.
+Every key is optional, and a flag typed on the command line wins over the file. `tdrums --calibrate` writes `latency` for you (see [Sound](#sound)) and leaves the rest of the file as it was. tPiano and tBand read the same `output`, `stream`, `player` and `latency` keys from their own folders. In `samples` and `exportFolder`, `~` is your home folder, and a relative folder starts from the settings file's folder. `tempo`, `swing` and `kit` only set how a new bank starts (the first run, or a new file with `--bank`); a bank you already have remembers its own, and `--tempo` and `--kit` still win. If a value isn't right, or a key isn't one of these (a typo such as `count-in` for `countIn`), tDrums says so when it starts and uses its default for that one. A `samples` folder that can't be read, or has no matching files, is reported the same way as with `--samples`, and the kit plays.
 
 ### Exporting
 
