@@ -956,6 +956,17 @@ export class DrumMachine {
       decay: clampNumber(change.decay ?? current.decay, 0.1, 1),
       mute: change.mute ?? current.mute,
     }
+    // Holding a key at a limit changes nothing: keep the undo steps.
+    if (
+      next.level === current.level &&
+      next.pan === current.pan &&
+      next.tune === current.tune &&
+      next.decay === current.decay &&
+      next.mute === current.mute
+    ) {
+      return
+    }
+
     this.updateBank({
       ...this.bank,
       pads: { ...this.bank.pads, [pad.id]: next },
