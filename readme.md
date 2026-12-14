@@ -216,6 +216,8 @@ If `XDG_CONFIG_HOME` is set, the folder is `$XDG_CONFIG_HOME/tdrums` on any plat
 | `theme`        | `dark`       | `light` for a white or pale terminal background; `dark` keeps tDrums's usual colours    |
 | `samples`      | `--samples`  | A folder of your own WAV files                                                          |
 | `clickVolume`  |              | How loud the metronome clicks, 0 to 1 (0.5 unless set); the count-in is a little louder |
+| `flash`        | `0.09`       | Seconds a pad stays lit after a hit, 0.02 to 0.5                                        |
+| `maxFps`       | `30`         | Most screen updates a second, 5 to 60; lower it for a slow terminal or remote link      |
 | `exportFolder` |              | Where the export key saves (the folder you started in unless set)                       |
 | `tempo`        |              | The tempo a new bank starts at, 30 to 300                                               |
 | `swing`        |              | The swing a new bank starts with, 50 to 75                                              |
