@@ -525,7 +525,7 @@ const onExport = async (): Promise<string> => {
       current,
       machine.soundSet,
       what.chain,
-      { loopReady }
+      { loopReady, tuned: machine.tunedSounds }
     )
     // The exportFolder setting may name a folder that isn't there yet.
     await fs.promises.mkdir(exportFolder, { recursive: true })

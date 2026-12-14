@@ -1016,6 +1016,14 @@ export class DrumMachine {
   }
 
   /**
+  The pads' tuned sounds made so far. Exports shape their sounds from these
+  rather than resampling every tuned pad again.
+  */
+  get tunedSounds(): TunedSounds {
+    return this.tuned
+  }
+
+  /**
   What each pad plays now: the kit's sounds, with each pad's own sample in
   place of its sound. Exports use this.
   */
