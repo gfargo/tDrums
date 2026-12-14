@@ -101,11 +101,11 @@ The keys tDrums shares with [tPiano](https://github.com/gfargo/tPiano) and [tBan
 
 | Pads                                                          | Steps                                                           |
 | ------------------------------------------------------------- | --------------------------------------------------------------- |
-| ![The Pads screen with three pads lit](media/tdrums-pads.png) | ![The Steps screen with a trap pattern](media/tdrums-steps.png) |
+| ![The Pads screen with three pads lit](media/tdrums-pads.svg) | ![The Steps screen with a trap pattern](media/tdrums-steps.svg) |
 
-| Recording                                                        | Sounds                                                                 |
-| ---------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| ![Recording a loop on the Dusty kit](media/tdrums-recording.png) | ![The Sounds screen with the kick tuned down](media/tdrums-sounds.png) |
+| Recording                                                                                            | Sounds                                                                                 |
+| ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| ![Recording a loop on the Dusty kit, with the last snare hit taken back](media/tdrums-recording.svg) | ![The Sounds screen with the kick turned down and tuned down](media/tdrums-sounds.svg) |
 
 The line at the bottom always shows the keys for the screen you're on, and `?` swaps the screen for the full list. In narrow windows the step grid draws one column per step and Sounds shows one setting at a time; under 94 columns the sample shows on its own while you pick it. tDrums needs at least 44×18; anything smaller shows a note asking for more room while the beat keeps going.
 
@@ -119,7 +119,7 @@ Press `Enter` to arm recording. From a stop, tDrums counts you in with a bar of 
 
 Press `?` at any time for the full list of keys. In a small window the list goes on over more pages: `Page Up` and `Page Down` turn them, and the arrows still move the cursor.
 
-![The tDrums help screen, with the keys grouped into Play, Pattern and Screens](media/tdrums-help.png)
+![The tDrums help screen, with the keys grouped into Play, Pattern and Screens](media/tdrums-help.svg)
 
 ### Songs
 
@@ -294,6 +294,7 @@ yarn build    # compile to dist
 yarn dev      # recompile on change
 yarn test     # build, then run the tests
 yarn lint     # prettier and xo
+yarn screenshots  # retake the readme's screenshots (needs tmux; ffmpeg for the GIFs)
 ```
 
 The parts that don't touch the screen are kept separate so they can be reused by bigger instruments later:
