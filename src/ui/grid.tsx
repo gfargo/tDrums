@@ -1,6 +1,6 @@
 import React from 'react'
 import { noColor } from '@gfargo/tsoundkit/terminal'
-import { Box, Text } from '@gfargo/tsoundkit/ink'
+import { Box } from '@gfargo/tsoundkit/ink'
 import { PADS, type PadId } from '../drums/pads.js'
 import type { PadSettings } from '../drums/sounds.js'
 import {
@@ -14,6 +14,7 @@ import {
   type Level,
   type Pattern,
 } from '../sequencer/pattern.js'
+import { Runs } from './runs.js'
 import { FAMILY_BRIGHT, FAMILY_COLOR } from './theme.js'
 
 const GLYPH: Record<Level, string> = { 0: '··', 1: '░░', 2: '▓▓', 3: '██' }
@@ -203,33 +204,32 @@ export type PageStripProps = {
   readonly playhead: number | undefined
 }
 
+const addPageMarks = (
+  runs: Runs,
+  { length, steps, firstStep, playhead }: PageStripProps
+): Runs => {
+  const shown = Math.floor(firstStep / steps)
+  const playing =
+    playhead === undefined ? undefined : Math.floor(playhead / steps)
+  for (const [page, mark] of [
+    ...pageMarks(length, steps, shown, playhead),
+  ].entries()) {
+    runs.add(mark, {
+      bold: page === shown || page === playing,
+      color: page === playing ? 'greenBright' : undefined,
+      dimColor: page !== shown && page !== playing,
+    })
+  }
+
+  return runs
+}
+
 /**
 The page marks, coloured: the page on screen bright, the playhead's page
 green.
 */
-export function PageStrip({
-  length,
-  steps,
-  firstStep,
-  playhead,
-}: PageStripProps) {
-  const shown = Math.floor(firstStep / steps)
-  const playing =
-    playhead === undefined ? undefined : Math.floor(playhead / steps)
-  return (
-    <Text>
-      {[...pageMarks(length, steps, shown, playhead)].map((mark, page) => (
-        <Text
-          key={page}
-          bold={page === shown || page === playing}
-          color={page === playing ? 'greenBright' : undefined}
-          dimColor={page !== shown && page !== playing}
-        >
-          {mark}
-        </Text>
-      ))}
-    </Text>
-  )
+export function PageStrip(props: PageStripProps) {
+  return addPageMarks(new Runs(), props).render()
 }
 
 /**
@@ -270,98 +270,76 @@ export default function Grid({
   const labelWidth = LABEL_WIDTH + (narrow ? 1 : 0)
   const paged = pattern.length > steps
   const range = showRange ? ` ${firstStep + 1}–${last}` : ''
+  const header = new Runs()
+  if (paged) {
+    addPageMarks(header, {
+      length: pattern.length,
+      steps,
+      firstStep,
+      playhead,
+    }).add(range.padEnd(labelWidth - Math.ceil(pattern.length / steps)), {
+      dimColor: true,
+    })
+  } else {
+    header.add(' '.repeat(labelWidth))
+  }
+
+  for (const step of columns) {
+    header.add(gap(step) + beatLabel(step, step === playhead, narrow), {
+      dimColor: step !== playhead,
+      bold: step === playhead,
+      color: step === playhead ? 'white' : undefined,
+    })
+  }
+
   return (
     <Box flexDirection="column">
-      <Box>
-        {paged ? (
-          <Text>
-            <PageStrip
-              length={pattern.length}
-              steps={steps}
-              firstStep={firstStep}
-              playhead={playhead}
-            />
-            <Text dimColor>
-              {range.padEnd(labelWidth - Math.ceil(pattern.length / steps))}
-            </Text>
-          </Text>
-        ) : (
-          <Text>{' '.repeat(labelWidth)}</Text>
-        )}
-        {columns.map((step) => (
-          <Text
-            key={step}
-            dimColor={step !== playhead}
-            bold={step === playhead}
-            color={step === playhead ? 'white' : undefined}
-          >
-            {gap(step)}
-            {beatLabel(step, step === playhead, narrow)}
-          </Text>
-        ))}
-      </Box>
+      {header.render()}
       {PADS.map((pad, track) => {
         const color = FAMILY_COLOR[pad.family]
         const { mute } = settings[pad.id]
         const isCursorRow = cursor?.track === track
-        return (
-          <Box key={pad.id}>
-            <Text
-              color={active.has(track) ? FAMILY_BRIGHT[pad.family] : color}
-              bold={isCursorRow || active.has(track)}
-              inverse={active.has(track)}
-            >
-              {pad.key.toUpperCase()}
-            </Text>
-            <Text bold={isCursorRow} dimColor={mute}>
-              {` ${pad.name.padEnd(8).slice(0, 8)}${mute ? 'M' : ' '}${narrow ? ' ' : ''}`}
-            </Text>
-            {columns.map((step) => {
-              // Past a short row's end, dimmed: the steps it repeats there.
-              const past = isPastEnd(pattern, track, step)
-              const level = getStep(
-                pattern,
-                track,
-                rowStep(pattern, track, step)
-              )
-              const isCursor = isCursorRow && cursor?.step === step
-              const isPlayhead = isRowPlayhead(pattern, track, step, playhead)
-              let cellColor: string | undefined
-              if (level > 0) {
-                cellColor = level === 3 ? FAMILY_BRIGHT[pad.family] : color
-              } else if (isPlayhead) {
-                cellColor = 'white'
-              }
+        const row = new Runs()
+          .add(pad.key.toUpperCase(), {
+            color: active.has(track) ? FAMILY_BRIGHT[pad.family] : color,
+            bold: isCursorRow || active.has(track),
+            inverse: active.has(track),
+          })
+          .add(
+            ` ${pad.name.padEnd(8).slice(0, 8)}${mute ? 'M' : ' '}${narrow ? ' ' : ''}`,
+            { bold: isCursorRow, dimColor: mute }
+          )
+        for (const step of columns) {
+          // Past a short row's end, dimmed: the steps it repeats there.
+          const past = isPastEnd(pattern, track, step)
+          const level = getStep(pattern, track, rowStep(pattern, track, step))
+          const isCursor = isCursorRow && cursor?.step === step
+          const isPlayhead = isRowPlayhead(pattern, track, step, playhead)
+          let cellColor: string | undefined
+          if (level > 0) {
+            cellColor = level === 3 ? FAMILY_BRIGHT[pad.family] : color
+          } else if (isPlayhead) {
+            cellColor = 'white'
+          }
 
-              return (
-                <Text key={step}>
-                  <Text dimColor>{gap(step)}</Text>
-                  {isCursor ? (
-                    <Text
-                      bold
-                      inverse={noColor}
-                      color={level > 0 ? color : 'black'}
-                      backgroundColor="whiteBright"
-                    >
-                      {stepGlyph(pattern, track, step, {
-                        narrow,
-                        cursor: true,
-                      })}
-                    </Text>
-                  ) : (
-                    <Text
-                      color={cellColor}
-                      dimColor={(level === 0 && !isPlayhead) || mute || past}
-                      bold={!past && (level === 3 || isPlayhead)}
-                    >
-                      {stepGlyph(pattern, track, step, { narrow })}
-                    </Text>
-                  )}
-                </Text>
-              )
-            })}
-          </Box>
-        )
+          row.add(gap(step), { dimColor: true })
+          if (isCursor) {
+            row.add(stepGlyph(pattern, track, step, { narrow, cursor: true }), {
+              bold: true,
+              inverse: noColor,
+              color: level > 0 ? color : 'black',
+              backgroundColor: 'whiteBright',
+            })
+          } else {
+            row.add(stepGlyph(pattern, track, step, { narrow }), {
+              color: cellColor,
+              dimColor: (level === 0 && !isPlayhead) || mute || past,
+              bold: !past && (level === 3 || isPlayhead),
+            })
+          }
+        }
+
+        return <React.Fragment key={pad.id}>{row.render()}</React.Fragment>
       })}
     </Box>
   )
