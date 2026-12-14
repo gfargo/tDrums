@@ -171,7 +171,7 @@ export type MachineOptions = {
   */
   clickVolume?: number
   /**
-  How many recorded hits Shift+U can take back, one at a time (`--undo`).
+  How many recorded hits Backspace (or Shift+U) can take back, one at a time (`--undo`).
   Defaults to 50; 0 turns hit-by-hit undo off.
   */
   undoHits?: number
@@ -1104,7 +1104,7 @@ export class DrumMachine {
   }
 
   /**
-  The most hits Shift+U can take back.
+  The most hits Backspace can take back.
   */
   get undoHits(): number {
     return this.hits.budget

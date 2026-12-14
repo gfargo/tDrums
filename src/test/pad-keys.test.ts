@@ -85,6 +85,21 @@ test('pad keys that would clash or not work are skipped', (t) => {
   t.regex(problem('1xaqcvsdfrew')!, /can't use 1, which is already/v)
 })
 
+test('Backspace and \\ cannot be pad keys: one takes back a hit, one clears', (t) => {
+  const keys = [...PAD_LAYOUTS.qwerty]
+  for (const key of ['\u{7F}', '\b']) {
+    t.is(
+      padKeysProblem([key, ...keys.slice(1)]),
+      '--padKeys needs 12 lowercase keys, one for each pad'
+    )
+  }
+
+  t.is(
+    padKeysProblem(['\\', ...keys.slice(1)]),
+    "--padKeys can't use \\, which is already clear row or pattern"
+  )
+})
+
 test.serial('the help and the footer name the keys the pads are on', (t) => {
   t.is(padKeyRows(), 'QWER ASDF ZXCV')
   setPadKeys(PAD_LAYOUTS.azerty)

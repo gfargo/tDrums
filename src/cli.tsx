@@ -80,7 +80,7 @@ const cli = meow(
     --player         Custom command that plays a .wav file, e.g. "mpv {file}"
     --latency        Output latency in seconds, to line up recorded hits
     --count-in       Bars of clicks before recording starts, 0-2 (default 1)
-    --undo           Recorded hits Shift+U can take back, 0-${MAX_UNDO_STEPS} (default ${DEFAULT_UNDO_STEPS})
+    --undo           Recorded hits Backspace can take back, 0-${MAX_UNDO_STEPS} (default ${DEFAULT_UNDO_STEPS})
     --sync           Play in time with tPiano, tDrums or tBand running with
                      --sync in another terminal
     --calibrate      Measure the output latency first: tap along to a few
