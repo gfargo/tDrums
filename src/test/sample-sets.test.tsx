@@ -1,6 +1,9 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import process from 'node:process'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
@@ -26,6 +29,12 @@ import { HELP_SECTIONS } from '../ui/help.js'
 import { padKeysProblem } from '../ui/keys.js'
 import SampleSets, { setLines, setWindow } from '../ui/sample-sets.js'
 import { FakeTime, RecordingOutput } from './helpers.js'
+
+const bin = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '..',
+  'bin.js'
+)
 
 const RATE = 22_050
 
@@ -503,4 +512,78 @@ test('the help names the key, and the pads cannot take it', (t) => {
     padKeysProblem(['`', ...keys.slice(1)]),
     "--padKeys can't use `, which is already load a sample set"
   )
+})
+
+/**
+Run `tdrums export` with the slices folder pointed at `directory`.
+*/
+const exportWith = (directory: string, bankFile: string, ...flags: string[]) =>
+  spawnSync(process.execPath, [bin, 'export', ...flags, '--bank', bankFile], {
+    encoding: 'utf8',
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    env: { ...process.env, TSOUNDKIT_SLICES_DIR: directory },
+  })
+
+test('--slices puts a set on the pads for an export, without saving it', (t) => {
+  const { directory, save } = slicesFolder(t)
+  const { folder } = save('drum-loop', 3)
+  const bankFile = path.join(directory, 'bank.json')
+  saveBank(bankFile, createBank())
+  const saved = fs.readFileSync(bankFile, 'utf8')
+  const plain = path.join(directory, 'plain.wav')
+  const sliced = path.join(directory, 'sliced.wav')
+  const byHand = path.join(directory, 'by-hand.wav')
+  t.is(exportWith(directory, bankFile, plain).status, 0)
+  const result = exportWith(
+    directory,
+    bankFile,
+    sliced,
+    '--slices',
+    'Drum Loop'
+  )
+  t.is(result.status, 0, result.stderr)
+  t.is(result.stderr, '')
+  t.is(fs.readFileSync(bankFile, 'utf8'), saved)
+  // The same as a bank with the slices put on its pads by hand.
+  const bank = createBank()
+  const files = sliceSetFiles(folder)
+  saveBank(bankFile, {
+    ...bank,
+    pads: {
+      ...bank.pads,
+      kick: { ...bank.pads.kick, sample: files[0] },
+      snare: { ...bank.pads.snare, sample: files[1] },
+      clap: { ...bank.pads.clap, sample: files[2] },
+    },
+  })
+  t.is(exportWith(directory, bankFile, byHand).status, 0)
+  t.notDeepEqual(fs.readFileSync(sliced), fs.readFileSync(plain))
+  t.deepEqual(fs.readFileSync(sliced), fs.readFileSync(byHand))
+})
+
+test('--slices with a name that is not a set lists the sets, or how to make one', (t) => {
+  const { directory, save } = slicesFolder(t)
+  const bankFile = path.join(directory, 'bank.json')
+  const file = path.join(directory, 'beat.mid')
+  const none = exportWith(directory, bankFile, file, '--slices', 'loop')
+  t.is(none.status, 1)
+  t.regex(
+    none.stderr,
+    /There's no sample set called "loop"\. No sample sets yet/v
+  )
+  t.regex(none.stderr, /tSampler/v)
+  save('drum-loop', 2)
+  save('hum', 2, 'instrument')
+  const wrong = exportWith(directory, bankFile, file, '--slices', 'loop')
+  t.is(wrong.status, 1)
+  t.regex(wrong.stderr, /Sets: drum-loop, hum/v)
+  t.false(fs.existsSync(file))
+})
+
+test('--help lists --slices', (t) => {
+  const help = spawnSync(process.execPath, [bin, '--help'], {
+    encoding: 'utf8',
+  })
+  t.regex(help.stdout, /--slices +A sample set saved by tSampler/v)
+  t.regex(help.stdout, /` +load a sample set/v)
 })

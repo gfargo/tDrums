@@ -174,6 +174,8 @@ Pads past the set's last slice keep the sound they had, and slices past the twel
 
 The hat and the open hat cut each other off, as on a drum machine, so slices 5 and 6 do too: give the hat a short slice and the open hat a long one, or move the slice you want ringing to another pad.
 
+To start with a set on the pads, name it with `--slices`, such as `tdrums --slices drum-loop` (any case works, and `"Drum Loop"` finds `drum-loop`). That loads it as `` ` `` does, so `U` undoes it and it's saved. With `tdrums export`, `--slices` puts the set on the pads for that file only and leaves your saved patterns as they were. A name that isn't a set lists the sets there are.
+
 Sets are kept in `~/.config/tsoundkit/slices` on Linux, `~/Library/Application Support/tsoundkit/slices` on macOS and `%APPDATA%\tsoundkit\slices` on Windows, or wherever `TSOUNDKIT_SLICES_DIR` points (an absolute path), as in tSampler.
 
 ## Options
@@ -184,6 +186,7 @@ Sets are kept in `~/.config/tsoundkit/slices` on Linux, `~/Library/Application S
 --pattern, -p    Pattern to start on, 1-8
 --view           Screen to start on: pads, steps or sounds
 --samples        A folder of your own WAV files
+--slices         A sample set saved by tSampler, by name, to put on the pads
 --bank           Where patterns are saved
 --output         Sound output to use: pacat, aplay, sox, ffplay, afplay, ..., or none
 --stream         Custom command that plays raw audio from stdin
