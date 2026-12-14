@@ -110,6 +110,44 @@ for (const lead of [0.04, 0.15]) {
   })
 }
 
+test('the first two hits are as far apart as their steps', (t) => {
+  const time = new FakeTime()
+  const output = createStreamOutput({
+    name: 'test',
+    sink: fakeSink().sink,
+    clock: time.clock,
+    timers: time.timers,
+    lead: 0.04,
+  })
+  // Where each hit lands in the mix.
+  const frames: number[] = []
+  const play = output.mixer.play.bind(output.mixer)
+  output.mixer.play = (sound, atFrame, options) => {
+    frames.push(Math.max(output.mixer.frame, Math.round(atFrame)))
+    play(sound, atFrame, options)
+  }
+
+  time.advance(1)
+  const pattern = patternFromText(PADS.length, { [KICK]: 'x.x' }, 16)
+  const machine = new DrumMachine({
+    output,
+    bank: {
+      ...createBank(),
+      tempo: 120,
+      current: 0,
+      patterns: createBank().patterns.with(0, pattern),
+    },
+    timers: time.timers,
+    countIn: 0,
+  })
+  machine.play()
+  time.advance(0.5)
+  t.is(frames.length, 2)
+  // Two 125 ms steps at 120 BPM.
+  t.is(frames[1]! - frames[0]!, SAMPLE_RATE / 4)
+  output.close()
+})
+
 test('a hit handed to the output just before stop is not heard', (t) => {
   const { time, fake, output, machine } = setup()
   let handed = 0

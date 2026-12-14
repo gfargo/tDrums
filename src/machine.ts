@@ -490,7 +490,10 @@ export class DrumMachine {
       songPosition: this.songPlaying ? 0 : undefined,
       bank: { ...this.bank, current: this.schedulingPattern },
     })
-    let at = this.output.now() + 0.03
+    // Past any lead a stream mixes ahead, so the first step isn't pushed
+    // later than the rest.
+    let at =
+      this.output.now() + 0.03 + (this.output.latency - this.output.heardDelay)
     if (this.link) {
       // Wait for the other apps' next bar, so the pattern's first bar (after
       // any count-in) is heard on it.
