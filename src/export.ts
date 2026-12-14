@@ -127,6 +127,13 @@ draw and keep playing while it exports.
 const SLICE_FRAMES = SYNTH_RATE
 
 /**
+Frames mixed at a time within a slice. The mixer only hears of hits a block
+ahead, as in playback, so a busy second doesn't count against its voice cap
+all at once and cut off a crash that's still ringing.
+*/
+const BLOCK_FRAMES = 512
+
+/**
 Render a chain a slice at a time, yielding between slices; returns the
 whole of it.
 */
@@ -150,13 +157,34 @@ function* renderSlices(
   })
   const steps = chainSteps(bank, chain)
   const chained = chainHits(bank, chain)
-  // A loop-ready file starts as the chain sounds when it comes round again:
-  // the last pattern plays first, unheard, so its ringing hits carry over
-  // the start, and the file ends exactly where the loop does.
-  const lead = loopReady ? bank.patterns[chain.at(-1)!]!.length : 0
-  const leadHits = chained.slice(chained.length - lead)
   const stepNumbers = chainStepNumbers(bank, chain)
-  const numbers = [...stepNumbers.slice(steps - lead), ...stepNumbers]
+  // A loop-ready file starts as the chain sounds when it comes round again:
+  // its last patterns play first, unheard, so their ringing hits carry over
+  // the start, and the file ends exactly where the loop does. A sound longer
+  // than the loop rings on from a loop or more back, so the lead goes back
+  // as far as the longest sound the chain plays.
+  const longest = Math.max(
+    0,
+    ...new Set(chained.flat().map((hit) => shaped[hit.track]!.length))
+  )
+  let lead = 0
+  if (loopReady) {
+    let back = 0
+    do {
+      lead += bank.patterns[chain.at(-1 - (back++ % chain.length))!]!.length
+    } while (lead * transport.stepDuration * SYNTH_RATE < longest)
+  }
+
+  // Which step of the chain each step of the lead is.
+  const leadSteps = Array.from(
+    { length: lead },
+    (_, index) => (((index - lead) % steps) + steps) % steps
+  )
+  const leadHits = leadSteps.map((index) => chained[index]!)
+  const numbers = [
+    ...leadSteps.map((index) => stepNumbers[index]!),
+    ...stepNumbers,
+  ]
   const stepTime = (index: number) =>
     index * transport.stepDuration + transport.swingFor(numbers[index] ?? 0)
   const queue: Array<{ start: number; sound: Float32Array; hit: Hit }> = []
@@ -188,24 +216,29 @@ function* renderSlices(
   const { latency } = limiter
   const audio = new Float32Array(frames * CHANNELS)
   let next = 0
-  for (let from = 0; from < frames + latency; from += SLICE_FRAMES) {
-    const count = Math.min(SLICE_FRAMES, frames + latency - from)
-    while (next < queue.length && queue[next]!.start < from + count) {
-      const { start, sound, hit } = queue[next++]!
-      mixer.play(sound, start, {
-        gain: hit.gain,
-        pan: hit.pan,
-        chokeGroup: hit.chokeGroup,
-      })
+  const total = frames + latency
+  for (let from = 0; from < total; from += SLICE_FRAMES) {
+    const sliceEnd = Math.min(from + SLICE_FRAMES, total)
+    for (let block = from; block < sliceEnd; block += BLOCK_FRAMES) {
+      const count = Math.min(BLOCK_FRAMES, sliceEnd - block)
+      while (next < queue.length && queue[next]!.start < block + count) {
+        const { start, sound, hit } = queue[next++]!
+        mixer.play(sound, start, {
+          gain: hit.gain,
+          pan: hit.pan,
+          chokeGroup: hit.chokeGroup,
+        })
+      }
+
+      const mixed = limiter.process(mixer.render(count))
+      // The block is the audio from `latency` frames earlier.
+      const skip = Math.max(0, latency - block)
+      audio.set(
+        mixed.subarray(skip * CHANNELS),
+        (block + skip - latency) * CHANNELS
+      )
     }
 
-    const slice = limiter.process(mixer.render(count))
-    // The slice is the audio from `latency` frames earlier.
-    const skip = Math.max(0, latency - from)
-    audio.set(
-      slice.subarray(skip * CHANNELS),
-      (from + skip - latency) * CHANNELS
-    )
     yield
   }
 

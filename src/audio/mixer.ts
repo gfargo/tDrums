@@ -90,9 +90,22 @@ export class Mixer {
       return
     }
 
-    // Too many sounds at once: fade out the oldest.
-    const oldest = this.voices.find((voice) => voice.stopAt === undefined)
-    if (oldest) {
+    // Too many sounds at once: fade out the oldest. Voices only leave the
+    // list when they're rendered, so those over by `start` don't count.
+    let sounding = 0
+    let oldest: Voice | undefined
+    for (const voice of this.voices) {
+      if (this.endOf(voice) <= start) {
+        continue
+      }
+
+      sounding++
+      if (!oldest && voice.stopAt === undefined) {
+        oldest = voice
+      }
+    }
+
+    if (oldest && sounding > this.maxVoices) {
       oldest.stopAt = start
     }
   }
@@ -131,11 +144,7 @@ export class Mixer {
     const to = from + frames
 
     for (const voice of this.voices) {
-      const end = Math.min(
-        to,
-        voice.start + voice.sound.length,
-        voice.stopAt === undefined ? Infinity : voice.stopAt + this.fadeFrames
-      )
+      const end = Math.min(to, this.endOf(voice))
       for (let frame = Math.max(from, voice.start); frame < end; frame++) {
         let value = voice.sound[frame - voice.start]!
         if (voice.stopAt !== undefined && frame >= voice.stopAt) {
@@ -148,11 +157,7 @@ export class Mixer {
       }
     }
 
-    this.voices = this.voices.filter(
-      (voice) =>
-        voice.start + voice.sound.length > to &&
-        (voice.stopAt === undefined || voice.stopAt + this.fadeFrames > to)
-    )
+    this.voices = this.voices.filter((voice) => this.endOf(voice) > to)
 
     for (const [index, value] of output.entries()) {
       output[index] = value * this.masterGain
@@ -160,5 +165,15 @@ export class Mixer {
 
     this.frame = to
     return output
+  }
+
+  /**
+  The frame after a voice's last, fade and all.
+  */
+  private endOf(voice: Voice): number {
+    return Math.min(
+      voice.start + voice.sound.length,
+      voice.stopAt === undefined ? Infinity : voice.stopAt + this.fadeFrames
+    )
   }
 }

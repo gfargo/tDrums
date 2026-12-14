@@ -6,7 +6,8 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import test from 'ava'
 import { createBank, saveBank } from '../bank.js'
-import { KITS } from '../drums/kits.js'
+import { findKit, KITS } from '../drums/kits.js'
+import { PADS } from '../drums/pads.js'
 import { kitSounds } from '../drums/sounds.js'
 import {
   chainSeconds,
@@ -19,6 +20,12 @@ import {
   wavLengthProblem,
 } from '../export.js'
 import { DrumMachine } from '../machine.js'
+import {
+  createPattern,
+  setRatchet,
+  setStep,
+  type Pattern,
+} from '../sequencer/pattern.js'
 import { Controls } from '../ui/controls.js'
 import { FakeTime, RecordingOutput } from './helpers.js'
 
@@ -113,6 +120,26 @@ test('a loop-ready export ends on the loop and starts as the loop comes round', 
     const played = renderChain(bank, sounds, repeatPattern(slot, 3))
     t.deepEqual(played.subarray(loop.length, loop.length * 2), loop)
   }
+
+  // A sound that rings over several loops: the Boom kick lasts over 4 s,
+  // and 8 steps at 120 BPM loop every second.
+  const kick = PADS.findIndex((pad) => pad.id === 'kick')
+  const short = {
+    ...bank,
+    tempo: 120,
+    current: 0,
+    patterns: bank.patterns.with(
+      0,
+      setStep(createPattern(PADS.length, 8), kick, 0, 3)
+    ),
+  }
+  const boom = kitSounds(findKit('Boom')!)
+  const loop = renderChain(short, boom, repeatPattern(0), true)
+  t.is(loop.length / 2, 44_100)
+  t.true(renderChain(short, boom, repeatPattern(0)).length > loop.length * 4)
+  // Once every kick that still rings has started, each pass sounds alike.
+  const played = renderChain(short, boom, repeatPattern(0, 7))
+  t.deepEqual(played.subarray(loop.length * 6, loop.length * 7), loop)
 })
 
 test('--loop-ready writes a shorter WAV that ends on the loop', (t) => {
@@ -127,6 +154,45 @@ test('--loop-ready writes a shorter WAV that ends on the loop', (t) => {
   t.is(size(ready), 44 + Math.round(16 * 0.15 * 44_100) * 4)
   plain.done()
   ready.done()
+})
+
+test('a busy export keeps a ringing crash to its end', (t) => {
+  const track = (id: string) => PADS.findIndex((pad) => pad.id === id)
+  const withSteps = (pattern: Pattern, id: string): Pattern => {
+    let next = pattern
+    for (let step = 0; step < 16; step++) {
+      next = setRatchet(setStep(next, track(id), step, 1), track(id), step, 4)
+    }
+
+    return next
+  }
+
+  const crash = setStep(createPattern(PADS.length, 16), track('crash'), 0, 3)
+  // Rim and hat ratchets on every step: about 75 hits a second at 140 BPM.
+  const busy = withSteps(withSteps(crash, 'rim'), 'closedHat')
+  const bank = { ...createBank(), tempo: 140, current: 0 }
+  const sounds = kitSounds(KITS[0]!)
+  const render = (pattern: Pattern) =>
+    renderChain(
+      { ...bank, patterns: bank.patterns.with(0, pattern) },
+      sounds,
+      repeatPattern(0)
+    )
+  // From 2.5 to 3.5 s, after the loop's own short hits have died away,
+  // only the crash rings.
+  const level = (audio: Float32Array) => {
+    let sum = 0
+    for (let index = 2.5 * 44_100 * 2; index < 3.5 * 44_100 * 2; index++) {
+      sum += audio[index]! ** 2
+    }
+
+    return Math.sqrt(sum / (44_100 * 2))
+  }
+
+  const alone = level(render(crash))
+  const withBusy = level(render(busy))
+  t.true(alone > 0.001)
+  t.true(Math.abs(withBusy - alone) < alone * 0.05)
 })
 
 test('an export rendered in slices pauses between them and matches one rendered at once', async (t) => {

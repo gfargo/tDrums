@@ -48,6 +48,18 @@ test('the mixer drops the oldest voice when full', (t) => {
   t.true(mixer.activeVoices <= 3)
 })
 
+test("voices already over by a new sound's start leave room for it", (t) => {
+  const mixer = new Mixer(1000, 2, 1)
+  mixer.play(ones(1000), 0)
+  // Queued ahead, but finished before the next sound starts.
+  mixer.play(ones(10), 0)
+  mixer.play(ones(10), 20)
+  mixer.play(ones(10), 100)
+  const mixed = mixer.render(500)
+  // The long sound plays on, not faded out.
+  t.true(Math.abs(mixed[400 * 2]! - Math.SQRT1_2) < 1e-6)
+})
+
 test('closing while a sound rings fades it to silence instead of cutting it', (t) => {
   const time = new FakeTime()
   const fake = fakeSink()
