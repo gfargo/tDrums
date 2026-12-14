@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.12.0](https://github.com/gfargo/tDrums/compare/v0.11.1...v0.12.0) (2026-12-14)
+
+
+### 🌟 New Features
+
+* name the keys that turn the help pages ([ba12cbe](https://github.com/gfargo/tDrums/commit/ba12cbe9a81f0f0b21b98c84cdc87d91a3aa99e4))
+
+
+### 🐞 Bug Fixes
+
+* holding a pad key at its limit no longer fills the undo history ([3054528](https://github.com/gfargo/tDrums/commit/3054528cf4082c465055474f024a993d777dbd7e))
+* never replace a bank file that can't be read, and quit without rewriting an unchanged bank ([3a1021d](https://github.com/gfargo/tDrums/commit/3a1021dbc0a642da44a51fcd125182bddbd9214f))
+* steps skipped after a stall no longer pile up in the transport's memory ([42d0be0](https://github.com/gfargo/tDrums/commit/42d0be0f751f32009762da601b14043366d5094e))
+* stop silences the hits that were about to play ([9e7eb42](https://github.com/gfargo/tDrums/commit/9e7eb421cd711b31b17f91098720ef31ab7eb8ad))
+* the first hit after play lands on time instead of 10 ms late ([9742938](https://github.com/gfargo/tDrums/commit/97429389aaf5ff184490002e8c22b5fd6f99705e))
+
+
+### 📝 Documentation
+
+* name tBass alongside the other apps ([7b95016](https://github.com/gfargo/tDrums/commit/7b9501609c770ed8604318886bc6b6d73ed0d8b0))
+
 ## [0.11.1](https://github.com/gfargo/tDrums/compare/v0.11.0...v0.11.1) (2026-12-14)
 
 
