@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import test from 'ava'
 import { createBank, saveBank } from '../bank.js'
 import { KITS } from '../drums/kits.js'
+import { PADS } from '../drums/pads.js'
 import { kitSounds } from '../drums/sounds.js'
 import {
   chainSeconds,
@@ -19,6 +20,12 @@ import {
   wavLengthProblem,
 } from '../export.js'
 import { DrumMachine } from '../machine.js'
+import {
+  createPattern,
+  setRatchet,
+  setStep,
+  type Pattern,
+} from '../sequencer/pattern.js'
 import { Controls } from '../ui/controls.js'
 import { FakeTime, RecordingOutput } from './helpers.js'
 
@@ -127,6 +134,45 @@ test('--loop-ready writes a shorter WAV that ends on the loop', (t) => {
   t.is(size(ready), 44 + Math.round(16 * 0.15 * 44_100) * 4)
   plain.done()
   ready.done()
+})
+
+test('a busy export keeps a ringing crash to its end', (t) => {
+  const track = (id: string) => PADS.findIndex((pad) => pad.id === id)
+  const withSteps = (pattern: Pattern, id: string): Pattern => {
+    let next = pattern
+    for (let step = 0; step < 16; step++) {
+      next = setRatchet(setStep(next, track(id), step, 1), track(id), step, 4)
+    }
+
+    return next
+  }
+
+  const crash = setStep(createPattern(PADS.length, 16), track('crash'), 0, 3)
+  // Rim and hat ratchets on every step: about 75 hits a second at 140 BPM.
+  const busy = withSteps(withSteps(crash, 'rim'), 'closedHat')
+  const bank = { ...createBank(), tempo: 140, current: 0 }
+  const sounds = kitSounds(KITS[0]!)
+  const render = (pattern: Pattern) =>
+    renderChain(
+      { ...bank, patterns: bank.patterns.with(0, pattern) },
+      sounds,
+      repeatPattern(0)
+    )
+  // From 2.5 to 3.5 s, after the loop's own short hits have died away,
+  // only the crash rings.
+  const level = (audio: Float32Array) => {
+    let sum = 0
+    for (let index = 2.5 * 44_100 * 2; index < 3.5 * 44_100 * 2; index++) {
+      sum += audio[index]! ** 2
+    }
+
+    return Math.sqrt(sum / (44_100 * 2))
+  }
+
+  const alone = level(render(crash))
+  const withBusy = level(render(busy))
+  t.true(alone > 0.001)
+  t.true(Math.abs(withBusy - alone) < alone * 0.05)
 })
 
 test('an export rendered in slices pauses between them and matches one rendered at once', async (t) => {

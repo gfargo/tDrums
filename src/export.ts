@@ -127,6 +127,13 @@ draw and keep playing while it exports.
 const SLICE_FRAMES = SYNTH_RATE
 
 /**
+Frames mixed at a time within a slice. The mixer only hears of hits a block
+ahead, as in playback, so a busy second doesn't count against its voice cap
+all at once and cut off a crash that's still ringing.
+*/
+const BLOCK_FRAMES = 512
+
+/**
 Render a chain a slice at a time, yielding between slices; returns the
 whole of it.
 */
@@ -188,24 +195,29 @@ function* renderSlices(
   const { latency } = limiter
   const audio = new Float32Array(frames * CHANNELS)
   let next = 0
-  for (let from = 0; from < frames + latency; from += SLICE_FRAMES) {
-    const count = Math.min(SLICE_FRAMES, frames + latency - from)
-    while (next < queue.length && queue[next]!.start < from + count) {
-      const { start, sound, hit } = queue[next++]!
-      mixer.play(sound, start, {
-        gain: hit.gain,
-        pan: hit.pan,
-        chokeGroup: hit.chokeGroup,
-      })
+  const total = frames + latency
+  for (let from = 0; from < total; from += SLICE_FRAMES) {
+    const sliceEnd = Math.min(from + SLICE_FRAMES, total)
+    for (let block = from; block < sliceEnd; block += BLOCK_FRAMES) {
+      const count = Math.min(BLOCK_FRAMES, sliceEnd - block)
+      while (next < queue.length && queue[next]!.start < block + count) {
+        const { start, sound, hit } = queue[next++]!
+        mixer.play(sound, start, {
+          gain: hit.gain,
+          pan: hit.pan,
+          chokeGroup: hit.chokeGroup,
+        })
+      }
+
+      const mixed = limiter.process(mixer.render(count))
+      // The block is the audio from `latency` frames earlier.
+      const skip = Math.max(0, latency - block)
+      audio.set(
+        mixed.subarray(skip * CHANNELS),
+        (block + skip - latency) * CHANNELS
+      )
     }
 
-    const slice = limiter.process(mixer.render(count))
-    // The slice is the audio from `latency` frames earlier.
-    const skip = Math.max(0, latency - from)
-    audio.set(
-      slice.subarray(skip * CHANNELS),
-      (from + skip - latency) * CHANNELS
-    )
     yield
   }
 
