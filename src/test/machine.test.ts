@@ -430,6 +430,25 @@ test('pad settings are kept in range and reshape the sound', (t) => {
   t.true(output.sounds.get('snare')!.length < before.length)
 })
 
+test('a pad change that changes nothing adds no undo step', (t) => {
+  const { machine, saved } = setup()
+  machine.setPad(SNARE, { level: 9 })
+  machine.toggleStep(KICK, 1)
+  const reported = saved.length
+  // Holding the key at the top of the range repeats it many times.
+  for (let index = 0; index < 150; index++) {
+    machine.setPad(SNARE, { level: 9 })
+  }
+
+  t.is(saved.length, reported)
+  machine.undo()
+  t.is(getStep(machine.currentPattern, KICK, 1), 0)
+  t.true(machine.getState().canUndo)
+  machine.undo()
+  t.is(machine.bank.pads.snare.level, createBank().pads.snare.level)
+  t.false(machine.getState().canUndo)
+})
+
 test('a long sound is tuned a slice at a time and plays as it was until then', (t) => {
   const { output, machine, time } = setup()
   const crash = PADS.findIndex((pad) => pad.id === 'crash')
