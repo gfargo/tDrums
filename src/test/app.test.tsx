@@ -215,11 +215,18 @@ for (const [columns, rows] of [
       }
 
       t.regex(frame, /PgUp PgDn pages {2}\? or Esc closes help/v)
+      const before = frame
       stdin.write(pageDown)
       // eslint-disable-next-line no-await-in-loop -- one page at a time
       await delay(20)
       frame = lastFrame() ?? ''
-      t.true(frame.includes(`page ${page + 1} of ${pages}`))
+      t.not(frame, before)
+      // At the smallest size a middle page's line runs out of room before
+      // its count, but always names the keys that turn it.
+      t.true(
+        frame.includes(`page ${page + 1} of ${pages}`) ||
+          frame.includes('PgUp PgDn more above and below (page')
+      )
     }
 
     t.is(shown.size, HELP_SECTIONS.flatMap(([, keys]) => keys).length)
@@ -232,7 +239,10 @@ for (const [columns, rows] of [
       t.true(lastFrame()?.includes(`page ${pages} of ${pages}`))
       stdin.write(pageUp)
       await delay(20)
-      t.true(lastFrame()?.includes(`page ${pages - 1} of ${pages}`))
+      t.regex(
+        lastFrame() ?? '',
+        new RegExp(`page ${pages - 1} of ${pages}|PgUp PgDn more above`, 'v')
+      )
     }
 
     unmount()
@@ -256,6 +266,31 @@ test('the arrows move the cursor, not the help pages', async (t) => {
   stdin.write('.')
   await delay(20)
   t.not(getStep(machine.currentPattern, 1, 0), before)
+  unmount()
+})
+
+test('the help names Page Up and Down, the keys that turn it', async (t) => {
+  const { stdin, stdout, lastFrame, unmount } = renderApp()
+  resize(stdout, MIN_COLUMNS, MIN_ROWS)
+  await delay(20)
+  stdin.write('?')
+  await delay(20)
+  const first = lastFrame() ?? ''
+  const pages = Number(
+    /PgDn more below \(page 1 of (?<pages>\d+)\)/v.exec(first)?.groups?.[
+      'pages'
+    ]
+  )
+  t.true(pages > 1)
+  for (let page = 1; page < pages; page++) {
+    stdin.write(pageDown)
+    // eslint-disable-next-line no-await-in-loop -- one page at a time
+    await delay(20)
+  }
+
+  t.true(lastFrame()?.includes(`PgUp more above (page ${pages} of ${pages})`))
+  // ↑ ↓ move the cursor here, so the help never offers them for its pages.
+  t.false(first.includes('↓ more below'))
   unmount()
 })
 

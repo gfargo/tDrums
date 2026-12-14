@@ -137,6 +137,15 @@ export class RecordingOutput implements AudioOutput {
     this.choked.push({ group, time })
   }
 
+  /**
+  Forgets the hits asked for after now, as a real output drops them.
+  */
+  cancelScheduled(): void {
+    const now = this.clock()
+    const kept = this.played.filter((hit) => hit.time <= now)
+    this.played.splice(0, this.played.length, ...kept)
+  }
+
   stopAll(): void {
     this.stopped++
   }

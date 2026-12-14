@@ -174,6 +174,12 @@ export class Transport {
       this.options.onSkip?.(this.nextIndex, skip)
       this.nextIndex += skip
       this.nextTime += skip * this.stepDuration
+      // Only the last 256 steps are kept, and the skipped ones never came.
+      for (const index of this.history.keys()) {
+        if (index < this.nextIndex - 256) {
+          this.history.delete(index)
+        }
+      }
     }
 
     const horizon = now + this.options.lookahead

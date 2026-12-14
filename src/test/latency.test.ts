@@ -148,6 +148,31 @@ test('the first two hits are as far apart as their steps', (t) => {
   output.close()
 })
 
+test('a hit handed to the output just before stop is not heard', (t) => {
+  const { time, fake, output, machine } = setup()
+  let handed = 0
+  const play = output.mixer.play.bind(output.mixer)
+  output.mixer.play = (...hit) => {
+    handed++
+    play(...hit)
+  }
+
+  machine.play()
+  for (let tries = 0; tries < 200; tries++) {
+    time.advance(0.005)
+    if (handed > 0) {
+      break
+    }
+  }
+
+  // The kick is on its way, still a lookahead away.
+  t.is(handed, 1)
+  machine.stop()
+  time.advance(1)
+  t.is(firstHeard(fake.chunks), undefined)
+  output.close()
+})
+
 test('the playhead reaches a step as it is heard', (t) => {
   const { time, fake, output, machine } = setup()
   machine.play()

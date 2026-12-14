@@ -267,6 +267,11 @@ export type LoadedBank = {
   saving would lose what this one doesn't know.
   */
   refused?: string
+  /**
+  Set when the file is there but couldn't be read, such as one tDrums has no
+  permission to read: it must not be saved over.
+  */
+  unreadable?: boolean
   isNew: boolean
 }
 
@@ -274,8 +279,19 @@ export const loadBank = (file: string): LoadedBank => {
   let text: string
   try {
     text = fs.readFileSync(file, 'utf8')
-  } catch {
-    return { bank: createBank(), isNew: true }
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException
+    if (code === 'ENOENT') {
+      return { bank: createBank(), isNew: true }
+    }
+
+    // Playing the demo is fine, but saving it would replace the user's file.
+    return {
+      bank: createBank(),
+      isNew: false,
+      unreadable: true,
+      problem: `Couldn't read ${file} (${code ?? (error as Error).message}), so it's left as it is and nothing will be saved to it`,
+    }
   }
 
   let reason: string
@@ -367,11 +383,13 @@ export const saveBank = (file: string, bank: Bank): void => {
 /**
 Saves the bank as you go: 800 ms after a change, and on `close()` when
 quitting. A failed save goes to `onError` and is tried again at the next
-change and on quit.
+change and on quit. Given the bank as it was loaded, it writes nothing until
+the bank changes, and nothing at all to a file that couldn't be read.
 */
 export const bankSaver = ({
   file,
   bank,
+  loaded,
   onError,
   timers,
 }: {
@@ -380,12 +398,17 @@ export const bankSaver = ({
   The bank as it is now, asked at each save.
   */
   readonly bank: () => Bank
+  readonly loaded?: LoadedBank
   readonly onError?: (error: Error) => void
   readonly timers?: SaveTimers
 }): Autosaver =>
   new Autosaver({
     file,
-    content: () => bankText(bank()),
+    content: () => (loaded?.unreadable ? undefined : bankText(bank())),
+    saved:
+      loaded && !loaded.isNew && loaded.problem === undefined
+        ? bankText(loaded.bank)
+        : undefined,
     delay: 800,
     onError,
     timers,

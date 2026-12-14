@@ -145,6 +145,30 @@ test('after a stall the transport skips missed steps instead of bunching them', 
   transport.stop()
 })
 
+test('steps from before a long-ago stall are forgotten', (t) => {
+  const time = new FakeTime()
+  const transport = new Transport({
+    clock: time.clock,
+    timers: time.timers,
+    tempo: 120,
+    onStep() {
+      // Nothing to play.
+    },
+  })
+  transport.start(0)
+  time.advance(2)
+  for (let stall = 0; stall < 5; stall++) {
+    time.stall(100)
+    time.advance(1)
+  }
+
+  const { history } = transport as unknown as { history: Map<number, number> }
+  t.true(history.size <= 256, String(history.size))
+  // Not one of the steps from the first two seconds.
+  t.true(transport.nearestStep(0)!.index > 256)
+  transport.stop()
+})
+
 test('swing delays the off-beat steps', (t) => {
   const time = new FakeTime()
   const steps: number[] = []
