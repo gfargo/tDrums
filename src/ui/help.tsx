@@ -57,6 +57,7 @@ export const HELP_SECTIONS: ReadonlyArray<
       shared('tapTempo'),
       [`G  ${keysFor('click')}  N`, 'swing, click, repeat'],
       ['[ ]', 'previous / next kit'],
+      ['`', 'load a sample set'],
       ['J  Shift+J', 'song: add / drop last'],
       ['K  Shift+K', 'play song / clear it'],
     ],
