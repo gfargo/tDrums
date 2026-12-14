@@ -14,7 +14,11 @@ import type { Bank } from './bank.js'
 import { findKit, KITS, type Kit } from './drums/kits.js'
 import { loadSampleDirectory, type SoundSet } from './drums/sounds.js'
 import { PAD_LAYOUTS, PADS } from './drums/pads.js'
-import { DEFAULT_CLICK_VOLUME } from './machine.js'
+import {
+  DEFAULT_CLICK_VOLUME,
+  MAX_FLASH_SECONDS,
+  MIN_FLASH_SECONDS,
+} from './machine.js'
 import { checkSeconds, checkWholeNumber } from './options.js'
 import {
   clampSwing,
@@ -40,12 +44,22 @@ export const SETTINGS_SCHEMA = {
   theme: 'string',
   samples: 'string',
   clickVolume: 'number',
+  flash: 'number',
+  maxFps: 'number',
   exportFolder: 'string',
   loopReady: 'boolean',
   tempo: 'number',
   swing: 'number',
   kit: 'string',
 } as const
+
+/**
+The fewest and most frames a second the maxFps setting allows: below 5 the
+playhead skips steps at most tempos, and terminals rarely draw faster than
+60.
+*/
+export const MIN_FPS = 5
+export const MAX_FPS = 60
 
 export type Settings = SettingValues<typeof SETTINGS_SCHEMA>
 
@@ -132,6 +146,14 @@ const checks: {
     value === undefined || (Number.isFinite(value) && value >= 0 && value <= 1)
       ? undefined
       : '--clickVolume needs a number from 0 to 1',
+  flash: (value) =>
+    value === undefined ||
+    (Number.isFinite(value) &&
+      value >= MIN_FLASH_SECONDS &&
+      value <= MAX_FLASH_SECONDS)
+      ? undefined
+      : `--flash needs a number of seconds, ${MIN_FLASH_SECONDS} to ${MAX_FLASH_SECONDS}`,
+  maxFps: (value) => checkWholeNumber('maxFps', value, MIN_FPS, MAX_FPS),
   exportFolder: (value) =>
     value?.trim() === '' ? '--exportFolder needs a folder' : undefined,
   // The loader already turns down anything but true or false.

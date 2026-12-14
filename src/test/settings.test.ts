@@ -236,6 +236,28 @@ test('the click volume and export folder settings are read and checked', (t) => 
   ])
 })
 
+test('the flash and maxFps settings are read and checked', (t) => {
+  const read = (values: Record<string, unknown>) => {
+    const { file, done } = withFile(JSON.stringify(values))
+    const result = readSettings(file)
+    done()
+    return { ...result, file }
+  }
+
+  const good = read({ flash: 0.2, maxFps: 15 })
+  t.deepEqual(good.problems, [])
+  t.is(good.settings.flash, 0.2)
+  t.is(good.settings.maxFps, 15)
+
+  const bad = read({ flash: 2, maxFps: 12.5 })
+  t.deepEqual(bad.settings, {})
+  t.deepEqual(bad.problems, [
+    `"flash" in ${bad.file} needs a number of seconds, 0.02 to 0.5, so it was skipped`,
+    `"maxFps" in ${bad.file} needs a whole number from 5 to 60, so it was skipped`,
+  ])
+  t.true(read({ maxFps: 2 }).problems[0]!.includes('from 5 to 60'))
+})
+
 test('--samples wins over the samples setting, from the folder tDrums started in', (t) => {
   t.is(sampleFolder(undefined, undefined), undefined)
   t.deepEqual(sampleFolder('/srv/drums', undefined), {

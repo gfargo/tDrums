@@ -468,6 +468,7 @@ const machine = new DrumMachine({
   kitLoader,
   countIn: options.countIn,
   clickVolume: options.clickVolume,
+  flashSeconds: settings.flash,
   undoHits: options.undo,
   sync: link,
   onBankChange(next) {
@@ -572,6 +573,8 @@ const app = render(
     // Rewrite only the lines that changed: while playing, most of the screen
     // stays as it was from one step to the next.
     incrementalRendering: true,
+    // Fewer frames for a slow terminal or link, when the maxFps setting says.
+    ...(settings.maxFps !== undefined && { maxFps: settings.maxFps }),
   }
 )
 

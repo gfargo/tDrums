@@ -67,6 +67,39 @@ test('a pad plays at once, accented when asked', (t) => {
   t.false(machine.getState().active.has(KICK))
 })
 
+test('the flash setting sets how long a hit lights its pad', (t) => {
+  const litFor = (flashSeconds: number | undefined) => {
+    const time = new FakeTime()
+    const machine = new DrumMachine({
+      output: new RecordingOutput(time.clock, 0),
+      bank: createBank(),
+      timers: time.timers,
+      flashSeconds,
+    })
+    time.advance(1)
+    machine.padDown(KICK)
+    const lit: number[] = []
+    for (const after of [0.05, 0.1, 0.2, 0.3, 0.6]) {
+      time.advance(after - (lit.at(-1) ?? 0))
+      lit.push(after)
+      if (!machine.getState().active.has(KICK)) {
+        machine.dispose()
+        return after
+      }
+    }
+
+    machine.dispose()
+    return Infinity
+  }
+
+  // Unlit at the first look after the flash ends.
+  t.is(litFor(undefined), 0.1)
+  t.is(litFor(0.25), 0.3)
+  // Kept between 0.02 and 0.5 seconds.
+  t.is(litFor(0.001), 0.05)
+  t.is(litFor(5), 0.6)
+})
+
 test('the sequencer plays the pattern in time and loops', (t) => {
   const { output, machine, time } = setup(
     withPattern({ [KICK]: 'x...x...', [SNARE]: '..x.....' })

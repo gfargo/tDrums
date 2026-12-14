@@ -71,6 +71,18 @@ const clampClickVolume = (volume: number | undefined): number =>
     ? Math.max(0, Math.min(1, volume))
     : DEFAULT_CLICK_VOLUME
 
+/**
+How long a pad stays lit after a hit unless the flash setting says.
+*/
+export const DEFAULT_FLASH_SECONDS = 0.09
+export const MIN_FLASH_SECONDS = 0.02
+export const MAX_FLASH_SECONDS = 0.5
+
+const clampFlashSeconds = (seconds: number | undefined): number =>
+  seconds !== undefined && Number.isFinite(seconds)
+    ? Math.max(MIN_FLASH_SECONDS, Math.min(MAX_FLASH_SECONDS, seconds))
+    : DEFAULT_FLASH_SECONDS
+
 export type MachineState = {
   readonly bank: Bank
   readonly playing: boolean
@@ -166,6 +178,10 @@ export type MachineOptions = {
   */
   countIn?: number
   /**
+  Seconds a pad stays lit after a hit, 0.02 to 0.5. Defaults to 0.09.
+  */
+  flashSeconds?: number
+  /**
   How loud the metronome clicks, from 0 to 1. The count-in plays a little
   louder, so the take's start stands out. Defaults to 0.5.
   */
@@ -219,7 +235,6 @@ export const songText = (song: readonly number[]): string =>
   song.map((slot) => slot + 1).join(' ')
 
 export const SWING_STEPS = [50, 54, 58, 62, 66, 70] as const
-const FLASH_SECONDS = 0.09
 /**
 Seconds to get ready before a synced start, on top of the output latency.
 */
@@ -254,6 +269,7 @@ export class DrumMachine {
   private redoStack: Bank[] = []
   private readonly hits: UndoHistory<RecordedHit>
   private readonly flashTimers = new Map<number, unknown>()
+  private readonly flashMs: number
   private readonly pendingTimers = new Set<unknown>()
   private readonly held = new Map<number, Level>()
   private readonly tuned = new TunedSounds()
@@ -300,6 +316,7 @@ export class DrumMachine {
     this.later = options.later ?? setImmediate
     const countIn = clampCountIn(options.countIn ?? 1)
     this.clickGain = clampClickVolume(options.clickVolume)
+    this.flashMs = clampFlashSeconds(options.flashSeconds) * 1000
     this.hits = new UndoHistory(options.undoHits)
     this.countInWhenOn = countIn > 0 ? countIn : 1
     const { bank } = options
@@ -1474,7 +1491,7 @@ export class DrumMachine {
             const next = new Set(this.state.active)
             next.delete(track)
             this.set({ active: next })
-          }, FLASH_SECONDS * 1000)
+          }, this.flashMs)
         )
       }
 
