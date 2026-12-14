@@ -4,7 +4,7 @@ import { noColor } from '@gfargo/tsoundkit/terminal'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
 import { PADS, padKey, type PadId } from '../drums/pads.js'
 import type { PadSettings } from '../drums/sounds.js'
-import { FAMILY_BRIGHT, FAMILY_COLOR } from './theme.js'
+import { FAMILY_BRIGHT, FAMILY_COLOR, ink, paper } from './theme.js'
 
 export const NUMBER_PARAMETERS = ['level', 'pan', 'tune', 'decay'] as const
 export type NumberParameter = (typeof NUMBER_PARAMETERS)[number]
@@ -298,7 +298,7 @@ export default function Sounds({
           <Text
             key={name}
             bold={name === parameter}
-            color={name === parameter ? 'white' : undefined}
+            color={name === parameter ? ink('white') : undefined}
             dimColor={name !== parameter}
           >
             {name.padEnd(COLUMN[name])}
@@ -331,8 +331,8 @@ export default function Sounds({
                   key={name}
                   bold={isCurrent}
                   inverse={isCurrent && noColor}
-                  color={isCurrent ? 'whiteBright' : undefined}
-                  backgroundColor={isCurrent ? 'gray' : undefined}
+                  color={isCurrent ? ink('whiteBright') : undefined}
+                  backgroundColor={isCurrent ? paper('gray') : undefined}
                   dimColor={!isSelected}
                 >
                   {parameterText(name, padSettings, missing.has(pad.id))
@@ -384,7 +384,7 @@ function SampleLine({
 }) {
   if (missing && current !== undefined) {
     return (
-      <Text color="yellow" wrap="truncate-end">
+      <Text color={ink('yellow')} wrap="truncate-end">
         {`Can't find ${current}; , . picks another.`}
       </Text>
     )

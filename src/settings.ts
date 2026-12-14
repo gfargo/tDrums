@@ -24,6 +24,7 @@ import {
 } from './sequencer/transport.js'
 import { VIEWS, type View } from './ui/controls.js'
 import { padKeysProblem } from './ui/keys.js'
+import { THEMES, type Theme } from './ui/theme.js'
 
 /**
 The settings tDrums reads from its settings file: the sound output and
@@ -36,6 +37,7 @@ export const SETTINGS_SCHEMA = {
   undo: 'number',
   view: 'string',
   padKeys: 'string',
+  theme: 'string',
   samples: 'string',
   clickVolume: 'number',
   exportFolder: 'string',
@@ -119,6 +121,10 @@ const checks: {
           .map((name) => `"${name}"`)
           .join(' or ')}, or ${PADS.length} keys, one for each pad`
   },
+  theme: (value) =>
+    value === undefined || THEMES.includes(value as Theme)
+      ? undefined
+      : `--theme needs one of: ${THEMES.join(', ')}`,
   samples: (value) =>
     value?.trim() === '' ? '--samples needs a folder' : undefined,
   clickVolume: (value) =>

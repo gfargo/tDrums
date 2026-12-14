@@ -9,6 +9,7 @@ import {
   type Calibration,
 } from '../calibrate.js'
 import { trackForKey } from '../drums/pads.js'
+import { ink } from './theme.js'
 
 export type CalibrateProps = {
   /**
@@ -107,7 +108,7 @@ export default function Calibrate({
     case 'tap': {
       status = (
         <Text>
-          <Text bold color="redBright">
+          <Text bold color={ink('redBright')}>
             Tap along
           </Text>
           <Text dimColor>
@@ -122,7 +123,10 @@ export default function Calibrate({
     case 'done': {
       status = (
         <Box flexDirection="column">
-          <Text bold color={result?.ok ? 'greenBright' : 'yellowBright'}>
+          <Text
+            bold
+            color={result?.ok ? ink('greenBright') : ink('yellowBright')}
+          >
             {result === undefined ? '' : describeResult(result)}
           </Text>
           <Text dimColor>{result?.ok ? saved : 'Nothing was saved.'}</Text>

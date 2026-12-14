@@ -213,6 +213,7 @@ If `XDG_CONFIG_HOME` is set, the folder is `$XDG_CONFIG_HOME/tdrums` on any plat
 | `undo`         | `--undo`     | Recorded hits `Shift+U` can take back, 0 to 1000                                        |
 | `view`         | `--view`     | Screen to start on: `pads`, `steps` or `sounds`                                         |
 | `padKeys`      |              | The pad keys: `qwerty`, `azerty`, or 12 keys in pad order (see [Playing](#playing))     |
+| `theme`        | `dark`       | `light` for a white or pale terminal background; `dark` keeps tDrums's usual colours    |
 | `samples`      | `--samples`  | A folder of your own WAV files                                                          |
 | `clickVolume`  |              | How loud the metronome clicks, 0 to 1 (0.5 unless set); the count-in is a little louder |
 | `exportFolder` |              | Where the export key saves (the folder you started in unless set)                       |

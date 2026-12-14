@@ -23,6 +23,7 @@ import Grid, { gridWidth, PageStrip, pageText } from './grid.js'
 import Help, { helpLayout } from './help.js'
 import Pads from './pads.js'
 import Sounds, { NUMBERS_WIDTH, SOUNDS_WIDTH } from './sounds.js'
+import { ink } from './theme.js'
 
 export type { View } from './controls.js'
 
@@ -281,12 +282,12 @@ export default function App({
       {/* Only the main area may shrink; a shrunk line would draw over the next. */}
       <Box flexShrink={0}>
         <Text wrap="truncate-end">
-          <Text bold color="redBright">
+          <Text bold color={ink('redBright')}>
             tDrums
           </Text>
           <Text>{'  '}</Text>
           <Text
-            color={state.playing ? 'green' : undefined}
+            color={state.playing ? ink('green') : undefined}
             bold={state.playing}
           >
             {state.playing ? '▶ playing' : '■ stopped'}
@@ -297,12 +298,16 @@ export default function App({
           </Text>
           <RecordMark state={state} />
           {state.songMode ? (
-            <Text bold color="cyan">
+            <Text bold color={ink('cyan')}>
               {'  song'}
             </Text>
           ) : null}
-          {state.metronome ? <Text color="yellow">{'  click'}</Text> : null}
-          {state.noteRepeat ? <Text color="magenta">{'  repeat'}</Text> : null}
+          {state.metronome ? (
+            <Text color={ink('yellow')}>{'  click'}</Text>
+          ) : null}
+          {state.noteRepeat ? (
+            <Text color={ink('magenta')}>{'  repeat'}</Text>
+          ) : null}
           {bank.swing === 50 && inner < 70 ? null : (
             <Text dimColor={bank.swing === 50}>
               {'  '}swing {bank.swing}%
@@ -341,7 +346,7 @@ export default function App({
                     inverse={isCurrent}
                     bold={isCurrent || isPlaying || !isEmpty(slot)}
                     dimColor={!isCurrent && isEmpty(slot)}
-                    color={isPlaying && !isCurrent ? 'green' : undefined}
+                    color={isPlaying && !isCurrent ? ink('green') : undefined}
                     underline={isPlaying && !isCurrent}
                   >
                     {` ${index + 1} `}
@@ -388,7 +393,7 @@ function MessageLine({
 }) {
   if (message !== undefined) {
     return (
-      <Text wrap="truncate-end" color="yellow">
+      <Text wrap="truncate-end" color={ink('yellow')}>
         {message}
       </Text>
     )
@@ -560,7 +565,7 @@ const StepLine = ({
               {step % STEPS_PER_BEAT === 0 && offset > 0 ? '│' : ' '}
             </Text>
             <Text
-              color={step === playhead ? 'greenBright' : undefined}
+              color={step === playhead ? ink('greenBright') : undefined}
               bold={step === playhead}
               dimColor={step !== playhead && !filled}
             >
@@ -699,7 +704,7 @@ export function SongStrip({
     <Text wrap="truncate-end">
       <Text
         bold={songMode}
-        color={songMode ? 'cyan' : undefined}
+        color={songMode ? ink('cyan') : undefined}
         dimColor={!songMode}
       >
         {label}
@@ -714,7 +719,7 @@ export function SongStrip({
             {offset > 0 ? ' ' : ''}
             <Text
               bold={isPlaying}
-              color={isPlaying ? 'green' : undefined}
+              color={isPlaying ? ink('green') : undefined}
               inverse={isPlaying}
             >
               {slot + 1}
@@ -741,7 +746,7 @@ const RecordMark = ({ state }: { readonly state: MachineState }) => {
     return (
       <Text>
         <Text dimColor>{'  ● REC'}</Text>
-        <Text bold color="yellow">
+        <Text bold color={ink('yellow')}>
           {'  count-in '}
           {state.countingIn}
         </Text>
@@ -754,7 +759,7 @@ const RecordMark = ({ state }: { readonly state: MachineState }) => {
   }
 
   return (
-    <Text bold color="red">
+    <Text bold color={ink('red')}>
       {'  ● REC'}
       {state.takeBar === undefined ? '' : ` bar ${state.takeBar}`}
     </Text>
