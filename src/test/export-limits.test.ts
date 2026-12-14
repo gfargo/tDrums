@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import test from 'ava'
 import { createBank, saveBank } from '../bank.js'
-import { KITS } from '../drums/kits.js'
+import { findKit, KITS } from '../drums/kits.js'
 import { PADS } from '../drums/pads.js'
 import { kitSounds } from '../drums/sounds.js'
 import {
@@ -120,6 +120,26 @@ test('a loop-ready export ends on the loop and starts as the loop comes round', 
     const played = renderChain(bank, sounds, repeatPattern(slot, 3))
     t.deepEqual(played.subarray(loop.length, loop.length * 2), loop)
   }
+
+  // A sound that rings over several loops: the Boom kick lasts over 4 s,
+  // and 8 steps at 120 BPM loop every second.
+  const kick = PADS.findIndex((pad) => pad.id === 'kick')
+  const short = {
+    ...bank,
+    tempo: 120,
+    current: 0,
+    patterns: bank.patterns.with(
+      0,
+      setStep(createPattern(PADS.length, 8), kick, 0, 3)
+    ),
+  }
+  const boom = kitSounds(findKit('Boom')!)
+  const loop = renderChain(short, boom, repeatPattern(0), true)
+  t.is(loop.length / 2, 44_100)
+  t.true(renderChain(short, boom, repeatPattern(0)).length > loop.length * 4)
+  // Once every kick that still rings has started, each pass sounds alike.
+  const played = renderChain(short, boom, repeatPattern(0, 7))
+  t.deepEqual(played.subarray(loop.length * 6, loop.length * 7), loop)
 })
 
 test('--loop-ready writes a shorter WAV that ends on the loop', (t) => {

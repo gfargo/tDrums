@@ -157,13 +157,34 @@ function* renderSlices(
   })
   const steps = chainSteps(bank, chain)
   const chained = chainHits(bank, chain)
-  // A loop-ready file starts as the chain sounds when it comes round again:
-  // the last pattern plays first, unheard, so its ringing hits carry over
-  // the start, and the file ends exactly where the loop does.
-  const lead = loopReady ? bank.patterns[chain.at(-1)!]!.length : 0
-  const leadHits = chained.slice(chained.length - lead)
   const stepNumbers = chainStepNumbers(bank, chain)
-  const numbers = [...stepNumbers.slice(steps - lead), ...stepNumbers]
+  // A loop-ready file starts as the chain sounds when it comes round again:
+  // its last patterns play first, unheard, so their ringing hits carry over
+  // the start, and the file ends exactly where the loop does. A sound longer
+  // than the loop rings on from a loop or more back, so the lead goes back
+  // as far as the longest sound the chain plays.
+  const longest = Math.max(
+    0,
+    ...new Set(chained.flat().map((hit) => shaped[hit.track]!.length))
+  )
+  let lead = 0
+  if (loopReady) {
+    let back = 0
+    do {
+      lead += bank.patterns[chain.at(-1 - (back++ % chain.length))!]!.length
+    } while (lead * transport.stepDuration * SYNTH_RATE < longest)
+  }
+
+  // Which step of the chain each step of the lead is.
+  const leadSteps = Array.from(
+    { length: lead },
+    (_, index) => (((index - lead) % steps) + steps) % steps
+  )
+  const leadHits = leadSteps.map((index) => chained[index]!)
+  const numbers = [
+    ...leadSteps.map((index) => stepNumbers[index]!),
+    ...stepNumbers,
+  ]
   const stepTime = (index: number) =>
     index * transport.stepDuration + transport.swingFor(numbers[index] ?? 0)
   const queue: Array<{ start: number; sound: Float32Array; hit: Hit }> = []
