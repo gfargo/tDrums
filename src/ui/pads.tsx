@@ -1,7 +1,7 @@
 import React from 'react'
 import { noColor } from '@gfargo/tsoundkit/terminal'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
-import { PAD_ROWS, PADS, padIndex, type PadId } from '../drums/pads.js'
+import { PAD_ROWS, PADS, padIndex, padKey, type PadId } from '../drums/pads.js'
 import type { PadSettings } from '../drums/sounds.js'
 import {
   getStep,
@@ -173,7 +173,7 @@ export default function Pads({
                     inverse={lit && noColor}
                     color={lit ? 'black' : color}
                   >
-                    {pad.key.toUpperCase()}
+                    {padKey(padIndex(pad.id)).toUpperCase()}
                   </Text>
                   <Text
                     bold={lit}

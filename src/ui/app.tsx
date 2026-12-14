@@ -9,7 +9,7 @@ import { splitKeys } from '@gfargo/tsoundkit/keys'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
 import { sampleChoices } from '../drums/pad-samples.js'
-import { PADS } from '../drums/pads.js'
+import { PADS, padKeyRows } from '../drums/pads.js'
 import type { DrumMachine, MachineState } from '../machine.js'
 import {
   getStep,
@@ -267,7 +267,9 @@ export default function App({
   }
 
   if (!showHelp) {
-    footer = FOOTER[view].length <= inner ? FOOTER[view] : NARROW_FOOTER[view]
+    // The pad keys as they are now, which a padKeys setting can move.
+    const wide = FOOTER[view].replace('QWER ASDF ZXCV', () => padKeyRows())
+    footer = wide.length <= inner ? wide : NARROW_FOOTER[view]
   }
 
   if (!showHelp && footer.length + quitHint.length <= inner) {

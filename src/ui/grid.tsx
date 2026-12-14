@@ -1,7 +1,7 @@
 import React from 'react'
 import { noColor } from '@gfargo/tsoundkit/terminal'
 import { Box } from '@gfargo/tsoundkit/ink'
-import { PADS, type PadId } from '../drums/pads.js'
+import { PADS, padKey, type PadId } from '../drums/pads.js'
 import type { PadSettings } from '../drums/sounds.js'
 import {
   getChance,
@@ -300,7 +300,7 @@ export default function Grid({
         const { mute } = settings[pad.id]
         const isCursorRow = cursor?.track === track
         const row = new Runs()
-          .add(pad.key.toUpperCase(), {
+          .add(padKey(track).toUpperCase(), {
             color: active.has(track) ? FAMILY_BRIGHT[pad.family] : color,
             bold: isCursorRow || active.has(track),
             inverse: active.has(track),

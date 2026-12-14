@@ -148,3 +148,65 @@ A shared action's help label.
 */
 export const labelFor = (action: keyof KeyMap): string =>
   KEYS[action]?.label ?? ''
+
+/**
+The keys a player can put the pads on: unshifted letters, digits and
+punctuation, as the terminal reports them.
+*/
+const PAD_KEYS = new Set("abcdefghijklmnopqrstuvwxyz0123456789`-=[];',./\\")
+
+/**
+What another key does already, if pressing it, with or without Shift,
+would do something else in tDrums.
+*/
+const keyInUse = (char: string): string | undefined => {
+  for (const shift of [false, true]) {
+    const press: KeyPress = {
+      char,
+      name: undefined,
+      shift,
+      ctrl: false,
+      meta: false,
+      type: undefined,
+    }
+    const shared = sharedAction(press)
+    if (shared !== undefined) {
+      return labelFor(shared)
+    }
+
+    for (const [name, { keys, label }] of Object.entries(APP_KEYS)) {
+      if (
+        name !== 'pads' &&
+        keys.some((binding) => matchesBinding(binding, press))
+      ) {
+        return label
+      }
+    }
+  }
+
+  return undefined
+}
+
+/**
+Why these can't be the pad keys, one for each track in order, or
+undefined when they can.
+*/
+export const padKeysProblem = (keys: readonly string[]): string | undefined => {
+  if (keys.length !== PADS.length || keys.some((key) => !PAD_KEYS.has(key))) {
+    return `--padKeys needs ${PADS.length} lowercase keys, one for each pad`
+  }
+
+  const repeated = keys.find((key, index) => keys.indexOf(key) !== index)
+  if (repeated !== undefined) {
+    return `--padKeys has ${repeated.toUpperCase()} twice`
+  }
+
+  for (const key of keys) {
+    const use = keyInUse(key)
+    if (use !== undefined) {
+      return `--padKeys can't use ${key.toUpperCase()}, which is already ${use}`
+    }
+  }
+
+  return undefined
+}

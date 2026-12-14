@@ -13,6 +13,7 @@ import { DEFAULT_UNDO_STEPS, undoBudgetProblem } from '@gfargo/tsoundkit/undo'
 import type { Bank } from './bank.js'
 import { findKit, KITS, type Kit } from './drums/kits.js'
 import { loadSampleDirectory, type SoundSet } from './drums/sounds.js'
+import { PAD_LAYOUTS, PADS } from './drums/pads.js'
 import { DEFAULT_CLICK_VOLUME } from './machine.js'
 import { checkSeconds, checkWholeNumber } from './options.js'
 import {
@@ -22,6 +23,7 @@ import {
   MIN_TEMPO,
 } from './sequencer/transport.js'
 import { VIEWS, type View } from './ui/controls.js'
+import { padKeysProblem } from './ui/keys.js'
 
 /**
 The settings tDrums reads from its settings file: the sound output and
@@ -33,6 +35,7 @@ export const SETTINGS_SCHEMA = {
   countIn: 'number',
   undo: 'number',
   view: 'string',
+  padKeys: 'string',
   samples: 'string',
   clickVolume: 'number',
   exportFolder: 'string',
@@ -68,6 +71,20 @@ export const DEFAULT_OPTIONS: StartOptions = {
   clickVolume: DEFAULT_CLICK_VOLUME,
 }
 
+const layoutKeys = (value: string): readonly string[] | undefined =>
+  Object.entries(PAD_LAYOUTS).find(
+    ([name]) => name === value.toLowerCase()
+  )?.[1]
+
+/**
+The pad keys the padKeys setting names, one for each track in order: a
+layout's, or its own. Undefined leaves the keys as they are.
+*/
+export const padKeysFor = (
+  value: string | undefined
+): readonly string[] | undefined =>
+  value === undefined ? undefined : (layoutKeys(value) ?? [...value])
+
 /**
 Where tDrums keeps its settings: `settings.json` next to the bank, in
 `$XDG_CONFIG_HOME/tdrums`, or the platform's usual config folder.
@@ -91,6 +108,17 @@ const checks: {
     value === undefined || VIEWS.includes(value as View)
       ? undefined
       : `--view needs one of: ${VIEWS.join(', ')}`,
+  padKeys(value) {
+    if (value === undefined || layoutKeys(value) !== undefined) {
+      return undefined
+    }
+
+    return [...value].length === PADS.length
+      ? padKeysProblem([...value])
+      : `--padKeys needs ${Object.keys(PAD_LAYOUTS)
+          .map((name) => `"${name}"`)
+          .join(' or ')}, or ${PADS.length} keys, one for each pad`
+  },
   samples: (value) =>
     value?.trim() === '' ? '--samples needs a folder' : undefined,
   clickVolume: (value) =>

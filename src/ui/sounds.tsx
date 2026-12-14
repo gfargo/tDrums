@@ -2,7 +2,7 @@ import path from 'node:path'
 import React from 'react'
 import { noColor } from '@gfargo/tsoundkit/terminal'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
-import { PADS, type PadId } from '../drums/pads.js'
+import { PADS, padKey, type PadId } from '../drums/pads.js'
 import type { PadSettings } from '../drums/sounds.js'
 import { FAMILY_BRIGHT, FAMILY_COLOR } from './theme.js'
 
@@ -319,7 +319,7 @@ export default function Sounds({
               }
               inverse={active.has(track)}
             >
-              {pad.key.toUpperCase()}
+              {padKey(track).toUpperCase()}
             </Text>
             <Text bold={isSelected} dimColor={padSettings.mute}>
               {` ${pad.name.padEnd(9).slice(0, 9)}${padSettings.mute ? 'M' : ' '} `}

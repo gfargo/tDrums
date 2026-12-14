@@ -9,7 +9,29 @@ import {
   layoutHelp,
   type HelpLayout,
 } from '@gfargo/tsoundkit/ink'
+import { padKeyRows } from '../drums/pads.js'
 import { keysFor, labelFor } from './keys.js'
+
+// The pad keys before a padKeys setting moves them.
+const DEFAULT_PAD_ROWS = 'QWER ASDF ZXCV'
+
+/**
+The help as it stands: the pad row shows the keys the pads are on now.
+*/
+const currentSections = () => {
+  const rows = padKeyRows()
+  return HELP_SECTIONS.map(
+    ([title, keys]) =>
+      [
+        title,
+        keys.map(([key, what]) =>
+          key === DEFAULT_PAD_ROWS
+            ? ([rows, what] as const)
+            : ([key, what] as const)
+        ),
+      ] as const
+  )
+}
 
 const shared = (action: keyof KeyMap): readonly [string, string] => [
   keysFor(action),
@@ -26,7 +48,7 @@ export const HELP_SECTIONS: ReadonlyArray<
   [
     'Play',
     [
-      ['QWER ASDF ZXCV', 'play (Shift: accent)'],
+      [DEFAULT_PAD_ROWS, 'play (Shift: accent)'],
       shared('playStop'),
       shared('record'),
       ['I', 'count-in on / off'],
@@ -96,7 +118,7 @@ export const helpLayout = ({
   mode,
   syncText,
 }: HelpProps): HelpLayout =>
-  layoutHelp(HELP_SECTIONS, {
+  layoutHelp(currentSections(), {
     width,
     height,
     notes: [...helpNotes(syncText), KEY_RELEASE_TEXT[mode]],
@@ -127,7 +149,7 @@ export default function Help(props: HelpProps) {
 
   return (
     <HelpScreen
-      sections={HELP_SECTIONS}
+      sections={currentSections()}
       width={width}
       height={height}
       keyColor="redBright"
