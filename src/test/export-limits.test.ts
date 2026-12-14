@@ -5,12 +5,15 @@ import process from 'node:process'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import test from 'ava'
+import { encodeWav } from '@gfargo/tsoundkit/wav'
 import { createBank, saveBank } from '../bank.js'
 import { findKit, KITS } from '../drums/kits.js'
 import { PADS } from '../drums/pads.js'
-import { kitSounds } from '../drums/sounds.js'
+import { kitSounds, TunedSounds } from '../drums/sounds.js'
 import {
   chainSeconds,
+  chainToWav,
+  chainToWavInSlices,
   MAX_LOOPS,
   MAX_WAV_SECONDS,
   renderChain,
@@ -209,6 +212,59 @@ test('an export rendered in slices pauses between them and matches one rendered 
   // About a pause for each second of audio.
   t.true(pauses >= Math.floor(whole.length / 2 / 44_100))
   t.deepEqual(sliced, whole)
+})
+
+test('an export written in slices pauses while it encodes and matches one written at once', async (t) => {
+  const bank = createBank()
+  const sounds = kitSounds(KITS[0]!)
+  const chain = repeatPattern(4, 3)
+  for (const loopReady of [false, true]) {
+    let renderPauses = 0
+    // eslint-disable-next-line no-await-in-loop -- one export at a time
+    await renderChainInSlices(bank, sounds, chain, {
+      loopReady,
+      async pause() {
+        renderPauses++
+      },
+    })
+    let pauses = 0
+    // eslint-disable-next-line no-await-in-loop -- one export at a time
+    const sliced = await chainToWavInSlices(bank, sounds, chain, {
+      loopReady,
+      async pause() {
+        pauses++
+      },
+    })
+    const audio = renderChain(bank, sounds, chain, loopReady)
+    t.deepEqual(sliced, encodeWav(audio, 44_100, 2))
+    t.deepEqual(sliced, chainToWav(bank, sounds, chain, loopReady))
+    // About a pause for each second encoded, too.
+    t.true(pauses >= renderPauses + Math.floor(audio.length / 2 / 44_100))
+  }
+})
+
+test('an export shapes tuned pads from the tuned sounds it is given', async (t) => {
+  class CountingTunedSounds extends TunedSounds {
+    asked = 0
+    override get(sound: Float32Array, tune: number): Float32Array {
+      this.asked++
+      return super.get(sound, tune)
+    }
+  }
+
+  const base = createBank()
+  const pads = { ...base.pads, crash: { ...base.pads.crash, tune: -3 } }
+  const bank = { ...base, pads }
+  const sounds = kitSounds(KITS[0]!)
+  const tuned = new CountingTunedSounds()
+  const sliced = await renderChainInSlices(bank, sounds, repeatPattern(0), {
+    tuned,
+    async pause() {
+      // Nothing else to do.
+    },
+  })
+  t.is(tuned.asked, PADS.length)
+  t.deepEqual(sliced, renderChain(bank, sounds, repeatPattern(0)))
 })
 
 test('the export key says it is exporting until the files are written', async (t) => {
