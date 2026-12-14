@@ -43,7 +43,7 @@ test('the settings file sets the player, latency and start-up defaults', (t) => 
       undo: 10,
       view: 'steps',
       // Not tDrums settings: not read, and named so a typo is noticed.
-      theme: 'dark',
+      fontSize: 12,
       pattern: 3,
     })
   )
@@ -57,7 +57,7 @@ test('the settings file sets the player, latency and start-up defaults', (t) => 
       view: 'steps',
     },
     problems: [
-      `"theme" in ${file} isn't a tDrums setting, so it was skipped`,
+      `"fontSize" in ${file} isn't a tDrums setting, so it was skipped`,
       `"pattern" in ${file} isn't a tDrums setting, so it was skipped`,
     ],
   })

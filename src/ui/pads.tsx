@@ -11,7 +11,7 @@ import {
 } from '../sequencer/pattern.js'
 import { isPastEnd, isRowPlayhead, stepGlyph } from './grid.js'
 import { Runs } from './runs.js'
-import { FAMILY_BRIGHT, FAMILY_COLOR } from './theme.js'
+import { FAMILY_BRIGHT, FAMILY_COLOR, FAMILY_PAPER, ink } from './theme.js'
 
 /**
 The part of the pattern each pad shows its row of.
@@ -85,7 +85,7 @@ const PadRow = ({ rows, track, lit, muted }: PadRowProps) => {
     const isPlayhead = isRowPlayhead(pattern, track, step, playhead)
     let color: string | undefined
     if (lit) {
-      color = 'black'
+      color = ink('black')
     } else if (level > 0) {
       color = level === 3 ? FAMILY_BRIGHT[family] : FAMILY_COLOR[family]
     }
@@ -163,7 +163,7 @@ export default function Pads({
                 height={compact ? 3 : 4}
                 borderStyle={track === selected ? 'bold' : 'round'}
                 borderColor={lit ? FAMILY_BRIGHT[pad.family] : color}
-                backgroundColor={lit ? color : undefined}
+                backgroundColor={lit ? FAMILY_PAPER[pad.family] : undefined}
                 flexDirection="column"
                 paddingX={1}
               >
@@ -171,14 +171,14 @@ export default function Pads({
                   <Text
                     bold
                     inverse={lit && noColor}
-                    color={lit ? 'black' : color}
+                    color={lit ? ink('black') : color}
                   >
                     {padKey(padIndex(pad.id)).toUpperCase()}
                   </Text>
                   <Text
                     bold={lit}
                     inverse={lit && noColor}
-                    color={lit ? 'black' : undefined}
+                    color={lit ? ink('black') : undefined}
                     dimColor={mute && !lit}
                     wrap="truncate-end"
                   >
@@ -190,7 +190,7 @@ export default function Pads({
                   </Text>
                 </Box>
                 {compact ? null : rows === undefined ? (
-                  <Text color={lit ? 'black' : 'gray'}>
+                  <Text color={lit ? ink('black') : ink('gray')}>
                     {mute ? 'muted' : ' '}
                   </Text>
                 ) : (

@@ -57,6 +57,7 @@ import { SYNC_APP, type BeatLink } from './sync.js'
 import Calibrate from './ui/calibrate.js'
 import App from './ui/app.js'
 import { VIEWS } from './ui/controls.js'
+import { setTheme, type Theme } from './ui/theme.js'
 import { HELP_SECTIONS } from './ui/help.js'
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- the help shows literal {file} and {rate} placeholders */
@@ -159,6 +160,10 @@ const options = startOptions(settings, cli.flags)
 const chosenPadKeys = padKeysFor(settings.padKeys)
 if (chosenPadKeys !== undefined) {
   setPadKeys(chosenPadKeys)
+}
+
+if (settings.theme !== undefined) {
+  setTheme(settings.theme as Theme)
 }
 
 const bankFile = path.resolve(cli.flags.bank ?? defaultBankPath())

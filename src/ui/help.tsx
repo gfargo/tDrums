@@ -11,6 +11,7 @@ import {
 } from '@gfargo/tsoundkit/ink'
 import { padKeyRows } from '../drums/pads.js'
 import { keysFor, labelFor } from './keys.js'
+import { ink } from './theme.js'
 
 // The pad keys before a padKeys setting moves them.
 const DEFAULT_PAD_ROWS = 'QWER ASDF ZXCV'
@@ -152,7 +153,7 @@ export default function Help(props: HelpProps) {
       sections={currentSections()}
       width={width}
       height={height}
-      keyColor="redBright"
+      keyColor={ink('redBright')}
       keyRelease={mode}
       notes={helpNotes(syncText)}
       page={page}

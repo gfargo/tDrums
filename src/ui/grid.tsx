@@ -15,7 +15,7 @@ import {
   type Pattern,
 } from '../sequencer/pattern.js'
 import { Runs } from './runs.js'
-import { FAMILY_BRIGHT, FAMILY_COLOR } from './theme.js'
+import { FAMILY_BRIGHT, FAMILY_COLOR, ink, paper } from './theme.js'
 
 const GLYPH: Record<Level, string> = { 0: '··', 1: '░░', 2: '▓▓', 3: '██' }
 // One column per step, for narrow windows.
@@ -216,7 +216,7 @@ const addPageMarks = (
   ].entries()) {
     runs.add(mark, {
       bold: page === shown || page === playing,
-      color: page === playing ? 'greenBright' : undefined,
+      color: page === playing ? ink('greenBright') : undefined,
       dimColor: page !== shown && page !== playing,
     })
   }
@@ -288,7 +288,7 @@ export default function Grid({
     header.add(gap(step) + beatLabel(step, step === playhead, narrow), {
       dimColor: step !== playhead,
       bold: step === playhead,
-      color: step === playhead ? 'white' : undefined,
+      color: step === playhead ? ink('white') : undefined,
     })
   }
 
@@ -319,7 +319,7 @@ export default function Grid({
           if (level > 0) {
             cellColor = level === 3 ? FAMILY_BRIGHT[pad.family] : color
           } else if (isPlayhead) {
-            cellColor = 'white'
+            cellColor = ink('white')
           }
 
           row.add(gap(step), { dimColor: true })
@@ -327,8 +327,8 @@ export default function Grid({
             row.add(stepGlyph(pattern, track, step, { narrow, cursor: true }), {
               bold: true,
               inverse: noColor,
-              color: level > 0 ? color : 'black',
-              backgroundColor: 'whiteBright',
+              color: level > 0 ? color : ink('black'),
+              backgroundColor: paper('whiteBright'),
             })
           } else {
             row.add(stepGlyph(pattern, track, step, { narrow }), {
