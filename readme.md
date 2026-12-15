@@ -110,7 +110,7 @@ The keys tDrums shares with [tPiano](https://github.com/gfargo/tPiano) and [tBan
 | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | ![Recording a loop on the Dusty kit, with the last snare hit taken back](media/tdrums-recording.svg) | ![The Sounds screen with the kick turned down and tuned down](media/tdrums-sounds.svg) |
 
-The line at the bottom always shows the keys for the screen you're on, and `?` swaps the screen for the full list. In narrow windows the step grid draws one column per step and Sounds shows one setting at a time; under 94 columns the sample shows on its own while you pick it. tDrums needs at least 44×18; anything smaller shows a note asking for more room while the beat keeps going.
+The line at the bottom always shows the keys for the screen you're on, and `?` swaps the screen for the full list. In narrow windows the header leaves out what it has no room for, whole: the sound player first, then an even swing, the key-release note and the kit; the tempo and recording always stay. The step grid draws one column per step and Sounds shows one setting at a time; under 94 columns the sample shows on its own while you pick it. tDrums needs at least 44×18; anything smaller shows a note asking for more room while the beat keeps going.
 
 Set `NO_COLOR` to draw without colors. Hits, the cursor and the chosen setting then show in reverse video instead.
 
@@ -288,7 +288,7 @@ Terminals that report key releases:
 - Windows Terminal 1.25 or newer
 - VS Code's terminal 1.109 or newer
 
-Everywhere else (macOS Terminal, GNOME Terminal, and inside tmux for now) every pad still plays when you hit it; tDrums only estimates releases from your keyboard's auto-repeat, so note repeat is less exact. The header says "releases estimated" when that's the case, and the help (`?`) shows which mode you're in.
+Everywhere else (macOS Terminal, GNOME Terminal, and inside tmux for now) every pad still plays when you hit it; tDrums only estimates releases from your keyboard's auto-repeat, so note repeat is less exact. The header says "releases estimated" when that's the case and there's room, and the help (`?`) shows which mode you're in.
 
 ## Sound
 

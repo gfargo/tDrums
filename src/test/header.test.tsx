@@ -1,0 +1,164 @@
+import test from 'ava'
+import { render } from 'ink-testing-library'
+import React from 'react'
+import { createBank } from '../bank.js'
+import { DrumMachine } from '../machine.js'
+import App, { footerText, MIN_COLUMNS, MIN_ROWS } from '../ui/app.js'
+import { fitParts, headerParts, type HeaderPart } from '../ui/header.js'
+import { FakeTime, RecordingOutput } from './helpers.js'
+
+const delay = async (ms: number) =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms)
+  })
+
+const makeMachine = () => {
+  const time = new FakeTime()
+  const output = new RecordingOutput(time.clock)
+  const machine = new DrumMachine({
+    output,
+    bank: createBank(),
+    timers: time.timers,
+  })
+  return { time, machine }
+}
+
+/**
+Render the app in a window of this size.
+*/
+const renderAt = (columns: number, rows: number) => {
+  const { time, machine } = makeMachine()
+  const app = render(
+    <App machine={machine} outputName="pacat" outputKind="stream" />
+  )
+  Object.defineProperties(app.stdout, {
+    columns: { value: columns },
+    rows: { value: rows },
+  })
+  app.stdout.emit('resize')
+  return { ...app, machine, time }
+}
+
+const headerLine = (frame = '') => frame.split('\n', 1)[0]!.trim()
+
+const texts = (parts: readonly HeaderPart[]) => parts.map((part) => part.text)
+
+test('the header keeps every part when there is room', (t) => {
+  const { machine } = makeMachine()
+  const parts = headerParts(machine.getState(), {
+    estimated: true,
+    soundText: 'sound: pacat',
+  })
+  t.deepEqual(texts(fitParts(parts, 200)), [
+    'tDrums',
+    '■ stopped',
+    '100 BPM',
+    'swing 50%',
+    'kit Circuit',
+    'releases estimated',
+    'sound: pacat',
+  ])
+})
+
+test('a narrow header leaves parts out whole, the sound player first', (t) => {
+  const { machine } = makeMachine()
+  const parts = headerParts(machine.getState(), {
+    estimated: true,
+    soundText: 'sound: pacat',
+  })
+  t.deepEqual(texts(fitParts(parts, 78)), [
+    'tDrums',
+    '■ stopped',
+    '100 BPM',
+    'swing 50%',
+    'kit Circuit',
+    'releases estimated',
+  ])
+  // Then the even swing, then the key-release note.
+  t.deepEqual(texts(fitParts(parts, 58)), [
+    'tDrums',
+    '■ stopped',
+    '100 BPM',
+    'kit Circuit',
+  ])
+  t.deepEqual(texts(fitParts(parts, 30)), ['tDrums', '■ stopped', '100 BPM'])
+})
+
+test('what is on outlasts the kit, and the play state shortens last', (t) => {
+  const { machine } = makeMachine()
+  machine.addToSong()
+  machine.toggleSong()
+  machine.toggleMetronome()
+  machine.toggleRecord()
+  const parts = headerParts(machine.getState(), {
+    estimated: false,
+    soundText: 'sound: pacat',
+  })
+  t.deepEqual(texts(fitParts(parts, 60)), [
+    'tDrums',
+    '▶ playing',
+    '100 BPM',
+    '● REC',
+    'count-in 4',
+    'song',
+    'click',
+  ])
+  // The count-in never goes: the play state drops its word to keep it.
+  t.deepEqual(texts(fitParts(parts, 37)), [
+    'tDrums',
+    '▶',
+    '100 BPM',
+    '● REC',
+    'count-in 4',
+  ])
+})
+
+for (const [columns, rows] of [
+  [100, 30],
+  [80, 24],
+  [60, 20],
+  [MIN_COLUMNS, MIN_ROWS],
+] as const) {
+  test(`the header at ${columns}x${rows} is never cut off`, async (t) => {
+    const { stdin, lastFrame, machine, unmount } = renderAt(columns, rows)
+    // A key in a legacy terminal makes releases estimated.
+    stdin.write('b')
+    await delay(20)
+    machine.toggleRecord()
+    await delay(20)
+    const line = headerLine(lastFrame())
+    t.false(line.includes('…'), line)
+    t.regex(
+      line,
+      /^tDrums {2}▶(?: playing)? {2}100 BPM {2}● REC {2}count-in 4/v
+    )
+    t.true(line.length <= columns - 2, line)
+    unmount()
+  })
+}
+
+test('the list of sets offers ↑↓ and Enter only when it has sets', (t) => {
+  t.regex(
+    footerText({ keys: 'sets', inner: 98, helpPages: undefined }),
+    /↑↓ pick a set {2}Enter load it/v
+  )
+  const none = footerText({ keys: 'noSets', inner: 98, helpPages: undefined })
+  t.true(none.startsWith('Esc cancel'))
+  t.false(none.includes('↑↓'))
+  t.false(none.includes('Enter'))
+  t.is(
+    footerText({ keys: 'noSets', inner: 20, helpPages: undefined }),
+    'Esc cancel'
+  )
+})
+
+test('with the help open, the footer says how to turn its pages', (t) => {
+  t.is(
+    footerText({ keys: 'pads', inner: 78, helpPages: 2 }),
+    'PgUp PgDn turn pages  ? or Esc closes help'
+  )
+  t.is(
+    footerText({ keys: 'pads', inner: 78, helpPages: 1 }),
+    '? or Esc closes help'
+  )
+})

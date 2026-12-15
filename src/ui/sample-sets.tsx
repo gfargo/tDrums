@@ -1,5 +1,5 @@
 import React from 'react'
-import { Box, Text } from '@gfargo/tsoundkit/ink'
+import { Box, Text, wrapText } from '@gfargo/tsoundkit/ink'
 import {
   NO_SETS_TEXT,
   padRange,
@@ -12,7 +12,7 @@ const NAME_WIDTH = 24
 /**
 One line for each set, fitted to `width` columns: its name, how many
 slices, whether it's hits or an instrument, and which pads it fills when
-there's room. Exported for tests.
+there's room for every set's. Exported for tests.
 */
 export const setLines = (
   sets: readonly SliceSetEntry[],
@@ -30,19 +30,36 @@ export const setLines = (
     Math.min(NAME_WIDTH, longest, room - slicesWidth - 2)
   )
   const showKind = name + slicesWidth + kindWidth + 4 <= room
+  const padsWidth = Math.max(
+    0,
+    ...sets.map((set) => padRange(set.slices).length)
+  )
+  // All the sets' pads or none, so the column never stops part way down.
+  const showPads =
+    showKind && name + slicesWidth + kindWidth + padsWidth + 6 <= room
   return sets.map((set) => {
     let line = `${shortName(set.name, name).padEnd(name)}  ${slices(set).padEnd(slicesWidth)}`
     if (showKind) {
       line += `  ${set.kind.padEnd(kindWidth)}`
-      const pads = padRange(set.slices)
-      if (line.length + 2 + pads.length <= room) {
-        line += `  ${pads}`
+      if (showPads) {
+        line += `  ${padRange(set.slices)}`
       }
     }
 
     return line.trimEnd()
   })
 }
+
+/**
+The line under the list, as much of it as fits in `width` columns.
+Exported for tests.
+*/
+export const setsNote = (width: number): string =>
+  [
+    'Slice 1 goes on the kick, 2 on the snare and so on; U undoes it.',
+    'Slice 1 goes on the kick and so on; U undoes it.',
+    'Slice 1 goes on the kick; U undoes it.',
+  ].find((note) => note.length <= width) ?? 'U undoes it.'
 
 /**
 Which sets fit in `rows` lines, keeping the picked one in sight. Exported
@@ -89,7 +106,9 @@ export default function SampleSets({
     return (
       <Box flexDirection="column">
         <Text bold>Load a sample set onto the pads</Text>
-        <Text wrap="wrap">{NO_SETS_TEXT}</Text>
+        {wrapText(NO_SETS_TEXT, width).map((line) => (
+          <Text key={line}>{line}</Text>
+        ))}
         <Text dimColor wrap="truncate-end">
           Esc goes back to the sounds.
         </Text>
@@ -124,7 +143,7 @@ export default function SampleSets({
         )
       })}
       <Text dimColor wrap="truncate-end">
-        Slice 1 goes on the kick, 2 on the snare and so on; U undoes it.
+        {setsNote(width)}
       </Text>
     </Box>
   )

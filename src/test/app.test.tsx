@@ -214,7 +214,7 @@ for (const [columns, rows] of [
         break
       }
 
-      t.regex(frame, /PgUp PgDn pages {2}\? or Esc closes help/v)
+      t.regex(frame, /PgUp PgDn turn pages {2}\? or Esc closes help/v)
       const before = frame
       stdin.write(pageDown)
       // eslint-disable-next-line no-await-in-loop -- one page at a time
