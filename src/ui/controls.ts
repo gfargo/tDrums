@@ -526,7 +526,7 @@ export class Controls {
   }
 
   /**
-  The actions tDrums shares with tPiano and tBand (see keys.ts).
+  The actions tDrums shares with the other apps (see keys.ts).
   */
   private sharedCommand(action: SharedAction, press: KeyPress): void {
     const { machine } = this

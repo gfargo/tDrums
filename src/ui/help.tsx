@@ -41,7 +41,7 @@ const shared = (action: keyof KeyMap): readonly [string, string] => [
 ]
 
 /**
-Every key, grouped. The keys tDrums shares with tPiano and tBand come from
+Every key, grouped. The keys tDrums shares with the other apps come from
 the shared key map (keys.ts). The `--help` text lists them too.
 */
 export const HELP_SECTIONS: ReadonlyArray<

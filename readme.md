@@ -82,7 +82,7 @@ On an AZERTY keyboard, set `"padKeys": "azerty"` in your [settings file](#settin
 | `Ctrl+Z`                           | Suspend to the shell (`fg` brings it back)                   |
 | `Ctrl+C`                           | Quit (your patterns are saved)                               |
 
-The keys tDrums shares with [tPiano](https://github.com/gfargo/tPiano) and [tBand](https://github.com/gfargo/tBand) come from one key map in [tSoundKit](https://github.com/gfargo/tSoundKit), so `Space`, `Enter`, `Backspace` (take back the last hit), `Ctrl+Y` (bring it back), `-` `=`, `0` (tap tempo), `9` (export), `\` (clear), `?`, `Esc` and `Ctrl+Z` are on the same keys in each. A few differ: `Shift+U` takes back a hit too, as it always has; `T`, `O` and `/` still work beside `0`, `9` and `?`; and the click stays on `B`, because `5` picks pattern 5.
+tDrums takes the keys it has in common with [tPiano](https://github.com/gfargo/tPiano), [tBand](https://github.com/gfargo/tBand), [tBass](https://github.com/gfargo/tBass), [tSynth](https://github.com/gfargo/tSynth) and [tSampler](https://github.com/gfargo/tSampler) from one key map in [tSoundKit](https://github.com/gfargo/tSoundKit). `Space`, `Enter`, `Backspace` (take back), `\` (clear), `?`, `Esc` and `Ctrl+Z` are on the same keys in all of them. `Ctrl+Y` (bring back) is too, except in tSynth, and so are `-` `=` and `0` (tap tempo), except in tSampler, which has no tempo. `9` exports here as in tPiano, tBass and tSynth; tBand saves MIDI from its Song screen instead. A few keys differ here: `Shift+U` takes back a hit too, as it always has; `T` and `O` still work beside `0` and `9`, and `/` beside `?`, as in tPiano, tBass and tSynth; and the click stays on `B`, because `5` picks pattern 5.
 
 ### Screens
 

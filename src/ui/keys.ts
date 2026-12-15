@@ -10,8 +10,8 @@ import type { KeyPress } from '@gfargo/tsoundkit/keys'
 import { PADS } from '../drums/pads.js'
 
 /**
-The keys tDrums shares with tPiano and tBand, from tSoundKit's key map, with
-tDrums's own changes:
+The keys tDrums shares with tPiano, tBand, tBass, tSynth and tSampler, from
+tSoundKit's key map, with tDrums's own changes:
 
 - Backspace takes back the last hit, as it takes back the last note in
   tPiano and tBand, and Shift+U still does too. The Delete key reads as
