@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.15.0](https://github.com/gfargo/tDrums/compare/v0.14.0...v0.15.0) (2026-12-15)
+
+
+### 🌟 New Features
+
+* hear a sample set before loading it ([3d935ad](https://github.com/gfargo/tDrums/commit/3d935ada95613dbad3b4c43b988d2a3df1e99101))
+* hear a sample set before loading it ([eac5939](https://github.com/gfargo/tDrums/commit/eac59394fe6a67afd4f86a573ee6bc8a224c9044))
+
 ## [0.14.0](https://github.com/gfargo/tDrums/compare/v0.13.0...v0.14.0) (2026-12-15)
 
 
