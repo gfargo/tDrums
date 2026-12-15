@@ -20,6 +20,7 @@ import {
 } from '../sequencer/pattern.js'
 import { Controls, VIEWS, type View } from './controls.js'
 import Grid, { gridWidth, PageStrip, pageText } from './grid.js'
+import Header from './header.js'
 import Help, { helpLayout } from './help.js'
 import Pads from './pads.js'
 import SampleSets from './sample-sets.js'
@@ -286,7 +287,7 @@ export default function App({
     syncText: state.sync,
   }
   const footer = footerText({
-    keys: sets ? 'sets' : view,
+    keys: sets ? (sets.length > 0 ? 'sets' : 'noSets') : view,
     inner,
     helpPages: showHelp ? helpLayout(help).pages.length : undefined,
   })
@@ -295,51 +296,12 @@ export default function App({
     <Box flexDirection="column" paddingX={1} height={height}>
       {/* Only the main area may shrink; a shrunk line would draw over the next. */}
       <Box flexShrink={0}>
-        <Text wrap="truncate-end">
-          <Text bold color={ink('redBright')}>
-            tDrums
-          </Text>
-          <Text>{'  '}</Text>
-          <Text
-            color={state.playing ? ink('green') : undefined}
-            bold={state.playing}
-          >
-            {state.playing ? '▶ playing' : '■ stopped'}
-          </Text>
-          <Text>
-            {'  '}
-            <Text bold>{bank.tempo}</Text> BPM
-          </Text>
-          <RecordMark state={state} />
-          {state.songMode ? (
-            <Text bold color={ink('cyan')}>
-              {'  song'}
-            </Text>
-          ) : null}
-          {state.metronome ? (
-            <Text color={ink('yellow')}>{'  click'}</Text>
-          ) : null}
-          {state.noteRepeat ? (
-            <Text color={ink('magenta')}>{'  repeat'}</Text>
-          ) : null}
-          {bank.swing === 50 && inner < 70 ? null : (
-            <Text dimColor={bank.swing === 50}>
-              {'  '}swing {bank.swing}%
-            </Text>
-          )}
-          <Text>
-            {'  '}kit {state.kitName}
-          </Text>
-          {mode === 'estimated' ? (
-            <Text dimColor>{'  releases estimated'}</Text>
-          ) : null}
-          {inner < 76 ? null : (
-            <Text dimColor>
-              {'  '}
-              {soundText}
-            </Text>
-          )}
-        </Text>
+        <Header
+          state={state}
+          estimated={mode === 'estimated'}
+          soundText={soundText}
+          width={inner}
+        />
       </Box>
       {showHelp ? (
         <Box flexDirection="column" flexGrow={1} overflow="hidden">
@@ -420,37 +382,46 @@ function MessageLine({
   )
 }
 
-const FOOTER: Record<View | 'sets', string> = {
+/**
+Which keys the bottom line names: a screen's, or the list of sample sets',
+with sets in it or none yet.
+*/
+type FooterKeys = View | 'sets' | 'noSets'
+
+const FOOTER: Record<FooterKeys, string> = {
   pads: 'QWER ASDF ZXCV pads  Space play  Enter rec  Tab view  ? help',
   steps: '↑↓←→ move  . step  , accent  M mute  Tab view  ? help',
   sounds: '↑↓ pad  ←→ setting  , . change  M mute  ` sets  Tab view  ? help',
   sets: '↑↓ pick a set  Enter load it  Esc cancel  QWER ASDF ZXCV pads',
+  noSets: 'Esc cancel  QWER ASDF ZXCV pads',
 }
 
-const NARROW_FOOTER: Record<View | 'sets', string> = {
+const NARROW_FOOTER: Record<FooterKeys, string> = {
   pads: 'Space play  Enter rec  Tab view  ? help',
   steps: '. step  , accent  M mute  Tab  ? help',
   sounds: '←→ setting  , . change  ` sets  ? help',
   sets: '↑↓ pick  Enter load  Esc cancel',
+  noSets: 'Esc cancel',
 }
 
 /**
 The line at the bottom: the keys for the screen, or for the list of sample
-sets (`sets`), or how to close the help while it's open (`helpPages` is
-how many pages it has).
+sets (`sets`, or `noSets` while it has none to pick), or how to turn the
+help's pages and close it while it's open (`helpPages` is how many pages it
+has). Exported for tests.
 */
-const footerText = ({
+export const footerText = ({
   keys,
   inner,
   helpPages,
 }: {
-  readonly keys: View | 'sets'
+  readonly keys: FooterKeys
   readonly inner: number
   readonly helpPages: number | undefined
 }): string => {
   if (helpPages !== undefined) {
     return helpPages > 1
-      ? 'PgUp PgDn pages  ? or Esc closes help'
+      ? 'PgUp PgDn turn pages  ? or Esc closes help'
       : '? or Esc closes help'
   }
 
@@ -772,39 +743,6 @@ export function SongStrip({
       })}
       {end < song.length ? <Text dimColor> …</Text> : null}
       {showHint ? <Text dimColor>{hint}</Text> : null}
-    </Text>
-  )
-}
-
-/**
-REC in the header: dim while armed, red with the take's bar while
-recording, and the beats left while counting in.
-*/
-const RecordMark = ({ state }: { readonly state: MachineState }) => {
-  if (!state.recording) {
-    return null
-  }
-
-  if (state.countingIn !== undefined) {
-    return (
-      <Text>
-        <Text dimColor>{'  ● REC'}</Text>
-        <Text bold color={ink('yellow')}>
-          {'  count-in '}
-          {state.countingIn}
-        </Text>
-      </Text>
-    )
-  }
-
-  if (!state.playing) {
-    return <Text dimColor>{'  ● REC'}</Text>
-  }
-
-  return (
-    <Text bold color={ink('red')}>
-      {'  ● REC'}
-      {state.takeBar === undefined ? '' : ` bar ${state.takeBar}`}
     </Text>
   )
 }

@@ -27,7 +27,7 @@ import App from '../ui/app.js'
 import { Controls } from '../ui/controls.js'
 import { HELP_SECTIONS } from '../ui/help.js'
 import { padKeysProblem } from '../ui/keys.js'
-import SampleSets, { setLines, setWindow } from '../ui/sample-sets.js'
+import SampleSets, { setLines, setsNote, setWindow } from '../ui/sample-sets.js'
 import { FakeTime, RecordingOutput } from './helpers.js'
 
 const bin = path.join(
@@ -608,4 +608,56 @@ test('--help lists --slices', (t) => {
   })
   t.regex(help.stdout, /--slices +A sample set saved by tSampler/v)
   t.regex(help.stdout, /` +load a sample set/v)
+})
+
+test('the pads column shows for every set or for none', (t) => {
+  const sets = [
+    {
+      name: 'snare',
+      folder: '/s/snare',
+      slices: 1,
+      kind: 'hits' as const,
+      modified: new Date(),
+    },
+    {
+      name: 'kitchen-pots-and-pans',
+      folder: '/s/pots',
+      slices: 12,
+      kind: 'hits' as const,
+      modified: new Date(),
+    },
+  ]
+  // Room for "Kick" but not "Kick to Cowbell": neither row shows its pads.
+  const lines = setLines(sets, 50)
+  t.false(lines[0]!.includes('Kick'), lines[0])
+  t.false(lines[1]!.includes('Kick'), lines[1])
+  const wide = setLines(sets, 78)
+  t.true(wide[0]!.endsWith('Kick'))
+  t.true(wide[1]!.endsWith('Kick to Cowbell'))
+})
+
+test('the line under the list shortens to fit, whole', (t) => {
+  t.is(
+    setsNote(78),
+    'Slice 1 goes on the kick, 2 on the snare and so on; U undoes it.'
+  )
+  for (const width of [58, 42, 30, 10]) {
+    t.true(setsNote(width).length <= width || width < 12, `${width}`)
+    t.true(setsNote(width).endsWith('U undoes it.'))
+  }
+})
+
+test('with no sets, the how-to wraps at word ends', async (t) => {
+  const app = render(
+    <SampleSets sets={[]} selected={0} width={42} height={14} />
+  )
+  await delay(10)
+  const lines = (app.lastFrame() ?? '').split('\n')
+  for (const line of lines) {
+    t.true(line.length <= 42, line)
+    t.false(line.startsWith(' '), line)
+  }
+
+  t.true(lines.includes('come back.'))
+  app.unmount()
 })
