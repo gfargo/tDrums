@@ -20,6 +20,7 @@ import {
   MIN_FLASH_SECONDS,
 } from './machine.js'
 import { checkSeconds, checkWholeNumber } from './options.js'
+import { isEmpty, LENGTHS } from './sequencer/pattern.js'
 import {
   clampSwing,
   clampTempo,
@@ -51,6 +52,7 @@ export const SETTINGS_SCHEMA = {
   tempo: 'number',
   swing: 'number',
   kit: 'string',
+  length: 'number',
 } as const
 
 /**
@@ -172,6 +174,10 @@ const checks: {
     value === undefined || findKit(value) !== undefined
       ? undefined
       : `--kit needs one of: ${KITS.map((kit) => kit.name).join(', ')}`,
+  length: (value) =>
+    value === undefined || LENGTHS.includes(value as (typeof LENGTHS)[number])
+      ? undefined
+      : `--length needs a number of steps: ${LENGTHS.join(', ')}`,
 }
 
 /**
@@ -312,14 +318,26 @@ export const loadStartSamples = (
 
 /**
 A new bank with the tempo, swing and kit the settings file starts one
-with. A bank that already exists keeps its own: it remembers them.
+with, and its empty patterns at the length it names; the starter patterns
+keep their own. A bank that already exists keeps its own: it remembers
+them.
 */
 export const withNewBankSettings = (
   bank: Bank,
-  { tempo, swing, kit }: Pick<Settings, 'tempo' | 'swing' | 'kit'>
+  {
+    tempo,
+    swing,
+    kit,
+    length,
+  }: Pick<Settings, 'tempo' | 'swing' | 'kit' | 'length'>
 ): Bank => ({
   ...bank,
   ...(tempo !== undefined && { tempo: clampTempo(tempo) }),
   ...(swing !== undefined && { swing: clampSwing(swing) }),
   ...(kit !== undefined && { kit: findKit(kit)?.name ?? bank.kit }),
+  ...(length !== undefined && {
+    patterns: bank.patterns.map((pattern) =>
+      isEmpty(pattern) ? { ...pattern, length } : pattern
+    ),
+  }),
 })
