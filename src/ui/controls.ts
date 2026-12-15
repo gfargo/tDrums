@@ -12,6 +12,7 @@ import {
 } from '../drums/pad-samples.js'
 import { PADS, trackForKey } from '../drums/pads.js'
 import {
+  setPreview,
   sliceSetFiles,
   sliceSets,
   type SliceSetEntry,
@@ -79,6 +80,11 @@ export type ControlsOptions = {
   slices folder.
   */
   readonly slicesFolder?: string
+  /**
+  Runs a callback once the key being handled is done. Defaults to
+  setImmediate; tests can run it at once.
+  */
+  readonly later?: (callback: () => void) => void
 }
 
 // Held keys that should keep going.
@@ -101,6 +107,10 @@ export class Controls {
   private readonly slicesFolder: string | undefined
   private readonly tracker: KeyTracker
   private readonly accents = new Map<string, boolean>()
+  private readonly later: (callback: () => void) => void
+  // Counts the sets picked in the list, so a preview read after the pick has
+  // moved on, or the list has closed, stays quiet.
+  private previews = 0
 
   constructor({
     machine,
@@ -109,8 +119,10 @@ export class Controls {
     onSuspend,
     sampleFolder = process.cwd(),
     slicesFolder,
+    later = setImmediate,
   }: ControlsOptions) {
     this.machine = machine
+    this.later = later
     this.onExport = onExport
     this.onSuspend = onSuspend
     this.sampleFolder = sampleFolder
@@ -395,7 +407,7 @@ export class Controls {
   */
   private toggleSets(): void {
     if (this.state.sets !== undefined) {
-      this.set({ sets: undefined })
+      this.closeSets()
       return
     }
 
@@ -408,15 +420,22 @@ export class Controls {
   }
 
   /**
-  Keys while the list of sample sets is open: ↑ ↓ pick a set, Enter loads
-  it onto the pads, and Esc or ` closes the list. The pads, Space and
-  Ctrl+Z still work; other keys wait until the list is closed.
+  Keys while the list of sample sets is open: ↑ ↓ pick a set and play it,
+  Enter loads it onto the pads, and Esc or ` closes the list. The pads,
+  Space and Ctrl+Z still work; other keys wait until the list is closed.
   */
   private setsCommand(press: KeyPress): void {
     const { sets = [], setIndex } = this.state
     if (press.name === 'up' || press.name === 'down') {
-      const index = setIndex + (press.name === 'up' ? -1 : 1)
-      this.set({ setIndex: Math.max(0, Math.min(sets.length - 1, index)) })
+      const index = Math.max(
+        0,
+        Math.min(sets.length - 1, setIndex + (press.name === 'up' ? -1 : 1))
+      )
+      if (index !== setIndex) {
+        this.set({ setIndex: index })
+        this.previewSet(sets[index])
+      }
+
       return
     }
 
@@ -426,7 +445,7 @@ export class Controls {
     }
 
     if (press.name === 'escape' || (press.char === '`' && !press.ctrl)) {
-      this.set({ sets: undefined })
+      this.closeSets()
       return
     }
 
@@ -434,6 +453,44 @@ export class Controls {
     if (action === 'playStop' || action === 'suspend') {
       this.sharedCommand(action, press)
     }
+  }
+
+  /**
+  Play the set picked in the list once it's read, after this key, unless
+  another set has been picked or the list closed by then. A set that can't
+  be read stays quiet.
+  */
+  private previewSet(entry: SliceSetEntry | undefined): void {
+    this.previews++
+    if (entry === undefined) {
+      return
+    }
+
+    const preview = this.previews
+
+    this.later(() => {
+      if (preview !== this.previews || this.state.sets === undefined) {
+        return
+      }
+
+      let sound: Float32Array
+      try {
+        sound = setPreview(entry.folder)
+      } catch {
+        return
+      }
+
+      this.machine.previewSound(sound)
+    })
+  }
+
+  /**
+  Close the list of sets, cutting off the set playing.
+  */
+  private closeSets(change: Partial<ControlsState> = {}): void {
+    this.previews++
+    this.machine.stopPreview()
+    this.set({ ...change, sets: undefined })
   }
 
   /**
@@ -464,7 +521,7 @@ export class Controls {
       return
     }
 
-    this.set({ sets: undefined, parameter: 'sample' })
+    this.closeSets({ parameter: 'sample' })
     machine.loadSliceSet(entry.name, files)
   }
 

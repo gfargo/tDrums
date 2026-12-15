@@ -392,7 +392,7 @@ const FOOTER: Record<FooterKeys, string> = {
   pads: 'QWER ASDF ZXCV pads  Space play  Enter rec  Tab view  ? help',
   steps: '↑↓←→ move  . step  , accent  M mute  Tab view  ? help',
   sounds: '↑↓ pad  ←→ setting  , . change  M mute  ` sets  Tab view  ? help',
-  sets: '↑↓ pick a set  Enter load it  Esc cancel  QWER ASDF ZXCV pads',
+  sets: '↑↓ pick and hear a set  Enter load it  Esc cancel  QWER ASDF ZXCV pads',
   noSets: 'Esc cancel  QWER ASDF ZXCV pads',
 }
 
@@ -400,7 +400,7 @@ const NARROW_FOOTER: Record<FooterKeys, string> = {
   pads: 'Space play  Enter rec  Tab view  ? help',
   steps: '. step  , accent  M mute  Tab  ? help',
   sounds: '←→ setting  , . change  ` sets  ? help',
-  sets: '↑↓ pick  Enter load  Esc cancel',
+  sets: '↑↓ hear  Enter load  Esc cancel',
   noSets: 'Esc cancel',
 }
 

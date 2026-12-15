@@ -38,6 +38,7 @@ import {
   getStep,
   hitCount,
   LENGTHS,
+  levelGain,
   pasteTrack,
   rowLength,
   rowStep,
@@ -58,6 +59,12 @@ import {
   Transport,
 } from './sequencer/transport.js'
 import { alignBar, syncedStart, syncStatus, type BeatLink } from './sync.js'
+
+/**
+The sound and choke group a sample set's preview plays under, so each one
+cuts off the one before.
+*/
+const SET_PREVIEW = 'set-preview'
 
 /**
 How loud the metronome clicks unless the clickVolume setting says.
@@ -453,6 +460,23 @@ export class DrumMachine {
     const now = this.output.now()
     this.playHit(padHit(this.bank, track, level), now)
     this.flash([track], now)
+  }
+
+  /**
+  Play a sound once at a pad's usual level, as the list of sample sets does
+  when a set is picked. It cuts off the one played before, and stopPreview
+  cuts it off.
+  */
+  previewSound(sound: Float32Array): void {
+    this.output.load(SET_PREVIEW, sound)
+    this.output.play(SET_PREVIEW, this.output.now(), {
+      gain: levelGain(2),
+      chokeGroup: SET_PREVIEW,
+    })
+  }
+
+  stopPreview(): void {
+    this.output.choke(SET_PREVIEW, this.output.now())
   }
 
   // Transport --------------------------------------------------------------
