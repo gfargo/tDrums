@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.16.0](https://github.com/gfargo/tDrums/compare/v0.15.0...v0.16.0) (2026-12-15)
+
+
+### 🌟 New Features
+
+* Ctrl+Y brings back what Backspace took back ([ebc3e2a](https://github.com/gfargo/tDrums/commit/ebc3e2a527a1d4ca2816e486f0d219f643376a10))
+
+
+### 📝 Documentation
+
+* retake the help screenshot with Ctrl+Y ([b7600bf](https://github.com/gfargo/tDrums/commit/b7600bf3cb45fbbe44ea2f8c748e3bf7c4dce758))
+* say which keys match the other apps accurately ([650a4c9](https://github.com/gfargo/tDrums/commit/650a4c9b08b583a1e3a28dc96aca52d37b15cd5f))
+
 ## [0.15.0](https://github.com/gfargo/tDrums/compare/v0.14.0...v0.15.0) (2026-12-15)
 
 
