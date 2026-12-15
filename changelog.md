@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.14.0](https://github.com/gfargo/tDrums/compare/v0.13.0...v0.14.0) (2026-12-15)
+
+
+### 🌟 New Features
+
+* add a length setting for a new bank's empty pattern ([1975299](https://github.com/gfargo/tDrums/commit/1975299ec61451ed38e34b5e386ede65f3285007))
+* keep the header whole and tidy the sample set list ([e37e01e](https://github.com/gfargo/tDrums/commit/e37e01e8f9e16249ca6c7d62e489e8ec252cf0f9))
+
+
+### 🐞 Bug Fixes
+
+* play a sample set's new slices when it was cut again in place ([5639e6d](https://github.com/gfargo/tDrums/commit/5639e6d2d11b3169f34847eb51881599d9aa586a))
+
+
+### 📝 Documentation
+
+* retake the help and sounds screenshots ([c39eb54](https://github.com/gfargo/tDrums/commit/c39eb547d8693213d000c23a16f8256d5b3e25d7))
+
+
+### 🚀 Performance Improvements
+
+* make the start kit while the sound output gets ready ([767618c](https://github.com/gfargo/tDrums/commit/767618c1727316ea2a71c58e624b5720c3d24bb3))
+* read a full sample set once, and skip sounds for MIDI exports ([2e6b07a](https://github.com/gfargo/tDrums/commit/2e6b07a8cd0b3708a8568e52fce657d2bcafa50a))
+
 ## [0.13.0](https://github.com/gfargo/tDrums/compare/v0.12.0...v0.13.0) (2026-12-14)
 
 
