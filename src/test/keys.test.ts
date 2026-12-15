@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import test from 'ava'
 import { helpRows, keyClashes, SHARED_KEYS } from '@gfargo/tsoundkit/keymap'
 import type { KeyPress } from '@gfargo/tsoundkit/keys'
@@ -77,6 +78,35 @@ test('the shared keys tDrums keeps where the other apps have them', (t) => {
   t.is(KEYS.quantize, undefined)
   t.is(sharedAction(press('8')), undefined)
   t.is(sharedAction(press('5')), undefined)
+})
+
+test('every shared key the readme names is still on its action here', (t) => {
+  // The readme says these are on the same keys as in the other apps, with
+  // tDrums's own keys beside some of them. Only the click moves (to B), and
+  // tDrums has no layers or grid.
+  for (const action of [
+    'record',
+    'playStop',
+    'takeBackNote',
+    'bringBack',
+    'clear',
+    'tempoDown',
+    'tempoUp',
+    'tapTempo',
+    'exportMidi',
+    'help',
+    'silence',
+    'suspend',
+  ] as const) {
+    for (const binding of SHARED_KEYS[action].keys) {
+      t.true(
+        KEYS[action]?.keys.some((key) => isDeepStrictEqual(key, binding)),
+        `${action} keeps ${JSON.stringify(binding)}`
+      )
+    }
+  }
+
+  t.deepEqual(KEYS.click?.keys, [{ char: 'b' }])
 })
 
 test('the shared tap, export, clear and help keys work beside the old ones', (t) => {
