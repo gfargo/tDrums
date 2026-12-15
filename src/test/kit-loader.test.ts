@@ -1,8 +1,13 @@
 import { EventEmitter } from 'node:events'
 import test from 'ava'
-import { createWorkerKitLoader, type KitWorker } from '../drums/kit-loader.js'
+import {
+  createWorkerKitLoader,
+  type KitLoader,
+  type KitWorker,
+  preloadStartKit,
+} from '../drums/kit-loader.js'
 import { KITS } from '../drums/kits.js'
-import { cachedKitSounds } from '../drums/sounds.js'
+import { cachedKitSounds, type SoundSet } from '../drums/sounds.js'
 
 // Kit sounds are cached for the whole process, so these run one at a time
 // and each uses kits the other doesn't.
@@ -82,3 +87,39 @@ test.serial(
     loader.close()
   }
 )
+
+test('the start kit is asked for up front, unless nothing would wait for it', (t) => {
+  const asked: string[] = []
+  // Never made: only what was asked for matters here.
+  const making = new Promise<SoundSet>(() => {
+    // Left waiting.
+  })
+  const loader: KitLoader = {
+    async load(kit) {
+      asked.push(kit.name)
+      return making
+    },
+    warm() {
+      // Not used here.
+    },
+    close() {
+      // Not used here.
+    },
+  }
+  const kit = KITS[1]!.name
+  t.truthy(preloadStartKit(loader, kit, { samples: false }))
+  // A kit tDrums doesn't know starts on the first one, as the machine does.
+  t.truthy(preloadStartKit(loader, 'nope', { samples: false, output: 'sox' }))
+  t.deepEqual(asked, [kit, KITS[0]!.name])
+
+  t.is(preloadStartKit(loader, kit, { samples: true }), undefined)
+  t.is(
+    preloadStartKit(loader, kit, { samples: false, output: 'none' }),
+    undefined
+  )
+  t.is(
+    preloadStartKit(loader, kit, { samples: false, output: 'off' }),
+    undefined
+  )
+  t.is(asked.length, 2)
+})

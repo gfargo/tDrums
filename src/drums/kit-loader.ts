@@ -1,5 +1,5 @@
 import { Worker } from 'node:worker_threads'
-import { findKit, type Kit } from './kits.js'
+import { findKit, KITS, type Kit } from './kits.js'
 import {
   cachedKitSounds,
   kitSounds,
@@ -202,3 +202,17 @@ export const createWorkerKitLoader = ({
     },
   }
 }
+
+/**
+Start making the kit tDrums opens with, the bank's or the first, so it can
+be made while the sound output gets ready rather than after. Nothing is
+made for your own samples, or with no sound, where nothing is waited for.
+*/
+export const preloadStartKit = (
+  loader: KitLoader,
+  kitName: string,
+  { samples, output }: { samples: boolean; output?: string }
+): Promise<SoundSet> | undefined =>
+  samples || output === 'none' || output === 'off'
+    ? undefined
+    : loader.load(findKit(kitName) ?? KITS[0]!)

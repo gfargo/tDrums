@@ -23,7 +23,7 @@ import {
   PATTERN_SLOTS,
   type Bank,
 } from './bank.js'
-import { createWorkerKitLoader } from './drums/kit-loader.js'
+import { createWorkerKitLoader, preloadStartKit } from './drums/kit-loader.js'
 import { findKit, KITS } from './drums/kits.js'
 import { setPadKeys } from './drums/pads.js'
 import { sampleProblemText, withPadSamples } from './drums/pad-samples.js'
@@ -482,6 +482,7 @@ const joinOthers = async (): Promise<BeatLink | undefined> => {
   }
 }
 
+const kitLoader = createWorkerKitLoader()
 const [{ output, problems }, link] = await Promise.all([
   openOutput({
     prefer: options.output,
@@ -490,6 +491,11 @@ const [{ output, problems }, link] = await Promise.all([
     latency: options.latency,
   }),
   joinOthers(),
+  // The start kit is made on the worker while the output settles.
+  preloadStartKit(kitLoader, bank.kit, {
+    samples: samples !== undefined,
+    output: options.output,
+  }),
 ])
 if (output.kind !== 'stream' && problems.length > 0) {
   notices.push(`Sound: ${problems.join('; ')}`)
@@ -510,7 +516,6 @@ const saver = bankSaver({
   },
 })
 
-const kitLoader = createWorkerKitLoader()
 const machine = new DrumMachine({
   output,
   bank,
