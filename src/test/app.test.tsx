@@ -221,11 +221,11 @@ for (const [columns, rows] of [
       await delay(20)
       frame = lastFrame() ?? ''
       t.not(frame, before)
-      // At the smallest size a middle page's line runs out of room before
-      // its count, but always names the keys that turn it.
+      // At the smallest sizes a middle page's line is cut to its keys and
+      // count, as `PgUp PgDn · 2/4`.
       t.true(
         frame.includes(`page ${page + 1} of ${pages}`) ||
-          frame.includes('PgUp PgDn more above and below (page')
+          frame.includes(`PgUp PgDn · ${page + 1}/${pages}`)
       )
     }
 
@@ -241,7 +241,10 @@ for (const [columns, rows] of [
       await delay(20)
       t.regex(
         lastFrame() ?? '',
-        new RegExp(`page ${pages - 1} of ${pages}|PgUp PgDn more above`, 'v')
+        new RegExp(
+          `page ${pages - 1} of ${pages}|PgUp PgDn · ${pages - 1}/${pages}`,
+          'v'
+        )
       )
     }
 
