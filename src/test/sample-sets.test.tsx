@@ -278,6 +278,28 @@ test('loading the same set again is not another undo step', (t) => {
   t.false(machine.getState().canUndo)
 })
 
+test('loading a set cut again in place plays its new slices', (t) => {
+  const { directory, save } = slicesFolder(t)
+  const { folder } = save('drum-loop', 2)
+  const { machine, output } = makeMachine()
+  machine.loadSliceSet('drum-loop', sliceSetFiles(folder))
+  t.is(output.sounds.get('kick')!.length, sliceLength(0))
+  // The set saved over with longer slices: the same files, new sounds.
+  const data = new Float32Array(1000).fill(0.5)
+  const again = saveSliceSet(
+    'drum-loop',
+    { data, sampleRate: RATE, trim: { start: 0, end: 1000 }, markers: [500] },
+    { directory, replace: true, fadeIn: 0, fadeOut: 0 }
+  )
+  t.is(again.folder, folder)
+  machine.loadSliceSet('drum-loop', sliceSetFiles(folder))
+  const length = Math.round((500 * SYNTH_RATE) / RATE)
+  t.is(output.sounds.get('kick')!.length, length)
+  t.is(output.sounds.get('snare')!.length, length)
+  t.is(machine.soundSet.sounds.kick.length, length)
+  t.is(machine.getState().message, 'Loaded drum-loop onto 2 pads')
+})
+
 test('a long slice keeps its pad as it was, and the message says why', (t) => {
   const { save } = slicesFolder(t)
   const { folder } = save('loop', 3)

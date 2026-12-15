@@ -1014,8 +1014,8 @@ export class DrumMachine {
       })
     }
 
-    // Also tries a missing file again.
-    this.loadSound(track)
+    // Also tries a missing file again, and reads a changed one afresh.
+    this.loadSound(track, true)
 
     this.showMessage(
       file === undefined
@@ -1041,9 +1041,13 @@ export class DrumMachine {
       this.updateBank({ ...this.bank, pads: result.pads })
     }
 
-    // Also tries a missing file again.
+    // Also tries a missing file again, and reads a set cut again in place
+    // (same files, new sounds) afresh.
     for (const id of result.loaded) {
-      this.loadSound(PADS.findIndex((pad) => pad.id === id))
+      this.loadSound(
+        PADS.findIndex((pad) => pad.id === id),
+        true
+      )
     }
 
     this.showMessage(setLoadedText(name, result), 6)
@@ -1089,14 +1093,15 @@ export class DrumMachine {
   /**
   Load or drop a pad's own sample to match the bank. A file that can't be
   loaded leaves the kit's sound on the pad, and the pad is marked missing.
+  With `reload`, a file the pad already has is read again if it changed.
   */
-  private syncSample(id: PadId): void {
+  private syncSample(id: PadId, reload = false): void {
     const file = this.bank.pads[id].sample
     const loaded = this.padSamples.get(id)
     let problem: PadSampleProblem | undefined
     if (file === undefined) {
       this.padSamples.delete(id)
-    } else if (loaded?.file !== file) {
+    } else if (reload || loaded?.file !== file) {
       try {
         this.padSamples.set(id, { file, sound: loadPadSample(file) })
       } catch (error) {
@@ -1569,9 +1574,9 @@ export class DrumMachine {
     }
   }
 
-  private loadSound(track: number): void {
+  private loadSound(track: number, reload = false): void {
     const pad = PADS[track]!
-    this.syncSample(pad.id)
+    this.syncSample(pad.id, reload)
     const sound = this.soundFor(pad.id)
     const settings = this.bank.pads[pad.id]
     if (this.tuned.ready(sound, settings.tune)) {
