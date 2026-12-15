@@ -140,7 +140,7 @@ for (const [columns, rows] of [
 test('the list of sets offers ↑↓ and Enter only when it has sets', (t) => {
   t.regex(
     footerText({ keys: 'sets', inner: 98, helpPages: undefined }),
-    /↑↓ pick a set {2}Enter load it/v
+    /↑↓ pick and hear a set {2}Enter load it/v
   )
   const none = footerText({ keys: 'noSets', inner: 98, helpPages: undefined })
   t.true(none.startsWith('Esc cancel'))

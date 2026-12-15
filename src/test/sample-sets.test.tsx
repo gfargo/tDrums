@@ -16,10 +16,13 @@ import {
   NO_SETS_TEXT,
   padRange,
   padsWithSet,
+  PREVIEW_SECONDS,
+  previewClip,
   setLoadedText,
   sliceSetFiles,
   sliceSets,
 } from '../drums/slice-sets.js'
+import { loadPadSample } from '../drums/pad-samples.js'
 import { MAX_SAMPLE_SECONDS } from '../drums/sounds.js'
 import { SYNTH_RATE } from '../drums/synth.js'
 import { DrumMachine } from '../machine.js'
@@ -343,14 +346,38 @@ test('a loaded set is saved with the bank and comes back with it', (t) => {
   t.deepEqual(again.machine.getState().missingSamples, new Set())
 })
 
-const controlsFor = (directory: string, view: 'pads' | 'sounds' = 'pads') => {
+const controlsFor = (
+  directory: string,
+  view: 'pads' | 'sounds' = 'pads',
+  later?: (callback: () => void) => void
+) => {
   const made = makeMachine()
   const controls = new Controls({
     machine: made.machine,
     initialView: view,
     slicesFolder: directory,
+    later,
   })
   return { ...made, controls }
+}
+
+/**
+Controls whose previews wait until `run`, as they would for the next tick.
+*/
+const deferredControls = (directory: string) => {
+  const waiting: Array<() => void> = []
+  const made = controlsFor(directory, 'pads', (callback) => {
+    waiting.push(callback)
+  })
+  const run = () => {
+    for (const callback of waiting.splice(0)) {
+      callback()
+    }
+  }
+
+  const previews = () =>
+    made.output.played.filter((hit) => hit.id === 'set-preview')
+  return { ...made, run, previews }
 }
 
 test('` opens the list of sets on the Sounds screen, and Enter loads the one picked', (t) => {
@@ -490,6 +517,131 @@ test('the list keeps the picked set in sight', (t) => {
   t.deepEqual(setWindow(30, 0, 10), { start: 0, end: 10 })
   t.deepEqual(setWindow(30, 15, 10), { start: 10, end: 20 })
   t.deepEqual(setWindow(30, 29, 10), { start: 20, end: 30 })
+})
+
+test('moving to a set plays its first slice once; opening the list plays nothing', async (t) => {
+  const { directory, save } = slicesFolder(t)
+  const older = save('older', 3)
+  save('newer', 2)
+  const { controls, output, run, previews } = deferredControls(directory)
+  controls.handle(press('`'))
+  run()
+  t.deepEqual(previews(), [])
+  // Up at the top doesn't move, so nothing plays.
+  controls.handle(named('up'))
+  run()
+  t.deepEqual(previews(), [])
+  controls.handle(named('down'))
+  // Read after the key, not while it's handled.
+  t.deepEqual(previews(), [])
+  run()
+  t.is(previews().length, 1)
+  t.like(previews()[0]!.options, { gain: 0.7, chokeGroup: 'set-preview' })
+  const sound = output.sounds.get('set-preview')!
+  t.is(sound.length, sliceLength(0))
+  t.is(sound, loadPadSample(path.join(older.folder, '01.wav')))
+  // Down at the bottom doesn't move either.
+  controls.handle(named('down'))
+  run()
+  t.is(previews().length, 1)
+
+  // Without a stand-in, the preview comes on the next tick.
+  const real = controlsFor(directory)
+  real.controls.handle(press('`'))
+  real.controls.handle(named('down'))
+  t.false(real.output.played.some((hit) => hit.id === 'set-preview'))
+  await delay(10)
+  t.true(real.output.played.some((hit) => hit.id === 'set-preview'))
+})
+
+test('the newest preview cuts off the one before, and a set passed over stays quiet', (t) => {
+  const { directory, save } = slicesFolder(t)
+  const third = save('third', 2)
+  const second = save('second', 2)
+  save('first', 2)
+  const { controls, output, run, previews } = deferredControls(directory)
+  controls.handle(press('`'))
+  // Two moves before either is read: only the set landed on plays.
+  controls.handle(named('down'))
+  controls.handle(named('down'))
+  run()
+  t.is(previews().length, 1)
+  t.is(
+    output.sounds.get('set-preview'),
+    loadPadSample(path.join(third.folder, '01.wav'))
+  )
+  controls.handle(named('up'))
+  run()
+  t.is(previews().length, 2)
+  t.is(
+    output.sounds.get('set-preview'),
+    loadPadSample(path.join(second.folder, '01.wav'))
+  )
+  // Each plays in the same choke group, so it cuts off the one sounding.
+  t.true(previews().every((hit) => hit.options.chokeGroup === 'set-preview'))
+})
+
+test('closing the list cuts off the preview, and one not yet read never plays', (t) => {
+  const { directory, save } = slicesFolder(t)
+  save('older', 2)
+  save('newer', 2)
+  const { controls, output, run, previews } = deferredControls(directory)
+  controls.handle(press('`'))
+  controls.handle(named('down'))
+  run()
+  t.is(previews().length, 1)
+  controls.handle(named('escape'))
+  t.is(output.choked.at(-1)?.group, 'set-preview')
+
+  // Esc before the set is read.
+  controls.handle(press('`'))
+  controls.handle(named('down'))
+  controls.handle(named('escape'))
+  run()
+  t.is(previews().length, 1)
+
+  // Loading a set closes the list too, and works as before.
+  controls.handle(press('`'))
+  controls.handle(named('down'))
+  const choked = output.choked.length
+  controls.handle(named('return'))
+  run()
+  t.is(previews().length, 1)
+  t.is(output.choked.length, choked + 1)
+  t.is(controls.getState().sets, undefined)
+  t.is(controls.getState().parameter, 'sample')
+})
+
+test('a set that cannot be read stays quiet, without a message', (t) => {
+  const { directory, save } = slicesFolder(t)
+  const broken = save('broken', 2)
+  const gone = save('gone', 2)
+  save('fine', 2)
+  const { machine, controls, run, previews } = deferredControls(directory)
+  controls.handle(press('`'))
+  fs.writeFileSync(path.join(broken.folder, '01.wav'), 'not a wav')
+  fs.rmSync(gone.folder, { recursive: true })
+  const { message } = machine.getState()
+  controls.handle(named('down'))
+  t.notThrows(run)
+  controls.handle(named('down'))
+  t.notThrows(run)
+  t.deepEqual(previews(), [])
+  t.is(machine.getState().message, message)
+  t.is(controls.getState().setIndex, 2)
+})
+
+test('a preview is cut to two seconds and fades out', (t) => {
+  const short = new Float32Array(SYNTH_RATE).fill(0.5)
+  t.is(previewClip(short), short)
+  const long = new Float32Array(SYNTH_RATE * 5).fill(0.5)
+  const clip = previewClip(long)
+  t.is(clip.length, PREVIEW_SECONDS * SYNTH_RATE)
+  t.is(clip[0], 0.5)
+  t.is(clip.at(-1), 0)
+  t.true(clip.at(-100)! < 0.5)
+  // The set's own slice is left as it was.
+  t.is(long.at(-1), 0.5)
 })
 
 test('the app shows the list in place of the Sounds table, with its keys', async (t) => {
