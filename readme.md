@@ -75,13 +75,14 @@ On an AZERTY keyboard, set `"padKeys": "azerty"` in your [settings file](#settin
 | `M` / `\`                          | Mute the row / clear the row (the whole pattern in Pads)     |
 | `U` / `Y`                          | Undo / redo (a whole recording take at a time)               |
 | `Backspace` or `Shift+U`           | Take back the last recorded hit, one hit at a time           |
+| `Ctrl+Y`                           | Bring back the hits `Backspace` took back, newest first      |
 | `O` or `9`                         | Export the pattern (the song in song mode) as WAV and MIDI   |
 | `?` (or `/`)                       | Show or hide the help (`Page Up` / `Page Down`: its pages)   |
 | `Esc`                              | Silence everything, or close the help                        |
 | `Ctrl+Z`                           | Suspend to the shell (`fg` brings it back)                   |
 | `Ctrl+C`                           | Quit (your patterns are saved)                               |
 
-The keys tDrums shares with [tPiano](https://github.com/gfargo/tPiano) and [tBand](https://github.com/gfargo/tBand) come from one key map in [tSoundKit](https://github.com/gfargo/tSoundKit), so `Space`, `Enter`, `Backspace` (take back the last hit), `-` `=`, `0` (tap tempo), `9` (export), `\` (clear), `?`, `Esc` and `Ctrl+Z` are on the same keys in each. A few differ: `Shift+U` takes back a hit too, as it always has; `T`, `O` and `/` still work beside `0`, `9` and `?`; and the click stays on `B`, because `5` picks pattern 5.
+The keys tDrums shares with [tPiano](https://github.com/gfargo/tPiano) and [tBand](https://github.com/gfargo/tBand) come from one key map in [tSoundKit](https://github.com/gfargo/tSoundKit), so `Space`, `Enter`, `Backspace` (take back the last hit), `Ctrl+Y` (bring it back), `-` `=`, `0` (tap tempo), `9` (export), `\` (clear), `?`, `Esc` and `Ctrl+Z` are on the same keys in each. A few differ: `Shift+U` takes back a hit too, as it always has; `T`, `O` and `/` still work beside `0`, `9` and `?`; and the click stays on `B`, because `5` picks pattern 5.
 
 ### Screens
 
@@ -118,7 +119,7 @@ Set `NO_COLOR` to draw without colors. Hits, the cursor and the chosen setting t
 
 Press `Enter` to arm recording. From a stop, tDrums counts you in with a bar of clicks first (the header shows the beats left) and starts recording on the downbeat; press `Enter` again during the count-in to call it off. `I` turns the count-in on or off, and `--count-in 2` makes it two bars. While armed, the header shows a dim `● REC`; while recording it turns red and shows which bar of the take you're on.
 
-`U` undoes a whole take at once. To fix one stray hit, press `Backspace` (or `Shift+U`): it takes back the last recorded hit, then the one before, up to the last 50 hits (`--undo` changes how many; `--undo 0` turns it off).
+`U` undoes a whole take at once. To fix one stray hit, press `Backspace` (or `Shift+U`): it takes back the last recorded hit, then the one before, up to the last 50 hits (`--undo` changes how many; `--undo 0` turns it off). `Ctrl+Y` brings back what `Backspace` took back, the last hit taken first, until you record a new hit. `Y` is still redo for `U`.
 
 Press `?` at any time for the full list of keys. In a small window the list goes on over more pages: `Page Up` and `Page Down` turn them, and the arrows still move the cursor.
 

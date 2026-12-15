@@ -232,6 +232,9 @@ type RecordedHit = {
 export type HitUndo =
   { result: 'undone'; track: number } | { result: 'nothing' | 'off' }
 
+export type HitRedo =
+  { result: 'brought'; track: number } | { result: 'nothing' | 'off' }
+
 export const COUNT_IN_BARS = [0, 1, 2] as const
 const BEATS_PER_BAR = 4
 const STEPS_PER_BAR = STEPS_PER_BEAT * BEATS_PER_BAR
@@ -1172,7 +1175,8 @@ export class DrumMachine {
 
   /**
   Take back the newest recorded hit that is still in its pattern: the step
-  goes back to what it held before. `U` brings the hit back.
+  goes back to what it held before. Ctrl+Y (`bringBackHit`) or `U` brings
+  the hit back.
   */
   undoHit(): HitUndo {
     if (this.hits.budget === 0) {
@@ -1197,6 +1201,35 @@ export class DrumMachine {
     this.takeStarted = false
     this.updateBank({ ...this.bank, patterns })
     return { result: 'undone', track: hit.track }
+  }
+
+  /**
+  Bring back the hit taken back last, newest taken first. Recording a new
+  hit since leaves nothing to bring back, and a step changed some other way
+  since keeps its change: that hit is passed over.
+  */
+  bringBackHit(): HitRedo {
+    if (this.hits.budget === 0) {
+      return { result: 'off' }
+    }
+
+    const hit = this.hits.bringBack({
+      isGone: (each) =>
+        getStep(this.bank.patterns[each.pattern]!, each.track, each.step) !==
+        each.previous,
+    })
+    if (!hit) {
+      return { result: 'nothing' }
+    }
+
+    const pattern = this.bank.patterns[hit.pattern]!
+    const patterns = this.bank.patterns.with(
+      hit.pattern,
+      setStep(pattern, hit.track, hit.step, hit.level)
+    )
+    this.takeStarted = false
+    this.updateBank({ ...this.bank, patterns })
+    return { result: 'brought', track: hit.track }
   }
 
   /**

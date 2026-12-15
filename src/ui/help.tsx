@@ -78,8 +78,10 @@ export const HELP_SECTIONS: ReadonlyArray<
       ['H  Shift+H', 'spread more / fewer hits'],
       ['M', 'mute the row'],
       shared('clear'),
+      ['U  Y', 'undo / redo'],
       // Shift+U takes back a hit too, but Backspace is the key to learn.
-      ['U  Y  Backspace', 'undo / redo / last hit'],
+      ['Backspace', 'take back the last hit'],
+      shared('bringBack'),
     ],
   ],
   [

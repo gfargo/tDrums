@@ -60,6 +60,7 @@ test('the shared keys tDrums keeps where the other apps have them', (t) => {
     'playStop',
     'tempoDown',
     'tempoUp',
+    'bringBack',
     'silence',
     'suspend',
     'quit',
@@ -99,6 +100,10 @@ test('the shared tap, export, clear and help keys work beside the old ones', (t)
   t.is(sharedAction(press('t', { ctrl: true })), undefined)
   t.is(sharedAction(press('t', { meta: true })), 'tapTempo')
   t.is(sharedAction(press('z', { ctrl: true })), 'suspend')
+  // Ctrl+Y brings back a hit; plain Y stays tDrums's own redo.
+  t.is(sharedAction(press('y', { ctrl: true })), 'bringBack')
+  t.is(sharedAction(press('y')), undefined)
+  t.is(sharedAction(press('y', { shift: true })), undefined)
 })
 
 test('0 and T both tap the tempo', (t) => {
@@ -191,6 +196,96 @@ test('Backspace takes back the last hit like Shift+U, on every screen', (t) => {
   }
 })
 
+const recordKickAndSnare = ({ time, machine }: ReturnType<typeof setup>) => {
+  machine.toggleRecord()
+  time.advance(0.01)
+  machine.padDown(KICK)
+  time.advance(0.25)
+  machine.padDown(SNARE)
+}
+
+test('Ctrl+Y brings back the hits Backspace took back, newest taken first', (t) => {
+  for (const view of VIEWS) {
+    const context = setup(view)
+    const { machine, controls } = context
+    controls.handle(press('\\'))
+    recordKickAndSnare(context)
+    const recorded = structuredClone(machine.currentPattern)
+    controls.handle(named('backspace'))
+    controls.handle(named('backspace'))
+    t.is(getStep(machine.currentPattern, KICK, 0), 0, view)
+    t.is(getStep(machine.currentPattern, SNARE, 2), 0, view)
+    controls.handle(press('y', { ctrl: true }))
+    t.is(machine.getState().message, 'Brought back a Kick hit', view)
+    t.not(getStep(machine.currentPattern, KICK, 0), 0, view)
+    t.is(getStep(machine.currentPattern, SNARE, 2), 0, view)
+    controls.handle(press('y', { ctrl: true }))
+    t.is(machine.getState().message, 'Brought back a Snare hit', view)
+    t.deepEqual(machine.currentPattern, recorded, view)
+    controls.handle(press('y', { ctrl: true }))
+    t.is(machine.getState().message, 'Nothing to bring back', view)
+    t.deepEqual(machine.currentPattern, recorded, view)
+    // What came back can be taken back again.
+    controls.handle(named('backspace'))
+    t.is(machine.getState().message, 'Took back a Snare hit', view)
+  }
+})
+
+test('Ctrl+Y with nothing taken back says so and changes nothing', (t) => {
+  const context = setup()
+  const { machine, controls } = context
+  controls.handle(press('y', { ctrl: true }))
+  t.is(machine.getState().message, 'Nothing to bring back')
+  recordKickAndSnare(context)
+  const before = structuredClone(machine.currentPattern)
+  controls.handle(press('y', { ctrl: true }))
+  t.is(machine.getState().message, 'Nothing to bring back')
+  t.deepEqual(machine.currentPattern, before)
+})
+
+test('a new recorded hit leaves nothing to bring back', (t) => {
+  const context = setup()
+  const { time, machine, controls } = context
+  controls.handle(press('\\'))
+  recordKickAndSnare(context)
+  controls.handle(named('backspace'))
+  time.advance(0.25)
+  machine.padDown(KICK)
+  controls.handle(press('y', { ctrl: true }))
+  t.is(machine.getState().message, 'Nothing to bring back')
+  t.is(getStep(machine.currentPattern, SNARE, 2), 0)
+})
+
+test('Ctrl+Y is not Y: Y still redoes what U undid, and Ctrl+Y does not', (t) => {
+  const { machine, controls } = setup()
+  controls.handle(press('\\'))
+  t.true(isEmpty(machine.currentPattern))
+  controls.handle(press('u'))
+  t.false(isEmpty(machine.currentPattern))
+  controls.handle(press('y', { ctrl: true }))
+  t.is(machine.getState().message, 'Nothing to bring back')
+  t.false(isEmpty(machine.currentPattern))
+  controls.handle(press('y'))
+  t.true(isEmpty(machine.currentPattern))
+})
+
+test('with hit-by-hit undo off, Ctrl+Y redoes as Backspace undoes', (t) => {
+  const time = new FakeTime()
+  const machine = new DrumMachine({
+    output: new RecordingOutput(time.clock),
+    bank: createBank(),
+    timers: time.timers,
+    countIn: 0,
+    undoHits: 0,
+  })
+  const controls = new Controls({ machine })
+  controls.handle(press('\\'))
+  controls.handle(named('backspace'))
+  t.false(isEmpty(machine.currentPattern))
+  controls.handle(press('y', { ctrl: true }))
+  t.true(isEmpty(machine.currentPattern))
+})
+
 test('? and / both open the help, and Esc closes it', (t) => {
   const { controls } = setup()
   controls.handle(press('/', { shift: true }))
@@ -225,7 +320,15 @@ test('the help lists the shared keys from the key map', (t) => {
   }
 
   t.true(has('\\', 'clear row or pattern'))
-  t.true(has('U  Y  Backspace', 'undo / redo / last hit'))
+  t.true(has('U  Y', 'undo / redo'))
+  t.true(has('Backspace', 'take back the last hit'))
+  // Ctrl+Y sits on the row under Backspace, which it undoes.
+  const backspace = rows.findIndex(([key]) => key === 'Backspace')
+  t.deepEqual(rows[backspace + 1], [
+    labels.get('bringBack')!.keys,
+    labels.get('bringBack')!.label,
+  ])
+  t.deepEqual(rows[backspace + 1], ['Ctrl+Y', 'bring back a hit'])
   t.true(has('0, T', 'tap the tempo'))
   t.true(has('9, O', 'export WAV and MIDI'))
   t.true(has('?, /', 'this help'))
