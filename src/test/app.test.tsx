@@ -141,11 +141,11 @@ test('Tab switches screens and help opens with ?', async (t) => {
   t.true(lastFrame()?.includes('decay'))
   stdin.write('?')
   await delay(20)
-  t.true(lastFrame()?.includes('export WAV and MIDI'))
+  t.true(lastFrame()?.includes('bring back a hit'))
   t.true(lastFrame()?.includes('Key releases:'))
   stdin.write('\u{1B}')
   await delay(60)
-  t.false(lastFrame()?.includes('export WAV and MIDI'))
+  t.false(lastFrame()?.includes('bring back a hit'))
   unmount()
 })
 
@@ -221,11 +221,11 @@ for (const [columns, rows] of [
       await delay(20)
       frame = lastFrame() ?? ''
       t.not(frame, before)
-      // At the smallest size a middle page's line runs out of room before
-      // its count, but always names the keys that turn it.
+      // At the smallest sizes a middle page's line is cut to its keys and
+      // count, as `PgUp PgDn · 2/4`.
       t.true(
         frame.includes(`page ${page + 1} of ${pages}`) ||
-          frame.includes('PgUp PgDn more above and below (page')
+          frame.includes(`PgUp PgDn · ${page + 1}/${pages}`)
       )
     }
 
@@ -241,7 +241,10 @@ for (const [columns, rows] of [
       await delay(20)
       t.regex(
         lastFrame() ?? '',
-        new RegExp(`page ${pages - 1} of ${pages}|PgUp PgDn more above`, 'v')
+        new RegExp(
+          `page ${pages - 1} of ${pages}|PgUp PgDn · ${pages - 1}/${pages}`,
+          'v'
+        )
       )
     }
 
@@ -542,6 +545,32 @@ test('Backspace takes back the last recorded hit on screen and leaves the row', 
       row.every((level) => level === 0)
     )
   )
+  unmount()
+})
+
+test('Ctrl+Y brings back on screen what Backspace took back, and Y stays redo', async (t) => {
+  const { stdin, lastFrame, machine, time, unmount } = renderApp()
+  await delay(20)
+  stdin.write('\u{19}') // Ctrl+Y, with nothing taken back
+  await delay(20)
+  t.regex(lastFrame() ?? '', /Nothing to bring back/v)
+  machine.toggleCountIn()
+  machine.toggleRecord()
+  time.advance(0.01)
+  machine.padDown(SNARE)
+  const recorded = machine.currentPattern.tracks.map((row) => [...row])
+  stdin.write('\u{7F}')
+  await delay(20)
+  t.true((lastFrame() ?? '').includes('Took back a Snare hit'))
+  stdin.write('\u{19}')
+  await delay(20)
+  t.true((lastFrame() ?? '').includes('Brought back a Snare hit'))
+  t.deepEqual(machine.currentPattern.tracks, recorded)
+  // Plain Y is redo, with nothing undone here.
+  stdin.write('y')
+  await delay(20)
+  t.true((lastFrame() ?? '').includes('Nothing to redo'))
+  t.deepEqual(machine.currentPattern.tracks, recorded)
   unmount()
 })
 

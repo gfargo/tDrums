@@ -18,6 +18,8 @@ tDrums's own changes:
   Backspace here, so it takes back a hit as well. Only the shared `\`
   clears the row (the whole pattern on the Pads screen).
 - tDrums has no layers to take back, so Shift+Backspace does nothing.
+- Ctrl+Y brings back the hits Backspace took back, newest first. Plain Y
+  is still redo, which works on whole changes like U's undo.
 - T still taps the tempo, B still turns the click on and off, O still
   exports and `/` still opens the help, beside the shared 0, 9 and ?.
 - 5 and 8 pick patterns, so the click stays on B, and there is no snap to
@@ -34,6 +36,7 @@ export const KEYS = keyMap({
     label: 'take back the last hit',
   },
   takeBackLayer: undefined,
+  bringBack: { label: 'bring back a hit' },
   clear: { label: 'clear row or pattern' },
   tempoDown: { label: 'tempo down (Shift: 5)' },
   tempoUp: { label: 'tempo up (Shift: 5)' },

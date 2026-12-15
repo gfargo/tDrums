@@ -624,3 +624,64 @@ test('an undo budget of 0 turns hit-by-hit undo off', (t) => {
   })
   t.deepEqual(machine.undoHit(), { result: 'off' })
 })
+
+test('bringBackHit puts taken-back hits back, the last taken first', (t) => {
+  const { machine, time } = setup(withPattern({ [KICK]: 'o.......' }))
+  machine.toggleRecord()
+  time.advance(0.03)
+  machine.padDown(KICK, true)
+  time.advance(0.25)
+  machine.padDown(SNARE)
+  machine.undoHit()
+  machine.undoHit()
+  t.is(getStep(machine.currentPattern, KICK, 0), 1)
+  t.is(getStep(machine.currentPattern, SNARE, 2), 0)
+  t.deepEqual(machine.bringBackHit(), { result: 'brought', track: KICK })
+  t.is(getStep(machine.currentPattern, KICK, 0), 3)
+  t.is(getStep(machine.currentPattern, SNARE, 2), 0)
+  t.deepEqual(machine.bringBackHit(), { result: 'brought', track: SNARE })
+  t.is(getStep(machine.currentPattern, SNARE, 2), 2)
+  t.deepEqual(machine.bringBackHit(), { result: 'nothing' })
+  // U undoes a bring-back like any other change.
+  machine.undo()
+  t.is(getStep(machine.currentPattern, SNARE, 2), 0)
+})
+
+test('a recorded hit after taking back leaves nothing to bring back', (t) => {
+  const { machine, time } = setup(withPattern({}))
+  machine.toggleRecord()
+  time.advance(0.03)
+  machine.padDown(KICK)
+  machine.undoHit()
+  time.advance(0.25)
+  machine.padDown(SNARE)
+  t.deepEqual(machine.bringBackHit(), { result: 'nothing' })
+  t.is(getStep(machine.currentPattern, KICK, 0), 0)
+})
+
+test('a step changed since its hit was taken back keeps the change', (t) => {
+  const { machine, time } = setup(withPattern({}))
+  machine.toggleRecord()
+  time.advance(0.03)
+  machine.padDown(KICK)
+  time.advance(0.25)
+  machine.padDown(SNARE)
+  machine.undoHit()
+  machine.undoHit()
+  machine.toggleStep(SNARE, 2)
+  const snare = getStep(machine.currentPattern, SNARE, 2)
+  t.deepEqual(machine.bringBackHit(), { result: 'brought', track: KICK })
+  t.deepEqual(machine.bringBackHit(), { result: 'nothing' })
+  t.is(getStep(machine.currentPattern, SNARE, 2), snare)
+})
+
+test('with an undo budget of 0 there is nothing to bring back', (t) => {
+  const time = new FakeTime()
+  const machine = new DrumMachine({
+    output: new RecordingOutput(time.clock, 0),
+    bank: createBank(),
+    timers: time.timers,
+    undoHits: 0,
+  })
+  t.deepEqual(machine.bringBackHit(), { result: 'off' })
+})

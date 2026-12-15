@@ -546,6 +546,11 @@ export class Controls {
         break
       }
 
+      case 'bringBack': {
+        this.bringBackHit()
+        break
+      }
+
       case 'clear': {
         this.clear()
         break
@@ -715,6 +720,22 @@ export class Controls {
       machine.showMessage(
         'No recorded hits to take back (U undoes the last change)'
       )
+    }
+  }
+
+  /**
+  Ctrl+Y: bring back the last hit Backspace took back, or redo as usual when
+  hit-by-hit undo is off.
+  */
+  private bringBackHit(): void {
+    const { machine } = this
+    const brought = machine.bringBackHit()
+    if (brought.result === 'brought') {
+      machine.showMessage(`Brought back a ${PADS[brought.track]!.name} hit`)
+    } else if (brought.result === 'off') {
+      machine.redo()
+    } else {
+      machine.showMessage('Nothing to bring back')
     }
   }
 
