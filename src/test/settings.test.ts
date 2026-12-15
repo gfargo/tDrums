@@ -1,8 +1,12 @@
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import process from 'node:process'
+import { fileURLToPath } from 'node:url'
 import test from 'ava'
-import { createBank, defaultBankPath } from '../bank.js'
+import { createBank, defaultBankPath, saveBank } from '../bank.js'
+import { isEmpty } from '../sequencer/pattern.js'
 import {
   DEFAULT_OPTIONS,
   defaultSettingsPath,
@@ -156,6 +160,78 @@ test('tempo, swing and kit set how a new bank starts', (t) => {
   t.is(bank.kit, 'Dusty')
   // No settings leave the bank as it was.
   t.deepEqual(withNewBankSettings(createBank(), {}), createBank())
+})
+
+test('length sets the empty pattern of a new bank, and only that', (t) => {
+  const { file, done } = withFile(JSON.stringify({ length: 32 }))
+  const { settings, problems } = readSettings(file)
+  done()
+  t.deepEqual(problems, [])
+  const fresh = createBank()
+  const bank = withNewBankSettings(fresh, settings)
+  const empty = fresh.patterns.findIndex((pattern) => isEmpty(pattern))
+  t.not(empty, -1)
+  t.is(bank.patterns[empty]!.length, 32)
+  t.deepEqual(bank.patterns[empty]!.tracks, fresh.patterns[empty]!.tracks)
+  // The starter patterns keep their own lengths.
+  t.deepEqual(
+    bank.patterns.toSpliced(empty, 1),
+    fresh.patterns.toSpliced(empty, 1)
+  )
+})
+
+test('length only changes a bank that is new', (t) => {
+  const bin = path.join(
+    path.dirname(fileURLToPath(import.meta.url)),
+    '..',
+    'bin.js'
+  )
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-length-'))
+  t.teardown(() => {
+    fs.rmSync(folder, { recursive: true, force: true })
+  })
+  const existing = path.join(folder, 'existing.json')
+  saveBank(existing, createBank())
+  // The size of a WAV of the empty pattern, slot 8, which grows with its
+  // length.
+  const exported = (bank: string, settings?: string) => {
+    const home = fs.mkdtempSync(path.join(folder, 'home-'))
+    if (settings !== undefined) {
+      fs.mkdirSync(path.join(home, 'tdrums'))
+      fs.writeFileSync(path.join(home, 'tdrums', 'settings.json'), settings)
+    }
+
+    const file = path.join(home, 'out.wav')
+    const result = spawnSync(
+      process.execPath,
+      [bin, 'export', file, '--pattern', '8', '--bank', bank],
+      {
+        encoding: 'utf8',
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        env: { ...process.env, XDG_CONFIG_HOME: home },
+      }
+    )
+    t.is(result.status, 0, result.stderr)
+    t.is(result.stderr, '')
+    return fs.statSync(file).size
+  }
+
+  const length = JSON.stringify({ length: 32 })
+  const usual = exported(path.join(folder, 'plain.json'))
+  t.true(exported(path.join(folder, 'new.json'), length) > usual)
+  t.is(exported(existing, length), usual)
+})
+
+test('a length that is not one of the pattern lengths is skipped', (t) => {
+  for (const length of [10, 0, 128, 16.5]) {
+    const { file, done } = withFile(JSON.stringify({ length }))
+    const { settings, problems } = readSettings(file)
+    done()
+    t.deepEqual(settings, {})
+    t.deepEqual(problems, [
+      `"length" in ${file} needs a number of steps: 8, 12, 16, 24, 32, 48, 64, so it was skipped`,
+    ])
+  }
 })
 
 test('a tempo, swing or kit that is not right is skipped', (t) => {

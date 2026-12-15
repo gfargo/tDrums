@@ -115,7 +115,8 @@ const cli = meow(
     Defaults for --output, --stream, --player, --latency, --count-in, --undo,
     --view and --samples can be kept in ${defaultSettingsPath()}
     as JSON, e.g. {"output": "sox", "latency": 0.06, "samples": "~/drums"}.
-    Flags typed on the command line win over the file.
+    Flags typed on the command line win over the file. "length" (8 to 64
+    steps) sets how long a new bank's empty pattern is.
 
   Playing together
     Start tDrums, tPiano, tBand or tBass with --sync in separate terminals.
