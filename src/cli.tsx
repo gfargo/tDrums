@@ -295,12 +295,17 @@ const writeExport = (
   file: string,
   current: Bank,
   chain: Chain,
-  { replace = false, sounds = kitFor(current), name = 'tDrums song' } = {}
+  {
+    replace = false,
+    sounds,
+    name = 'tDrums song',
+  }: { replace?: boolean; sounds?: SoundSet; name?: string } = {}
 ) => {
+  // MIDI holds no sounds: they're only made for a WAV.
   const data =
     exportFormat(file) === 'mid'
       ? chainToMidi(current, chain, name)
-      : chainToWav(current, sounds, chain, loopReady)
+      : chainToWav(current, sounds ?? kitFor(current), chain, loopReady)
   fs.writeFileSync(file, data, { flag: replace ? 'w' : 'wx' })
 }
 
@@ -360,16 +365,17 @@ if (cli.input[0] === 'export') {
     fail(`${tooLong}. Use fewer --loops, or write a .mid file.`)
   }
 
-  const sounds = soundsFor(bank)
-  // MIDI holds no sounds, so a sample that can't be loaded doesn't matter.
-  if (exportFormat(file) === 'wav' && sounds.problems.length > 0) {
+  // MIDI holds no sounds, so they aren't made, and a sample that can't be
+  // loaded doesn't matter.
+  const sounds = exportFormat(file) === 'wav' ? soundsFor(bank) : undefined
+  if (sounds && sounds.problems.length > 0) {
     console.error(sampleProblemText(sounds.problems))
   }
 
   try {
     writeExport(file, bank, what.chain, {
       replace: cli.flags.force,
-      sounds: sounds.set,
+      sounds: sounds?.set,
       name: what.name,
     })
   } catch (error) {

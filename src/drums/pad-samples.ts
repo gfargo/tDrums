@@ -4,10 +4,11 @@ import { PADS, type PadId } from './pads.js'
 import { loadSample, type PadSettings, type SoundSet } from './sounds.js'
 
 /**
-How many files, sounds or reasons they can't be used, are kept in memory.
-Pads keep their own sounds; this only makes stepping back and forth quick.
+How many files, sounds or reasons they can't be used, are kept in memory:
+one for each pad, so a whole set on the pads is read once. Pads keep their
+own sounds; this only makes stepping back and forth quick.
 */
-export const SAMPLE_CACHE_SIZE = 8
+export const SAMPLE_CACHE_SIZE = PADS.length
 
 const cache = new Map<
   string,
