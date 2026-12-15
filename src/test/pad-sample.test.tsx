@@ -207,6 +207,21 @@ test('only the last few files stay in memory', (t) => {
   t.not(loadPadSample(first), sound)
 })
 
+test('a sample on every pad stays in memory, so a set is read once', (t) => {
+  const { write } = sampleFolder(t)
+  const pads = { ...createBank().pads }
+  for (const [index, pad] of PADS.entries()) {
+    pads[pad.id] = { ...pads[pad.id], sample: write(`${index}.wav`, 100) }
+  }
+
+  const kit = kitSounds(KITS[0]!)
+  const first = withPadSamples(kit, pads).set.sounds
+  const again = withPadSamples(kit, pads).set.sounds
+  for (const pad of PADS) {
+    t.is(again[pad.id], first[pad.id], pad.name)
+  }
+})
+
 test('the bank keeps a pad sample and reads it back', (t) => {
   const { directory, write } = sampleFolder(t)
   const file = write('kick.wav', 100)

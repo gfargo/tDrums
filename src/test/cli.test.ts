@@ -3,9 +3,10 @@ import os from 'node:os'
 import { spawnSync } from 'node:child_process'
 import process from 'node:process'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import test from 'ava'
 import { launchProblem } from '@gfargo/tsoundkit/launch'
+import { encodeWav } from '@gfargo/tsoundkit/wav'
 import { createBank, saveBank } from '../bank.js'
 import { LAUNCH } from '../flags.js'
 
@@ -164,6 +165,61 @@ test('a .mid export says nothing about samples, as MIDI has no sounds', (t) => {
   const wav = exported('beat.wav')
   t.is(wav.status, 0, wav.stderr)
   t.regex(wav.stderr, /Using the kit's sound for Hat \(gone\.wav/v)
+})
+
+test('a .mid export reads no samples, as MIDI has no sounds', (t) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-cli-test-'))
+  t.teardown(() => {
+    fs.rmSync(folder, { recursive: true, force: true })
+  })
+  const sample = path.join(folder, 'kick.wav')
+  fs.writeFileSync(
+    sample,
+    encodeWav(new Float32Array(100).fill(0.5), 22_050, 1)
+  )
+  const bank = createBank()
+  const bankFile = path.join(folder, 'bank.json')
+  saveBank(bankFile, {
+    ...bank,
+    pads: { ...bank.pads, kick: { ...bank.pads.kick, sample } },
+  })
+  // Counts the WAV files read, and writes the count down on the way out.
+  const counter = path.join(folder, 'count.mjs')
+  fs.writeFileSync(
+    counter,
+    `import fs from 'node:fs'
+const read = fs.readFileSync
+let reads = 0
+fs.readFileSync = (file, ...rest) => {
+  if (String(file).endsWith('.wav')) reads++
+  return read(file, ...rest)
+}
+process.on('exit', () => {
+  const file = process.argv[process.argv.indexOf('export') + 1]
+  fs.writeFileSync(file + '.reads', String(reads))
+})
+`
+  )
+  const reads = (name: string) => {
+    const result = spawnSync(
+      process.execPath,
+      [
+        '--import',
+        pathToFileURL(counter).href,
+        bin,
+        'export',
+        path.join(folder, name),
+        '--bank',
+        bankFile,
+      ],
+      { encoding: 'utf8' }
+    )
+    t.is(result.status, 0, result.stderr)
+    return Number(fs.readFileSync(path.join(folder, `${name}.reads`), 'utf8'))
+  }
+
+  t.is(reads('beat.mid'), 0)
+  t.is(reads('beat.wav'), 1)
 })
 
 test('--song without export says where it goes', (t) => {
