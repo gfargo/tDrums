@@ -1456,7 +1456,7 @@ export class DrumMachine {
     this.waitTimer = undefined
     const first = this.transport.firstStepTime
     const wait: BarWait | undefined =
-      this.link && first !== undefined
+      first !== undefined && this.link
         ? {
             // Grid times are when a sound is heard.
             startsAt: first + this.gridShift(),
@@ -1476,8 +1476,7 @@ export class DrumMachine {
 
     const shown = this.state.barWait
     if (
-      shown === undefined ||
-      shown.tempo !== wait.tempo ||
+      shown?.tempo !== wait.tempo ||
       Math.abs(shown.startsAt - wait.startsAt) > 0.001 ||
       beatsUntil(shown.startsAt, shown.now, shown.tempo) !== beats
     ) {

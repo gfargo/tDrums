@@ -167,17 +167,16 @@ const firstKick = (output: RecordingOutput, link: FakeLink) =>
 /**
 What the header says about playing, in a window `width` columns wide.
 */
-const playLabel = (machine: DrumMachine, width = 200) =>
-  showWait(
-    fitParts(
-      headerParts(machine.getState(), {
-        estimated: false,
-        soundText: 'sound: test',
-      }),
-      width
-    ),
+const playLabel = (machine: DrumMachine, width = 200) => {
+  const parts = fitParts(
+    headerParts(machine.getState(), {
+      estimated: false,
+      soundText: 'sound: test',
+    }),
     width
-  )[1]!.text
+  )
+  return showWait(parts, width)[1]!.text
+}
 
 const delay = async (ms: number) =>
   new Promise((resolve) => {
