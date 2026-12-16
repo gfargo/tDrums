@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0](https://github.com/gfargo/tDrums/compare/v0.17.0...v0.18.0) (2026-12-16)
+
+
+### 🌟 New Features
+
+* use tSoundKit's shared sample set picker ([148a636](https://github.com/gfargo/tDrums/commit/148a63689cd9e1eaa9802ff30e29cd212ff61448))
+
 ## [0.17.0](https://github.com/gfargo/tDrums/compare/v0.16.0...v0.17.0) (2026-12-16)
 
 
