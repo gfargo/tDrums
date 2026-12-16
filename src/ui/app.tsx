@@ -102,17 +102,8 @@ export default function App({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [machine]
   )
-  const {
-    view,
-    cursor,
-    parameter,
-    showHelp,
-    mode,
-    samples,
-    unusable,
-    sets,
-    setIndex,
-  } = useSyncExternalStore(controls.subscribe, controls.getState)
+  const { view, cursor, parameter, showHelp, mode, samples, unusable, sets } =
+    useSyncExternalStore(controls.subscribe, controls.getState)
   const { columns, rows } = useWindowSize()
 
   useEffect(
@@ -249,8 +240,7 @@ export default function App({
     case 'sounds': {
       main = sets ? (
         <SampleSets
-          sets={sets}
-          selected={setIndex}
+          state={sets}
           width={inner}
           height={height - (compact ? 5 : 9)}
         />
@@ -287,7 +277,7 @@ export default function App({
     syncText: state.sync,
   }
   const footer = footerText({
-    keys: sets ? (sets.length > 0 ? 'sets' : 'noSets') : view,
+    keys: sets ? (sets.sets.length > 0 ? 'sets' : 'noSets') : view,
     inner,
     helpPages: showHelp ? helpLayout(help).pages.length : undefined,
   })
