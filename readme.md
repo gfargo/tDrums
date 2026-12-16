@@ -274,7 +274,7 @@ tdrums --sync     # in one terminal
 tpiano --sync     # in another
 ```
 
-The first app you start leads and the others follow its tempo. Pressing `Space` waits for the next bar of the shared beat, so your pattern (and any count-in before a recording) starts on a bar line with the others. A tempo change in any app, from `-`, `=` or tap tempo, reaches all of them, and tDrums keeps every bar on the shared beat while it plays. When the leading app quits, another takes over at the same tempo.
+The first app you start leads and the others follow its tempo. Pressing `Space` waits for the next bar of the shared beat, so your pattern (and any count-in before a recording) starts on a bar line with the others. Until then the header counts down the beats, such as "starts on the next bar, in 3 beats" (shorter in a narrow window), where it would say "▶ playing". A tempo change in any app, from `-`, `=` or tap tempo, reaches all of them, and tDrums keeps every bar on the shared beat while it plays. When the leading app quits, another takes over at the same tempo.
 
 The line at the bottom shows how it stands, such as `Sync: leading (tdrums, tpiano)` or `Sync: following tband`, whenever there's no other message. If tDrums can't reach the other apps, it says so and plays on its own. The apps link on the same computer, for the same user.
 

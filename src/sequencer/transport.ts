@@ -115,6 +115,19 @@ export class Transport {
   }
 
   /**
+  When the first step is due, while playing: where `start` or `realign` put
+  it until it's handed out, then the time it went out with. Undefined once
+  it's forgotten, or if a stall skipped it.
+  */
+  get firstStepTime(): number | undefined {
+    if (!this.playing) {
+      return undefined
+    }
+
+    return this.nextIndex === 0 ? this.nextTime : this.history.get(0)
+  }
+
+  /**
   How late a transport step is played for swing, in seconds.
   */
   swingOffset(index: number): number {
