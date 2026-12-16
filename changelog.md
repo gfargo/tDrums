@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.17.0](https://github.com/gfargo/tDrums/compare/v0.16.0...v0.17.0) (2026-12-16)
+
+
+### 🌟 New Features
+
+* count down the beats while play waits for the next bar ([1836ebd](https://github.com/gfargo/tDrums/commit/1836ebdec772f22837886aed440fbefef244755a))
+* count down the beats while play waits for the next bar ([5998319](https://github.com/gfargo/tDrums/commit/59983190912a613931f973b92856983b1108759e))
+
+
+### 🎨 Styles
+
+* satisfy xo ([e56f7dd](https://github.com/gfargo/tDrums/commit/e56f7dd82c6eda8560b13d5e0f9184db6e2d0d4a))
+
 ## [0.16.0](https://github.com/gfargo/tDrums/compare/v0.15.0...v0.16.0) (2026-12-15)
 
 
