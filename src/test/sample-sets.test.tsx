@@ -7,30 +7,32 @@ import { fileURLToPath } from 'node:url'
 import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
+import { SHARED_KEYS } from '@gfargo/tsoundkit/keymap'
 import type { KeyPress } from '@gfargo/tsoundkit/keys'
+import {
+  listSampleSets,
+  loadSetPreview,
+  type SampleSetInfo,
+  type SetPickerState,
+} from '@gfargo/tsoundkit/sample-sets'
 import { saveSliceSet, type SliceKind } from '@gfargo/tsoundkit/slices'
 import { createBank, loadBank, saveBank } from '../bank.js'
 import { PADS } from '../drums/pads.js'
 import {
   findSliceSet,
-  NO_SETS_TEXT,
   padRange,
   padsWithSet,
-  PREVIEW_SECONDS,
-  previewClip,
   setLoadedText,
   sliceSetFiles,
-  sliceSets,
 } from '../drums/slice-sets.js'
-import { loadPadSample } from '../drums/pad-samples.js'
 import { MAX_SAMPLE_SECONDS } from '../drums/sounds.js'
 import { SYNTH_RATE } from '../drums/synth.js'
 import { DrumMachine } from '../machine.js'
 import App from '../ui/app.js'
 import { Controls } from '../ui/controls.js'
 import { HELP_SECTIONS } from '../ui/help.js'
-import { padKeysProblem } from '../ui/keys.js'
-import SampleSets, { setLines, setsNote, setWindow } from '../ui/sample-sets.js'
+import { APP_KEYS, KEYS, padKeysProblem, sharedAction } from '../ui/keys.js'
+import SampleSets, { setsNote } from '../ui/sample-sets.js'
 import { FakeTime, RecordingOutput } from './helpers.js'
 
 const bin = path.join(
@@ -45,6 +47,17 @@ const delay = async (ms: number) =>
   new Promise((resolve) => {
     setTimeout(resolve, ms)
   })
+
+/**
+Wait until `done` holds, as a preview is read in the background.
+*/
+const until = async (done: () => boolean, ms = 20_000) => {
+  const end = Date.now() + ms
+  while (!done() && Date.now() < end) {
+    // eslint-disable-next-line no-await-in-loop -- polling
+    await delay(5)
+  }
+}
 
 const press = (char: string, change: Partial<KeyPress> = {}): KeyPress => ({
   char,
@@ -113,17 +126,18 @@ const makeMachine = (bank = createBank()) => {
   return { time, output, machine }
 }
 
-test('sets of hits are listed before instruments, each newest first', (t) => {
+test('` lists sets of hits before instruments, each newest first', (t) => {
   const { directory, save } = slicesFolder(t)
-  t.deepEqual(sliceSets(directory), [])
-  t.deepEqual(sliceSets(path.join(directory, 'nowhere')), [])
   save('old-loop', 4)
   save('hum', 3, 'instrument')
   save('new-loop', 8, 'hits')
   fs.mkdirSync(path.join(directory, 'not-a-set'))
-  const sets = sliceSets(directory)
+  const { controls } = controlsFor(directory)
+  controls.handle(press('`'))
   t.deepEqual(
-    sets.map((set) => [set.name, set.slices, set.kind]),
+    controls
+      .getState()
+      .sets?.sets.map((set) => [set.name, set.slices, set.kind]),
     [
       ['new-loop', 8, 'hits'],
       ['old-loop', 4, 'hits'],
@@ -136,7 +150,7 @@ test('a set is found by its folder name, in any case, or as tSampler names it', 
   const { directory, save } = slicesFolder(t)
   save('drum-loop', 2)
   save('Drum-Loop', 2)
-  const sets = sliceSets(directory)
+  const sets = listSampleSets(directory)
   t.is(findSliceSet('drum-loop', sets)?.name, 'drum-loop')
   // The second save of the same name went in drum-loop-2.
   t.is(findSliceSet('drum-loop-2', sets)?.name, 'drum-loop-2')
@@ -346,79 +360,63 @@ test('a loaded set is saved with the bank and comes back with it', (t) => {
   t.deepEqual(again.machine.getState().missingSamples, new Set())
 })
 
-const controlsFor = (
-  directory: string,
-  view: 'pads' | 'sounds' = 'pads',
-  later?: (callback: () => void) => void
-) => {
+const controlsFor = (directory: string, view: 'pads' | 'sounds' = 'pads') => {
   const made = makeMachine()
   const controls = new Controls({
     machine: made.machine,
     initialView: view,
     slicesFolder: directory,
-    later,
   })
-  return { ...made, controls }
-}
-
-/**
-Controls whose previews wait until `run`, as they would for the next tick.
-*/
-const deferredControls = (directory: string) => {
-  const waiting: Array<() => void> = []
-  const made = controlsFor(directory, 'pads', (callback) => {
-    waiting.push(callback)
-  })
-  const run = () => {
-    for (const callback of waiting.splice(0)) {
-      callback()
-    }
-  }
-
   const previews = () =>
     made.output.played.filter((hit) => hit.id === 'set-preview')
-  return { ...made, run, previews }
+  return { ...made, controls, previews }
 }
 
-test('` opens the list of sets on the Sounds screen, and Enter loads the one picked', (t) => {
+test('` opens the picker on the Sounds screen, and Enter loads the marked set', (t) => {
   const { directory, save } = slicesFolder(t)
   save('older', 2)
   const newer = save('newer', 4)
   const { machine, controls } = controlsFor(directory)
   controls.handle(press('`'))
-  const state = controls.getState()
-  t.is(state.view, 'sounds')
+  const { view, sets } = controls.getState()
+  t.is(view, 'sounds')
   t.deepEqual(
-    state.sets?.map((set) => set.name),
+    sets?.sets.map((set) => set.name),
     ['newer', 'older']
   )
-  t.is(state.setIndex, 0)
+  t.is(sets?.index, 0)
   controls.handle(named('down'))
   controls.handle(named('down'))
-  t.is(controls.getState().setIndex, 1)
+  t.is(controls.getState().sets?.index, 1)
   controls.handle(named('up'))
   controls.handle(named('up'))
-  t.is(controls.getState().setIndex, 0)
+  t.is(controls.getState().sets?.index, 0)
   controls.handle(named('return'))
   t.is(controls.getState().sets, undefined)
   // The sample column is picked, so the pads' new samples show.
   t.is(controls.getState().parameter, 'sample')
   t.is(machine.bank.pads.rim.sample, path.join(newer.folder, '04.wav'))
   t.is(machine.getState().message, 'Loaded newer onto 4 pads')
-  // Enter didn't arm recording while the list was open.
+  // Enter didn't arm recording while the picker was open.
   t.false(machine.getState().recording)
   controls.handle(press('u'))
   t.is(machine.bank.pads.kick.sample, undefined)
 })
 
-test('Esc or ` closes the list without loading anything', (t) => {
+test('` is the shared key for the sample sets', (t) => {
+  t.is(sharedAction(press('`')), 'sampleSets')
+  t.deepEqual(KEYS.sampleSets?.keys, SHARED_KEYS.sampleSets.keys)
+  t.false('sets' in APP_KEYS)
+})
+
+test('Esc or ` closes the picker without loading anything', (t) => {
   const { directory, save } = slicesFolder(t)
   save('loop', 2)
   const { machine, controls } = controlsFor(directory, 'sounds')
   controls.handle(press('`'))
   controls.handle(named('escape'))
   t.is(controls.getState().sets, undefined)
-  controls.handle(press('`', { shift: true }))
+  controls.handle(press('`'))
   t.not(controls.getState().sets, undefined)
   controls.handle(press('`'))
   t.is(controls.getState().sets, undefined)
@@ -426,7 +424,7 @@ test('Esc or ` closes the list without loading anything', (t) => {
   t.false(machine.getState().canUndo)
 })
 
-test('while the list is open, other keys wait, but the pads and Space still play', (t) => {
+test('while the picker is open, other keys wait, but the pads and Space still play', (t) => {
   const { directory, save } = slicesFolder(t)
   save('loop', 2)
   const { machine, controls, output } = controlsFor(directory)
@@ -447,148 +445,147 @@ test('while the list is open, other keys wait, but the pads and Space still play
   t.true(machine.getState().playing)
 })
 
-test('with no sets saved, the list says how to make one and Enter does nothing', async (t) => {
+const pickerState = (
+  sets: SampleSetInfo[],
+  change: Partial<SetPickerState> = {}
+): SetPickerState => ({
+  sets,
+  index: 0,
+  directory: '/s',
+  problems: {},
+  ...change,
+})
+
+const info = (
+  name: string,
+  slices: number,
+  kind: SliceKind = 'hits'
+): SampleSetInfo => ({
+  name,
+  folder: `/s/${name}`,
+  slices,
+  kind,
+  modified: new Date(),
+  roots: [],
+})
+
+test('with no sets saved, the picker says how to make one and Enter closes it', async (t) => {
   const { directory } = slicesFolder(t)
   const { machine, controls } = controlsFor(directory)
   controls.handle(press('`'))
-  t.deepEqual(controls.getState().sets, [])
+  t.deepEqual(controls.getState().sets?.sets, [])
   controls.handle(named('return'))
-  t.deepEqual(controls.getState().sets, [])
+  t.is(controls.getState().sets, undefined)
   t.false(machine.getState().canUndo)
   const app = render(
-    <SampleSets sets={[]} selected={0} width={78} height={20} />
+    <SampleSets state={pickerState([], { directory })} width={78} height={20} />
   )
   await delay(10)
-  t.true((app.lastFrame() ?? '').includes('tSampler'))
+  const frame = app.lastFrame() ?? ''
+  t.true(frame.includes('Load a sample set onto the pads'))
+  t.true(frame.includes('tSampler'))
   app.unmount()
-  t.true(NO_SETS_TEXT.includes('tSampler'))
 })
 
-test('a set that has gone since the list opened says so and drops out', (t) => {
+test('a set that has gone since the picker opened is marked, and the picker stays open', (t) => {
   const { directory, save } = slicesFolder(t)
   save('loop', 2)
   const gone = save('gone', 2)
   const { machine, controls } = controlsFor(directory)
   controls.handle(press('`'))
-  t.is(controls.getState().sets?.[0]?.name, 'gone')
+  t.is(controls.getState().sets?.sets[0]?.name, 'gone')
   fs.rmSync(gone.folder, { recursive: true })
   controls.handle(named('return'))
-  t.is(machine.getState().message, "Can't load gone: not a slice set")
-  t.deepEqual(
-    controls.getState().sets?.map((set) => set.name),
-    ['loop']
-  )
+  t.deepEqual(controls.getState().sets?.problems, {
+    gone: 'not a slice set',
+  })
   t.is(machine.bank.pads.kick.sample, undefined)
+  t.false(machine.getState().canUndo)
+  // Another set still loads.
+  controls.handle(named('down'))
+  controls.handle(named('return'))
+  t.is(controls.getState().sets, undefined)
+  t.is(machine.getState().message, 'Loaded loop onto 2 pads')
 })
 
-test('each set shows its slices, its kind and the pads it fills, as room allows', (t) => {
-  const sets = [
-    {
-      name: 'drum-loop',
-      folder: '/s/drum-loop',
-      slices: 8,
-      kind: 'hits' as const,
-      modified: new Date(),
-    },
-    {
-      name: 'a-very-long-name-for-a-hum-set',
-      folder: '/s/hum',
-      slices: 1,
-      kind: 'instrument' as const,
-      modified: new Date(),
-    },
-  ]
-  const wide = setLines(sets, 90)
-  t.regex(wide[0]!, /^drum-loop +8 slices {2}hits {8}Kick to Mid tom$/v)
-  t.regex(
-    wide[1]!,
-    /^a-very-long-name-for-a-… {2}1 slice {3}instrument {2}Kick$/v
-  )
-  const narrow = setLines(sets, 42)
-  for (const line of narrow) {
-    t.true(line.length <= 40, line)
-  }
-
-  t.true(narrow[0]!.includes('8 slices'))
+test('a set with no slice a pad can use is marked, and the pads keep their sounds', (t) => {
+  const { directory, save } = slicesFolder(t)
+  const { folder } = save('broken', 2)
+  fs.writeFileSync(path.join(folder, '01.wav'), 'not a wav')
+  fs.writeFileSync(path.join(folder, '02.wav'), 'not a wav')
+  const { machine, controls } = controlsFor(directory)
+  controls.handle(press('`'))
+  controls.handle(named('return'))
+  t.not(controls.getState().sets, undefined)
+  t.deepEqual(controls.getState().sets?.problems, {
+    broken: 'no slice could be used',
+  })
+  t.is(machine.bank.pads.kick.sample, undefined)
+  t.false(machine.getState().canUndo)
 })
 
-test('the list keeps the picked set in sight', (t) => {
-  t.deepEqual(setWindow(3, 2, 10), { start: 0, end: 3 })
-  t.deepEqual(setWindow(30, 0, 10), { start: 0, end: 10 })
-  t.deepEqual(setWindow(30, 15, 10), { start: 10, end: 20 })
-  t.deepEqual(setWindow(30, 29, 10), { start: 20, end: 30 })
-})
-
-test('moving to a set plays its first slice once; opening the list plays nothing', async (t) => {
+test('moving to a set plays its first slice as recorded; opening the picker plays nothing', async (t) => {
   const { directory, save } = slicesFolder(t)
   const older = save('older', 3)
   save('newer', 2)
-  const { controls, output, run, previews } = deferredControls(directory)
+  const { controls, output, previews } = controlsFor(directory)
   controls.handle(press('`'))
-  run()
-  t.deepEqual(previews(), [])
   // Up at the top doesn't move, so nothing plays.
   controls.handle(named('up'))
-  run()
+  await delay(50)
   t.deepEqual(previews(), [])
   controls.handle(named('down'))
-  // Read after the key, not while it's handled.
+  // Read in the background, not while the key is handled.
   t.deepEqual(previews(), [])
-  run()
+  await until(() => previews().length > 0)
   t.is(previews().length, 1)
   t.like(previews()[0]!.options, { gain: 0.7, chokeGroup: 'set-preview' })
   const sound = output.sounds.get('set-preview')!
+  // The first slice (100 frames at 22,050 Hz) at tDrums's rate.
   t.is(sound.length, sliceLength(0))
-  t.is(sound, loadPadSample(path.join(older.folder, '01.wav')))
+  // Not turned up: the pads play a set as it was recorded, and so does
+  // its preview.
+  t.deepEqual(
+    sound,
+    await loadSetPreview(older.folder, { sampleRate: SYNTH_RATE })
+  )
+  t.true(Math.max(...sound) <= 0.5)
   // Down at the bottom doesn't move either.
   controls.handle(named('down'))
-  run()
+  await delay(50)
   t.is(previews().length, 1)
-
-  // Without a stand-in, the preview comes on the next tick.
-  const real = controlsFor(directory)
-  real.controls.handle(press('`'))
-  real.controls.handle(named('down'))
-  t.false(real.output.played.some((hit) => hit.id === 'set-preview'))
-  await delay(10)
-  t.true(real.output.played.some((hit) => hit.id === 'set-preview'))
 })
 
-test('the newest preview cuts off the one before, and a set passed over stays quiet', (t) => {
+test('the newest preview cuts off the one before, and a set passed over stays quiet', async (t) => {
   const { directory, save } = slicesFolder(t)
-  const third = save('third', 2)
-  const second = save('second', 2)
+  save('third', 4)
+  save('second', 2)
   save('first', 2)
-  const { controls, output, run, previews } = deferredControls(directory)
+  const { controls, output, previews } = controlsFor(directory)
   controls.handle(press('`'))
   // Two moves before either is read: only the set landed on plays.
   controls.handle(named('down'))
   controls.handle(named('down'))
-  run()
+  await until(() => previews().length > 0)
+  await delay(50)
   t.is(previews().length, 1)
-  t.is(
-    output.sounds.get('set-preview'),
-    loadPadSample(path.join(third.folder, '01.wav'))
-  )
+  t.is(output.sounds.get('set-preview')!.length, sliceLength(0))
+  t.is(controls.getState().sets?.sets[2]?.name, 'third')
   controls.handle(named('up'))
-  run()
+  await until(() => previews().length > 1)
   t.is(previews().length, 2)
-  t.is(
-    output.sounds.get('set-preview'),
-    loadPadSample(path.join(second.folder, '01.wav'))
-  )
   // Each plays in the same choke group, so it cuts off the one sounding.
   t.true(previews().every((hit) => hit.options.chokeGroup === 'set-preview'))
 })
 
-test('closing the list cuts off the preview, and one not yet read never plays', (t) => {
+test('closing the picker cuts off the preview, and one not yet read never plays', async (t) => {
   const { directory, save } = slicesFolder(t)
   save('older', 2)
   save('newer', 2)
-  const { controls, output, run, previews } = deferredControls(directory)
+  const { controls, output, previews } = controlsFor(directory)
   controls.handle(press('`'))
   controls.handle(named('down'))
-  run()
+  await until(() => previews().length > 0)
   t.is(previews().length, 1)
   controls.handle(named('escape'))
   t.is(output.choked.at(-1)?.group, 'set-preview')
@@ -597,54 +594,46 @@ test('closing the list cuts off the preview, and one not yet read never plays', 
   controls.handle(press('`'))
   controls.handle(named('down'))
   controls.handle(named('escape'))
-  run()
+  await delay(50)
   t.is(previews().length, 1)
 
-  // Loading a set closes the list too, and works as before.
+  // Loading a set stops the preview and closes the picker too.
   controls.handle(press('`'))
   controls.handle(named('down'))
   const choked = output.choked.length
   controls.handle(named('return'))
-  run()
+  await delay(50)
   t.is(previews().length, 1)
-  t.is(output.choked.length, choked + 1)
+  t.true(output.choked.length > choked)
+  t.is(output.choked.at(-1)?.group, 'set-preview')
   t.is(controls.getState().sets, undefined)
   t.is(controls.getState().parameter, 'sample')
 })
 
-test('a set that cannot be read stays quiet, without a message', (t) => {
+test('a set that cannot be heard is marked with why, without a message', async (t) => {
   const { directory, save } = slicesFolder(t)
   const broken = save('broken', 2)
   const gone = save('gone', 2)
   save('fine', 2)
-  const { machine, controls, run, previews } = deferredControls(directory)
+  const { machine, controls, previews } = controlsFor(directory)
   controls.handle(press('`'))
   fs.writeFileSync(path.join(broken.folder, '01.wav'), 'not a wav')
   fs.rmSync(gone.folder, { recursive: true })
   const { message } = machine.getState()
   controls.handle(named('down'))
-  t.notThrows(run)
+  await until(() => controls.getState().sets?.problems['gone'] !== undefined)
   controls.handle(named('down'))
-  t.notThrows(run)
+  await until(() => controls.getState().sets?.problems['broken'] !== undefined)
   t.deepEqual(previews(), [])
+  t.deepEqual(
+    Object.keys(controls.getState().sets?.problems ?? {}).toSorted(),
+    ['broken', 'gone']
+  )
   t.is(machine.getState().message, message)
-  t.is(controls.getState().setIndex, 2)
+  t.is(controls.getState().sets?.index, 2)
 })
 
-test('a preview is cut to two seconds and fades out', (t) => {
-  const short = new Float32Array(SYNTH_RATE).fill(0.5)
-  t.is(previewClip(short), short)
-  const long = new Float32Array(SYNTH_RATE * 5).fill(0.5)
-  const clip = previewClip(long)
-  t.is(clip.length, PREVIEW_SECONDS * SYNTH_RATE)
-  t.is(clip[0], 0.5)
-  t.is(clip.at(-1), 0)
-  t.true(clip.at(-100)! < 0.5)
-  // The set's own slice is left as it was.
-  t.is(long.at(-1), 0.5)
-})
-
-test('the app shows the list in place of the Sounds table, with its keys', async (t) => {
+test('the app shows the picker in place of the Sounds table, with its keys', async (t) => {
   const { directory, save } = slicesFolder(t)
   save('drum-loop', 8)
   save('hum', 3, 'instrument')
@@ -664,8 +653,10 @@ test('the app shows the list in place of the Sounds table, with its keys', async
   await delay(20)
   const frame = stdin.lastFrame() ?? ''
   t.true(frame.includes('Load a sample set onto the pads'))
-  t.regex(frame, /› drum-loop +8 slices +hits +Kick to Mid tom/v)
-  t.regex(frame, /hum +3 slices +instrument +Kick to Clap/v)
+  t.regex(frame, /› drum-loop +hits, 8 slices/v)
+  t.regex(frame, /hum +instrument, 3 slices/v)
+  // The pads the marked set fills, under the list.
+  t.true(frame.includes('(Kick to Mid tom); U undoes it.'))
   t.true(frame.includes('Enter load it'))
   t.false(frame.includes('level'))
   stdin.stdin.write('\r')
@@ -743,7 +734,7 @@ test('--slices with a name that is not a set lists the sets, or how to make one'
   t.is(none.status, 1)
   t.regex(
     none.stderr,
-    /There's no sample set called "loop"\. No sample sets yet/v
+    /There's no sample set called "loop"\. No sample sets saved in .+ yet\./v
   )
   t.regex(none.stderr, /tSampler/v)
   save('drum-loop', 2)
@@ -762,46 +753,43 @@ test('--help lists --slices', (t) => {
   t.regex(help.stdout, /` +load a sample set/v)
 })
 
-test('the pads column shows for every set or for none', (t) => {
-  const sets = [
-    {
-      name: 'snare',
-      folder: '/s/snare',
-      slices: 1,
-      kind: 'hits' as const,
-      modified: new Date(),
-    },
-    {
-      name: 'kitchen-pots-and-pans',
-      folder: '/s/pots',
-      slices: 12,
-      kind: 'hits' as const,
-      modified: new Date(),
-    },
-  ]
-  // Room for "Kick" but not "Kick to Cowbell": neither row shows its pads.
-  const lines = setLines(sets, 50)
-  t.false(lines[0]!.includes('Kick'), lines[0])
-  t.false(lines[1]!.includes('Kick'), lines[1])
-  const wide = setLines(sets, 78)
-  t.true(wide[0]!.endsWith('Kick'))
-  t.true(wide[1]!.endsWith('Kick to Cowbell'))
+test('the line under the list names the pads the marked set fills', (t) => {
+  t.is(
+    setsNote(info('drum-loop', 8), 90),
+    'Slice 1 goes on the kick, 2 on the snare and so on (Kick to Mid tom); U undoes it.'
+  )
+  t.is(
+    setsNote(info('pots', 40), 90),
+    `Slice 1 goes on the kick, 2 on the snare and so on (Kick to ${PADS.at(-1)!.name}); U undoes it.`
+  )
+  t.is(
+    setsNote(info('snare', 1), 90),
+    'Its one slice goes on the kick; U undoes it.'
+  )
+  t.is(
+    setsNote(undefined, 78),
+    'Slice 1 goes on the kick, 2 on the snare and so on; U undoes it.'
+  )
 })
 
 test('the line under the list shortens to fit, whole', (t) => {
-  t.is(
-    setsNote(78),
-    'Slice 1 goes on the kick, 2 on the snare and so on; U undoes it.'
-  )
-  for (const width of [58, 42, 30, 10]) {
-    t.true(setsNote(width).length <= width || width < 12, `${width}`)
-    t.true(setsNote(width).endsWith('U undoes it.'))
+  for (const set of [undefined, info('snare', 1), info('drum-loop', 8)]) {
+    for (const width of [78, 58, 42, 30, 10]) {
+      const note = setsNote(set, width)
+      t.true(note.length <= width || width < 12, `${width}: ${note}`)
+      t.true(note.endsWith('U undoes it.'))
+    }
   }
+
+  t.is(
+    setsNote(info('drum-loop', 8), 42),
+    'Fills Kick to Mid tom; U undoes it.'
+  )
 })
 
 test('with no sets, the how-to wraps at word ends', async (t) => {
   const app = render(
-    <SampleSets sets={[]} selected={0} width={42} height={14} />
+    <SampleSets state={pickerState([])} width={42} height={14} />
   )
   await delay(10)
   const lines = (app.lastFrame() ?? '').split('\n')
@@ -810,6 +798,6 @@ test('with no sets, the how-to wraps at word ends', async (t) => {
     t.false(line.startsWith(' '), line)
   }
 
-  t.true(lines.includes('come back.'))
+  t.true(lines.some((line) => line.endsWith('come back.')))
   app.unmount()
 })

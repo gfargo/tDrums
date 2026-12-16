@@ -23,7 +23,8 @@ tSoundKit's key map, with tDrums's own changes:
 - T still taps the tempo, B still turns the click on and off, O still
   exports and `/` still opens the help, beside the shared 0, 9 and ?.
 - 5 and 8 pick patterns, so the click stays on B, and there is no snap to
-  a grid: steps are always on it.
+  a grid, for new hits or for the loop: steps are always on it.
+- ` opens the sample sets, as in the other apps that play them.
 */
 export const KEYS = keyMap({
   record: { label: 'record what you play' },
@@ -46,10 +47,12 @@ export const KEYS = keyMap({
   },
   click: { keys: [{ char: 'b' }], label: 'click on / off' },
   quantize: undefined,
+  snapLoop: undefined,
   exportMidi: {
     keys: [{ char: '9', shift: false }, { char: 'o' }],
     label: 'export WAV and MIDI',
   },
+  sampleSets: { label: 'load a sample set' },
   help: {
     keys: [
       { char: '/', shift: true },
@@ -123,7 +126,6 @@ export const APP_KEYS: Record<string, ActionKeys> = {
   countIn: { keys: [{ char: 'i' }], label: 'count-in' },
   mute: { keys: [{ char: 'm' }], label: 'mute' },
   length: { keys: [{ char: 'l' }], label: 'pattern length' },
-  sets: { keys: [{ char: '`' }], label: 'load a sample set' },
   undo: { keys: [{ char: 'u', shift: false }], label: 'undo' },
   redo: { keys: [{ char: 'y' }], label: 'redo' },
 }

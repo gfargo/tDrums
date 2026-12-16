@@ -10,7 +10,9 @@ import {
   MAX_UNDO_STEPS,
   undoBudgetProblem,
 } from '@gfargo/tsoundkit/undo'
+import { listSampleSets, noSetsText } from '@gfargo/tsoundkit/sample-sets'
 import { updateSettings } from '@gfargo/tsoundkit/settings'
+import { slicesDirectory } from '@gfargo/tsoundkit/slices'
 import { joinSync } from '@gfargo/tsoundkit/sync'
 import meow from 'meow'
 import React from 'react'
@@ -29,11 +31,9 @@ import { setPadKeys } from './drums/pads.js'
 import { sampleProblemText, withPadSamples } from './drums/pad-samples.js'
 import {
   findSliceSet,
-  NO_SETS_TEXT,
   padsWithSet,
   setLoadedText,
   sliceSetFiles,
-  sliceSets,
 } from './drums/slice-sets.js'
 import { kitSounds, type SoundSet } from './drums/sounds.js'
 import {
@@ -222,11 +222,15 @@ if (cli.flags.pattern !== undefined) {
 The sample set `--slices` names, and its slice files.
 */
 const startSet = (name: string): { name: string; files: string[] } => {
-  const sets = sliceSets()
+  const directory = slicesDirectory()
+  // Sets of hits first, as the picker lists them.
+  const sets = listSampleSets(directory, { first: 'hits' })
   const found = findSliceSet(name, sets)
   if (found === undefined) {
     if (sets.length === 0) {
-      return fail(`There's no sample set called "${name}". ${NO_SETS_TEXT}`)
+      return fail(
+        `There's no sample set called "${name}". ${noSetsText(directory).join(' ')}`
+      )
     }
 
     const names = sets.slice(0, 10).map((set) => set.name)

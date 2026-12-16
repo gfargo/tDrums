@@ -4,6 +4,11 @@ import type { Key } from 'ink'
 import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
 import type { SharedAction } from '@gfargo/tsoundkit/keymap'
 import { normalizeKey, type KeyPress } from '@gfargo/tsoundkit/keys'
+import {
+  SetPicker,
+  type SampleSetInfo,
+  type SetPickerState,
+} from '@gfargo/tsoundkit/sample-sets'
 import { PATTERN_SLOTS } from '../bank.js'
 import {
   listWavs,
@@ -11,12 +16,8 @@ import {
   unusableReason,
 } from '../drums/pad-samples.js'
 import { PADS, trackForKey } from '../drums/pads.js'
-import {
-  setPreview,
-  sliceSetFiles,
-  sliceSets,
-  type SliceSetEntry,
-} from '../drums/slice-sets.js'
+import { sliceSetFiles } from '../drums/slice-sets.js'
+import { SYNTH_RATE } from '../drums/synth.js'
 import type { DrumMachine } from '../machine.js'
 import { STEPS_PER_BEAT } from '../sequencer/pattern.js'
 import {
@@ -48,14 +49,10 @@ export type ControlsState = {
   */
   readonly unusable: ReadonlySet<string>
   /**
-  The saved sample sets while the list to load one from is open, or
-  undefined when it is closed.
+  The sample set picker (tSoundKit's) while it's open, or undefined when
+  it is closed.
   */
-  readonly sets: readonly SliceSetEntry[] | undefined
-  /**
-  The set picked in that list.
-  */
-  readonly setIndex: number
+  readonly sets: SetPickerState | undefined
 }
 
 export type ControlsOptions = {
@@ -80,11 +77,6 @@ export type ControlsOptions = {
   slices folder.
   */
   readonly slicesFolder?: string
-  /**
-  Runs a callback once the key being handled is done. Defaults to
-  setImmediate; tests can run it at once.
-  */
-  readonly later?: (callback: () => void) => void
 }
 
 // Held keys that should keep going.
@@ -104,13 +96,9 @@ export class Controls {
   private exporting = false
   private readonly onSuspend: (() => void) | undefined
   private readonly sampleFolder: string
-  private readonly slicesFolder: string | undefined
   private readonly tracker: KeyTracker
   private readonly accents = new Map<string, boolean>()
-  private readonly later: (callback: () => void) => void
-  // Counts the sets picked in the list, so a preview read after the pick has
-  // moved on, or the list has closed, stays quiet.
-  private previews = 0
+  private readonly picker: SetPicker
 
   constructor({
     machine,
@@ -119,14 +107,11 @@ export class Controls {
     onSuspend,
     sampleFolder = process.cwd(),
     slicesFolder,
-    later = setImmediate,
   }: ControlsOptions) {
     this.machine = machine
-    this.later = later
     this.onExport = onExport
     this.onSuspend = onSuspend
     this.sampleFolder = sampleFolder
-    this.slicesFolder = slicesFolder
     this.state = {
       view: initialView,
       cursor: { track: 0, step: 0 },
@@ -136,8 +121,25 @@ export class Controls {
       samples: [],
       unusable: new Set(),
       sets: undefined,
-      setIndex: 0,
     }
+    // The pads play a set's slices as they were recorded, so its preview
+    // isn't levelled either.
+    this.picker = new SetPicker({
+      ...(slicesFolder !== undefined && { directory: slicesFolder }),
+      sampleRate: SYNTH_RATE,
+      list: { first: 'hits' },
+      closeKeys: ['`'],
+      onChange: (sets) => {
+        this.set({ sets })
+      },
+      preview(sound) {
+        if (sound === undefined) {
+          machine.stopPreview()
+        } else {
+          machine.previewSound(sound)
+        }
+      },
+    })
     this.tracker = new KeyTracker({
       onDown: (key) => {
         const track = trackForKey(key)
@@ -251,6 +253,7 @@ export class Controls {
   }
 
   dispose(): void {
+    this.picker.close()
     this.tracker.dispose()
     this.listeners.clear()
   }
@@ -403,49 +406,27 @@ export class Controls {
   }
 
   /**
-  `: open the list of saved sample sets on the Sounds screen, or close it.
+  `: open the sample set picker on the Sounds screen. While it's open the
+  picker has the keys: ↑ ↓ move to a set and play it, Enter loads it onto
+  the pads, and Esc or ` closes it.
   */
-  private toggleSets(): void {
-    if (this.state.sets !== undefined) {
-      this.closeSets()
-      return
-    }
-
-    this.set({
-      sets: sliceSets(this.slicesFolder),
-      setIndex: 0,
-      view: 'sounds',
-      showHelp: false,
-    })
+  private openSets(): void {
+    this.set({ view: 'sounds', showHelp: false })
+    this.picker.open()
   }
 
   /**
-  Keys while the list of sample sets is open: ↑ ↓ pick a set and play it,
-  Enter loads it onto the pads, and Esc or ` closes the list. The pads,
-  Space and Ctrl+Z still work; other keys wait until the list is closed.
+  Keys while the picker is open. The pads, Space and Ctrl+Z still work;
+  other keys wait until it's closed.
   */
   private setsCommand(press: KeyPress): void {
-    const { sets = [], setIndex } = this.state
-    if (press.name === 'up' || press.name === 'down') {
-      const index = Math.max(
-        0,
-        Math.min(sets.length - 1, setIndex + (press.name === 'up' ? -1 : 1))
-      )
-      if (index !== setIndex) {
-        this.set({ setIndex: index })
-        this.previewSet(sets[index])
-      }
-
+    const step = this.picker.key(press)
+    if (step.kind === 'choose') {
+      this.loadSet(step.set)
       return
     }
 
-    if (press.name === 'return') {
-      this.loadSet(sets[setIndex])
-      return
-    }
-
-    if (press.name === 'escape' || (press.char === '`' && !press.ctrl)) {
-      this.closeSets()
+    if (step.kind !== 'none') {
       return
     }
 
@@ -456,73 +437,26 @@ export class Controls {
   }
 
   /**
-  Play the set picked in the list once it's read, after this key, unless
-  another set has been picked or the list closed by then. A set that can't
-  be read stays quiet.
+  Put a set's slices on the pads, close the picker, and show the pads'
+  samples. A set that can't be loaded is marked in the picker with why,
+  and the picker stays open.
   */
-  private previewSet(entry: SliceSetEntry | undefined): void {
-    this.previews++
-    if (entry === undefined) {
-      return
-    }
-
-    const preview = this.previews
-
-    this.later(() => {
-      if (preview !== this.previews || this.state.sets === undefined) {
-        return
-      }
-
-      let sound: Float32Array
-      try {
-        sound = setPreview(entry.folder)
-      } catch {
-        return
-      }
-
-      this.machine.previewSound(sound)
-    })
-  }
-
-  /**
-  Close the list of sets, cutting off the set playing.
-  */
-  private closeSets(change: Partial<ControlsState> = {}): void {
-    this.previews++
-    this.machine.stopPreview()
-    this.set({ ...change, sets: undefined })
-  }
-
-  /**
-  Put a set's slices on the pads, close the list, and show the pads'
-  samples.
-  */
-  private loadSet(entry: SliceSetEntry | undefined): void {
-    if (entry === undefined) {
-      // Nothing saved yet: the list says how to make a set.
-      return
-    }
-
-    const { machine } = this
+  private loadSet(set: SampleSetInfo): void {
     let files: string[]
     try {
-      files = sliceSetFiles(entry.folder)
+      files = sliceSetFiles(set.folder)
     } catch (error) {
-      machine.showMessage(
-        `Can't load ${entry.name}: ${(error as Error).message}`,
-        6
-      )
-      // Read the list again: a set that can't be read drops out of it.
-      const sets = sliceSets(this.slicesFolder)
-      this.set({
-        sets,
-        setIndex: Math.max(0, Math.min(this.state.setIndex, sets.length - 1)),
-      })
+      this.picker.failed(set.name, (error as Error).message)
       return
     }
 
-    this.closeSets({ parameter: 'sample' })
-    machine.loadSliceSet(entry.name, files)
+    if (this.machine.loadSliceSet(set.name, files) === 0) {
+      this.picker.failed(set.name, 'no slice could be used')
+      return
+    }
+
+    this.picker.close()
+    this.set({ parameter: 'sample' })
   }
 
   /**
@@ -558,8 +492,7 @@ export class Controls {
 
       case 'tempoDown':
       case 'tempoUp': {
-        const step = press.shift ? 5 : 1
-        machine.nudgeTempo(action === 'tempoUp' ? step : -step)
+        this.nudgeTempo(action, press)
         break
       }
 
@@ -575,6 +508,11 @@ export class Controls {
 
       case 'exportMidi': {
         this.export()
+        break
+      }
+
+      case 'sampleSets': {
+        this.openSets()
         break
       }
 
@@ -602,10 +540,19 @@ export class Controls {
       // Ink quits on Ctrl+C; tDrums has no layers and no grid to snap to.
       case 'quit':
       case 'takeBackLayer':
-      case 'quantize': {
+      case 'quantize':
+      case 'snapLoop': {
         break
       }
     }
+  }
+
+  /**
+  - and =: tempo down or up by 1, or by 5 with Shift.
+  */
+  private nudgeTempo(action: 'tempoDown' | 'tempoUp', press: KeyPress): void {
+    const step = press.shift ? 5 : 1
+    this.machine.nudgeTempo(action === 'tempoUp' ? step : -step)
   }
 
   /**
@@ -849,9 +796,6 @@ export class Controls {
       },
       y() {
         machine.redo()
-      },
-      '`': () => {
-        this.toggleSets()
       },
     }
     actions[char]?.()

@@ -1,38 +1,14 @@
 import path from 'node:path'
 import {
-  listSliceSets,
   readSliceManifest,
   safeName,
-  slicesDirectory,
   type SliceSetEntry,
 } from '@gfargo/tsoundkit/slices'
 import { PADS, type PadId } from './pads.js'
 import { loadPadSample, type PadSampleProblem } from './pad-samples.js'
 import type { PadSettings } from './sounds.js'
-import { SYNTH_RATE } from './synth.js'
 
 export type { SliceSetEntry } from '@gfargo/tsoundkit/slices'
-
-/**
-How to make sets, for when there are none.
-*/
-export const NO_SETS_TEXT =
-  'No sample sets yet. Record and cut one with tSampler (npx @gfargo/tsampler), then come back.'
-
-/**
-The saved sample sets, with sets of hits (one-shots, made for pads) first,
-then instruments; each newest first. `directory` is tSoundKit's shared
-slices folder unless given.
-*/
-export const sliceSets = (
-  directory: string = slicesDirectory()
-): SliceSetEntry[] => {
-  const sets = listSliceSets(directory)
-  return [
-    ...sets.filter((set) => set.kind === 'hits'),
-    ...sets.filter((set) => set.kind !== 'hits'),
-  ]
-}
 
 /**
 A set's slice files, in order, as full paths. Throws with a short reason
@@ -40,53 +16,6 @@ when the set can't be read.
 */
 export const sliceSetFiles = (folder: string): string[] =>
   readSliceManifest(folder).slices.map((slice) => path.join(folder, slice.file))
-
-/**
-How long a set plays at most when it's picked in the list, and how long
-the end of a longer one fades over.
-*/
-export const PREVIEW_SECONDS = 2
-export const PREVIEW_FADE_SECONDS = 0.05
-
-/**
-What the list of sets plays when a set is picked: its first slice (for an
-instrument, one note at its own pitch), cut to PREVIEW_SECONDS with a short
-fade so a long slice doesn't drone. Throws with a short reason when the set
-or the slice can't be read.
-*/
-export const setPreview = (
-  folder: string,
-  load: (file: string) => Float32Array = loadPadSample
-): Float32Array => {
-  const [file] = sliceSetFiles(folder)
-  if (file === undefined) {
-    throw new Error('no slices')
-  }
-
-  return previewClip(load(file))
-}
-
-/**
-A sound cut to PREVIEW_SECONDS, fading out over its last
-PREVIEW_FADE_SECONDS. A shorter sound is given back as it is.
-*/
-export const previewClip = (
-  sound: Float32Array,
-  rate: number = SYNTH_RATE
-): Float32Array => {
-  const most = Math.round(PREVIEW_SECONDS * rate)
-  if (sound.length <= most) {
-    return sound
-  }
-
-  const clip = sound.slice(0, most)
-  const fade = Math.min(most, Math.round(PREVIEW_FADE_SECONDS * rate))
-  for (let index = 0; index < fade; index++) {
-    clip[most - 1 - index]! *= index / fade
-  }
-
-  return clip
-}
 
 /**
 The set a name stands for: its folder name exactly, then ignoring case,
