@@ -21,6 +21,7 @@ import {
   type BeatLink,
 } from '../sync.js'
 import App, { MIN_COLUMNS } from '../ui/app.js'
+import { fitParts, headerParts, showWait } from '../ui/header.js'
 import {
   FakeTime,
   fakeSink,
@@ -163,6 +164,26 @@ const kicks = (output: RecordingOutput) =>
 const firstKick = (output: RecordingOutput, link: FakeLink) =>
   heard(kicks(output)[0]!, link)
 
+/**
+What the header says about playing, in a window `width` columns wide.
+*/
+const playLabel = (machine: DrumMachine, width = 200) =>
+  showWait(
+    fitParts(
+      headerParts(machine.getState(), {
+        estimated: false,
+        soundText: 'sound: test',
+      }),
+      width
+    ),
+    width
+  )[1]!.text
+
+const delay = async (ms: number) =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms)
+  })
+
 test('a follower takes the tempo of the apps it joins', (t) => {
   const { machine, link } = setup({ role: 'follower', gridTempo: 90 })
   t.is(machine.bank.tempo, 90)
@@ -237,6 +258,109 @@ test('through a stream, bars are heard on the grid, as tPiano hears them', (t) =
   t.true(near(starts[1]!, 9.3, 0.001), String(starts))
   const tPianoHeard = output.latency - 0.04
   t.true(near(output.heardDelay, tPianoHeard))
+})
+
+test('while play waits for the bar, the header counts down the beats', (t) => {
+  const { machine, output, link, time } = setup()
+  time.advance(1)
+  machine.play()
+  // 6.0 on the link; the first kick is heard on the bar at 7.3, 2.6 beats
+  // away at 120 BPM.
+  t.is(playLabel(machine), 'starts on the next bar, in 3 beats')
+  time.advance(0.31)
+  t.is(playLabel(machine), 'starts on the next bar, in 2 beats')
+  time.advance(0.5)
+  t.is(playLabel(machine), 'starts on the next bar, in 1 beat')
+  t.deepEqual(kicks(output), [])
+  // Playing from the downbeat on.
+  time.advance(0.5)
+  t.true(near(firstKick(output, link), 7.3))
+  t.is(machine.getState().barWait, undefined)
+  t.is(playLabel(machine), '▶ playing')
+  time.advance(2)
+  t.is(playLabel(machine), '▶ playing')
+})
+
+test('the countdown takes the room the header has', (t) => {
+  const { machine, time } = setup()
+  time.advance(1)
+  machine.play()
+  const parts = headerParts(machine.getState(), {
+    estimated: false,
+    soundText: 'sound: test',
+  })
+  // Just wide enough for every part as it is when playing.
+  const exact =
+    parts.reduce((total, part) => total + [...part.text].length, 0) +
+    2 * (parts.length - 1)
+  t.is(showWait(parts, exact)[1]!.text, 'in 3')
+  t.is(showWait(parts, exact + 1)[1]!.text, 'in 3 beats')
+  t.is(showWait(parts, exact + 8)[1]!.text, 'starts in 3 beats')
+  // The other parts stay as they were.
+  t.deepEqual(
+    showWait(parts, exact)
+      .slice(2)
+      .map((part) => part.text),
+    parts.slice(2).map((part) => part.text)
+  )
+})
+
+test('a tempo change while waiting moves the countdown with the start', (t) => {
+  const { machine, output, link, time } = setup()
+  time.advance(1)
+  machine.play()
+  // At 60 BPM, 1.4 beats into the bar at 6.0, the nearest bar is at 8.6.
+  link.changeTempo(60, 'tband')
+  const wait = machine.getState().barWait!
+  t.true(near(wait.startsAt, 8.6))
+  t.is(wait.tempo, 60)
+  t.is(playLabel(machine), 'starts on the next bar, in 3 beats')
+  time.advance(2)
+  t.is(playLabel(machine), 'starts on the next bar, in 1 beat')
+  time.advance(1)
+  t.true(near(firstKick(output, link), 8.6))
+  t.is(playLabel(machine), '▶ playing')
+})
+
+test('with a count-in, the countdown runs until the first click', (t) => {
+  const { machine, output, link, time } = setup({ countIn: 1 })
+  time.advance(1)
+  machine.toggleRecord()
+  t.is(playLabel(machine), 'starts on the next bar, in 3 beats')
+  time.advance(1.31)
+  const firstClick = output.played.find((hit) => hit.id === 'click-high')!
+  t.true(near(heard(firstClick, link), 7.3))
+  t.is(machine.getState().barWait, undefined)
+  t.is(machine.getState().countingIn, 4)
+  t.is(playLabel(machine), '▶ playing')
+})
+
+test('the app shows the countdown in its header, then playing', async (t) => {
+  const { machine, time } = setup()
+  const app = render(
+    <App machine={machine} outputName="test" outputKind="silent" />
+  )
+  // Narrow enough that the countdown fits whatever else the header shows.
+  Object.defineProperties(app.stdout, {
+    columns: { value: 46 },
+    rows: { value: 30 },
+  })
+  app.stdout.emit('resize')
+  time.advance(1)
+  machine.play()
+  await delay(20)
+  const header = () => (app.lastFrame() ?? '').split('\n', 1)[0]!
+  t.true(header().includes('in 3 beats'), header())
+  t.false(header().includes('playing'), header())
+  time.advance(0.31)
+  await delay(20)
+  t.true(header().includes('in 2 beats'), header())
+  time.advance(1)
+  await delay(20)
+  t.true(header().includes('▶ playing'), header())
+  t.false(header().includes('beat'), header())
+  app.unmount()
+  machine.dispose()
 })
 
 test('a start too close to the next bar waits for the one after', (t) => {
@@ -417,9 +541,33 @@ test('without a link nothing waits for a grid', (t) => {
   })
   time.advance(1)
   machine.play()
+  t.is(machine.getState().barWait, undefined)
+  t.is(playLabel(machine), '▶ playing')
   time.advance(0.1)
   t.true(near(kicks(output)[0]!.time, 1.03))
   t.is(machine.getState().sync, undefined)
+})
+
+test('without a link play never shows a countdown, even with a count-in', (t) => {
+  const time = new FakeTime()
+  const output = new RecordingOutput(time.clock, 0.05)
+  const machine = new DrumMachine({
+    output,
+    bank: kickEvery('x...............')({ ...createBank(), tempo: 120 }),
+    timers: time.timers,
+    lookahead: 0.1,
+    countIn: 1,
+  })
+  const labels = new Set<string>()
+  time.advance(1)
+  machine.toggleRecord()
+  for (let index = 0; index < 40; index++) {
+    t.is(machine.getState().barWait, undefined)
+    labels.add(playLabel(machine))
+    time.advance(0.05)
+  }
+
+  t.deepEqual([...labels], ['▶ playing'])
 })
 
 test('a synced start leaves room to get ready and for the count-in', (t) => {

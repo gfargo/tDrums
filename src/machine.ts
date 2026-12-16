@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { clickSounds } from '@gfargo/tsoundkit/click'
 import { realTimers, type Timers } from '@gfargo/tsoundkit/stream'
+import { beatsUntil, type BarWait } from '@gfargo/tsoundkit/sync'
 import { TapTempo } from '@gfargo/tsoundkit/tempo'
 import { UndoHistory } from '@gfargo/tsoundkit/undo'
 import type { AudioOutput } from './audio/output.js'
@@ -111,6 +112,14 @@ export type MachineState = {
   nothing is being recorded.
   */
   readonly takeBar: number | undefined
+  /**
+  While a synced start waits for the other apps' next bar with nothing
+  heard yet: when the first sound (a count-in click or the first step) is
+  heard and when this was worked out, on the link's clock, at the grid's
+  tempo. Worked out again each beat, so the screen counts the beats down.
+  Undefined otherwise, and always without a link.
+  */
+  readonly barWait: BarWait | undefined
   /**
   The step being heard right now, or undefined when stopped.
   */
@@ -315,6 +324,8 @@ export class DrumMachine {
   private disposed = false
   // How loud the metronome clicks; the count-in is a little louder.
   private readonly clickGain: number
+  // Wakes when the beats left before a synced start is heard change.
+  private waitTimer: unknown
 
   constructor(options: MachineOptions) {
     this.output = options.output
@@ -343,6 +354,7 @@ export class DrumMachine {
       countIn,
       countingIn: undefined,
       takeBar: undefined,
+      barWait: undefined,
       step: undefined,
       playingPattern: bank.current,
       queued: undefined,
@@ -535,6 +547,7 @@ export class DrumMachine {
     }
 
     this.transport.start(at)
+    this.countWait()
   }
 
   stop(): void {
@@ -544,6 +557,7 @@ export class DrumMachine {
 
     this.transport.stop()
     this.clearPending()
+    this.timers.clear(this.waitTimer)
     // Hits already handed to the output for the next moment don't play.
     this.output.cancelScheduled()
     // The next hits recorded start a new take with its own undo step.
@@ -556,6 +570,7 @@ export class DrumMachine {
       queued: undefined,
       countingIn: undefined,
       takeBar: undefined,
+      barWait: undefined,
       songPosition: undefined,
     })
   }
@@ -1278,6 +1293,7 @@ export class DrumMachine {
 
     this.tuningTimers.clear()
     this.timers.clear(this.messageTimer)
+    this.timers.clear(this.waitTimer)
     for (const timer of this.flashTimers.values()) {
       this.timers.clear(timer)
     }
@@ -1423,6 +1439,61 @@ export class DrumMachine {
     if (sync !== this.state.sync) {
       this.set({ sync })
     }
+
+    // A start still waiting may have moved, and its beats with the tempo.
+    if (this.state.barWait !== undefined) {
+      this.countWait()
+    }
+  }
+
+  /**
+  While a synced start waits for the grid's bar with nothing heard yet,
+  show how many beats are left, and wake again when that changes. Read
+  from the transport each time, as a tempo change can move the start.
+  */
+  private countWait(): void {
+    this.timers.clear(this.waitTimer)
+    this.waitTimer = undefined
+    const first = this.transport.firstStepTime
+    const wait: BarWait | undefined =
+      this.link && first !== undefined
+        ? {
+            // Grid times are when a sound is heard.
+            startsAt: first + this.gridShift(),
+            now: this.link.now,
+            tempo: this.link.grid.tempo,
+          }
+        : undefined
+    const beats =
+      wait === undefined ? 0 : beatsUntil(wait.startsAt, wait.now, wait.tempo)
+    if (wait === undefined || beats === 0) {
+      if (this.state.barWait !== undefined) {
+        this.set({ barWait: undefined })
+      }
+
+      return
+    }
+
+    const shown = this.state.barWait
+    if (
+      shown === undefined ||
+      shown.tempo !== wait.tempo ||
+      Math.abs(shown.startsAt - wait.startsAt) > 0.001 ||
+      beatsUntil(shown.startsAt, shown.now, shown.tempo) !== beats
+    ) {
+      this.set({ barWait: wait })
+    }
+
+    // The count drops a beat before the start, then each beat after.
+    const beat = 60 / wait.tempo
+    const untilNext = wait.startsAt - wait.now - (beats - 1) * beat
+    this.waitTimer = this.timers.set(
+      () => {
+        this.waitTimer = undefined
+        this.countWait()
+      },
+      Math.max(1, untilNext * 1000 + 1)
+    )
   }
 
   private scheduleCountIn(index: number, time: number): void {

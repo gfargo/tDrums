@@ -1,5 +1,6 @@
 import React from 'react'
 import { Text } from '@gfargo/tsoundkit/ink'
+import { barWait, type BarWait } from '@gfargo/tsoundkit/sync'
 import type { MachineState } from '../machine.js'
 import { ink } from './theme.js'
 
@@ -22,6 +23,11 @@ export type HeaderPart = {
   readonly bold?: boolean
   readonly dim?: boolean
   readonly color?: string
+  /**
+  While play waits for the other apps' next bar: the part says so instead,
+  counting down the beats.
+  */
+  readonly wait?: BarWait
 }
 
 /**
@@ -46,7 +52,13 @@ export const headerParts = (
   const parts: Array<HeaderPart | false> = [
     { text: 'tDrums', bold: true, color: ink('redBright') },
     state.playing
-      ? { text: '▶ playing', short: '▶', bold: true, color: ink('green') }
+      ? {
+          text: '▶ playing',
+          short: '▶',
+          bold: true,
+          color: ink('green'),
+          wait: state.barWait,
+        }
       : { text: '■ stopped', short: '■' },
     { text: `${bank.tempo} BPM`, strong: String(bank.tempo) },
     ...recordParts(state),
@@ -132,6 +144,27 @@ export const fitParts = (
   return shown
 }
 
+/**
+While play waits for the other apps' next bar, the playing part says so in
+yellow, in tSoundKit's words: "starts on the next bar, in 3 beats" down to
+"in 3", the longest that fits in the room the part had and any left at the
+end of the line, so the other parts stay put. Exported for tests.
+*/
+export const showWait = (
+  parts: readonly HeaderPart[],
+  width: number
+): HeaderPart[] => {
+  const spare = Math.max(0, width - lineWidth(parts))
+  return parts.map((part) => {
+    if (part.wait === undefined) {
+      return part
+    }
+
+    const text = barWait({ ...part.wait, room: [...part.text].length + spare })
+    return text === undefined ? part : { text, color: ink('yellow') }
+  })
+}
+
 export type HeaderProps = {
   readonly state: MachineState
   /**
@@ -151,7 +184,10 @@ export default function Header({
   soundText,
   width,
 }: HeaderProps) {
-  const parts = fitParts(headerParts(state, { estimated, soundText }), width)
+  const parts = showWait(
+    fitParts(headerParts(state, { estimated, soundText }), width),
+    width
+  )
   return (
     <Text wrap="truncate-end">
       {parts.map((part, index) => {
