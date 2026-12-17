@@ -79,7 +79,7 @@ test('--loops is a whole number from 1 to 256', (t) => {
   for (const loops of ['0', '257', '2000', '1.5']) {
     const { result, files, done } = runExport('out.mid', ['--loops', loops])
     t.is(result.status, 1)
-    t.is(result.stderr.trim(), '--loops needs a whole number from 1 to 256')
+    t.is(result.stderr.trim(), '--loops must be a whole number from 1 to 256')
     t.deepEqual(files, [])
     done()
   }

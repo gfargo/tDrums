@@ -50,15 +50,17 @@ import {
 } from './export.js'
 import { DrumMachine, songText } from './machine.js'
 import { FLAGS } from './flags.js'
-import { checkWholeNumber } from './options.js'
+import { checkWholeNumber, countInReason, flagProblem } from './options.js'
 import { clampTempo } from './sequencer/transport.js'
 import {
   defaultSettingsPath,
+  kitReason,
   loadStartSamples,
   padKeysFor,
   readSettings,
   sampleFolder,
   startOptions,
+  tempoReason,
   viewReason,
   withNewBankSettings,
 } from './settings.js'
@@ -152,22 +154,24 @@ const fail = (message: string): never => {
   process.exit(1)
 }
 
-const flagProblem =
+const badFlag =
   checkWholeNumber('pattern', cli.flags.pattern, 1, PATTERN_SLOTS) ??
   checkWholeNumber('loops', cli.flags.loops, 1, MAX_LOOPS) ??
-  checkWholeNumber('count-in', cli.flags.countIn, 0, 2) ??
+  flagProblem('count-in', cli.flags.countIn, countInReason) ??
   (cli.flags.undo === undefined
     ? undefined
     : undoBudgetProblem(cli.flags.undo)) ??
   latencyProblem(cli.flags.latency) ??
   commandProblem('--stream', cli.flags.stream) ??
   commandProblem('--player', cli.flags.player)
-if (flagProblem !== undefined) {
-  fail(flagProblem)
+if (badFlag !== undefined) {
+  fail(badFlag)
 }
 
+// A tempo out of range is brought into it; only one that isn't a number is
+// refused.
 if (cli.flags.tempo !== undefined && !Number.isFinite(cli.flags.tempo)) {
-  fail('--tempo needs a number of beats per minute')
+  fail(`--tempo ${tempoReason(cli.flags.tempo)}`)
 }
 
 const settingsFile = defaultSettingsPath()
@@ -199,9 +203,7 @@ if (loaded.isNew) {
 if (cli.flags.kit !== undefined) {
   const kit = findKit(cli.flags.kit)
   if (!kit) {
-    fail(
-      `Unknown kit "${cli.flags.kit}". Kits: ${KITS.map((each) => each.name).join(', ')}`
-    )
+    fail(`--kit ${kitReason(cli.flags.kit)}`)
   }
 
   bank = { ...bank, kit: kit!.name }
@@ -401,10 +403,9 @@ if (cli.input[0] === 'export') {
   )
 }
 
-const viewProblem =
-  cli.flags.view === undefined ? undefined : viewReason(cli.flags.view)
+const viewProblem = flagProblem('view', cli.flags.view, viewReason)
 if (viewProblem !== undefined) {
-  fail(`--view ${viewProblem}`)
+  fail(viewProblem)
 }
 
 const initialView = options.view

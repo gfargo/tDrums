@@ -201,7 +201,7 @@ follow the setting's name, or undefined when they can.
 */
 export const padKeysReason = (keys: readonly string[]): string | undefined => {
   if (keys.length !== PADS.length || keys.some((key) => !PAD_KEYS.has(key))) {
-    return `needs ${PADS.length} lowercase keys, one for each pad`
+    return `must be ${PADS.length} lowercase keys, one for each pad`
   }
 
   const repeated = keys.find((key, index) => keys.indexOf(key) !== index)

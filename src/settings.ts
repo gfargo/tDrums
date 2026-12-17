@@ -21,7 +21,7 @@ import {
   MAX_FLASH_SECONDS,
   MIN_FLASH_SECONDS,
 } from './machine.js'
-import { wholeNumberReason } from './options.js'
+import { countInReason } from './options.js'
 import { isEmpty, LENGTHS } from './sequencer/pattern.js'
 import {
   clampSwing,
@@ -113,35 +113,57 @@ Where tDrums keeps its settings: `settings.json` next to the bank, in
 export const defaultSettingsPath = (): string => settingsPath('tdrums')
 
 /**
-Why a value is not one of `choices`, worded to follow its name.
+Why a value is not one of `choices`, worded to follow its name, such as
+`must be one of: dark, light`.
 */
 const oneOf =
   (choices: readonly string[]) =>
   (value: string): string | undefined =>
-    choices.includes(value) ? undefined : `needs one of: ${choices.join(', ')}`
+    choices.includes(value)
+      ? undefined
+      : `must be one of: ${choices.join(', ')}`
 
 /**
 Why a folder setting can't be used: it names no folder.
 */
 const folderReason = (value: string): string | undefined =>
-  value.trim() === '' ? 'needs a folder' : undefined
+  value.trim() === '' ? 'is empty' : undefined
 
 /**
 Why a start-up screen can't be used, worded to follow its name, such as
-`needs one of: pads, steps, sounds`. `--view` gives the same reason.
+`must be one of: pads, steps, sounds`. `--view` gives the same reason.
 */
 export const viewReason = oneOf(VIEWS)
 
 /**
+Why a kit can't be used, worded to follow its name, such as `must be one
+of: Circuit, Studio, Dusty, Boom`. `--kit` gives the same reason. Any case
+will do.
+*/
+export const kitReason = (value: string): string | undefined =>
+  findKit(value) === undefined
+    ? `must be one of: ${KITS.map((kit) => kit.name).join(', ')}`
+    : undefined
+
+/**
+Why a tempo can't be used, worded to follow its name: `must be a number of
+beats per minute from 30 to 300`.
+*/
+export const tempoReason = (value: number): string | undefined =>
+  value >= MIN_TEMPO && value <= MAX_TEMPO
+    ? undefined
+    : `must be a number of beats per minute from ${MIN_TEMPO} to ${MAX_TEMPO}`
+
+/**
 Why each setting's value can't be used, worded to follow its name, such as
-`needs a whole number from 0 to 2`; `loadSettings` puts the name and the
-file in front. A setting that is also a flag gives the flag's reason, so
-the file and the flags agree. The loader has already turned down a value
-of the wrong kind, and anything but true or false for loopReady.
+`must be a whole number of bars from 0 to 2`; `loadSettings` puts the name
+and the file in front. A setting that is also a flag gives the flag's
+reason, so the file and the flags agree. The loader has already turned down
+a value of the wrong kind, and anything but true or false for loopReady.
 */
 export const SETTING_CHECKS: SettingChecks<typeof SETTINGS_SCHEMA> = {
   ...SHARED_SETTING_CHECKS,
-  countIn: (value) => wholeNumberReason(value, 0, 2),
+  countIn: countInReason,
   undo: undoBudgetReason,
   view: viewReason,
   padKeys(value) {
@@ -151,9 +173,7 @@ export const SETTING_CHECKS: SettingChecks<typeof SETTINGS_SCHEMA> = {
 
     return [...value].length === PADS.length
       ? padKeysReason([...value])
-      : `needs ${Object.keys(PAD_LAYOUTS)
-          .map((name) => `"${name}"`)
-          .join(' or ')}, or ${PADS.length} keys, one for each pad`
+      : `must be one of: ${Object.keys(PAD_LAYOUTS).join(', ')}, or ${PADS.length} keys, one for each pad`
   },
   theme: oneOf(THEMES),
   samples: folderReason,
@@ -161,22 +181,16 @@ export const SETTING_CHECKS: SettingChecks<typeof SETTINGS_SCHEMA> = {
   flash: (value) =>
     value >= MIN_FLASH_SECONDS && value <= MAX_FLASH_SECONDS
       ? undefined
-      : `needs a number of seconds, ${MIN_FLASH_SECONDS} to ${MAX_FLASH_SECONDS}`,
+      : `must be a number of seconds from ${MIN_FLASH_SECONDS} to ${MAX_FLASH_SECONDS}`,
   maxFps: rangeCheck(MIN_FPS, MAX_FPS, { wholeNumber: true }),
   exportFolder: folderReason,
-  tempo: (value) =>
-    value >= MIN_TEMPO && value <= MAX_TEMPO
-      ? undefined
-      : `needs a number of beats per minute, ${MIN_TEMPO} to ${MAX_TEMPO}`,
+  tempo: tempoReason,
   swing: rangeCheck(50, 75),
-  kit: (value) =>
-    findKit(value) === undefined
-      ? `needs one of: ${KITS.map((kit) => kit.name).join(', ')}`
-      : undefined,
+  kit: kitReason,
   length: (value) =>
     LENGTHS.includes(value as (typeof LENGTHS)[number])
       ? undefined
-      : `needs a number of steps: ${LENGTHS.join(', ')}`,
+      : `must be one of: ${LENGTHS.join(', ')}`,
 }
 
 /**

@@ -67,7 +67,7 @@ test('pad keys that would clash or not work are skipped', (t) => {
 
   t.is(
     problem('dvorak'),
-    '"padKeys" in FILE needs "qwerty" or "azerty", or 12 keys, one for each pad, so it was skipped'
+    '"padKeys" in FILE must be one of: qwerty, azerty, or 12 keys, one for each pad, so it was skipped'
   )
   // QWERTZ puts the kick on Y, which is redo.
   t.is(
@@ -80,7 +80,7 @@ test('pad keys that would clash or not work are skipped', (t) => {
   )
   t.is(
     problem('ZXAQCVSDFREW'),
-    '"padKeys" in FILE needs 12 lowercase keys, one for each pad, so it was skipped'
+    '"padKeys" in FILE must be 12 lowercase keys, one for each pad, so it was skipped'
   )
   t.regex(problem('1xaqcvsdfrew')!, /can't use 1, which is already/v)
 })
@@ -90,7 +90,7 @@ test('Backspace and \\ cannot be pad keys: one takes back a hit, one clears', (t
   for (const key of ['\u{7F}', '\b']) {
     t.is(
       padKeysReason([key, ...keys.slice(1)]),
-      'needs 12 lowercase keys, one for each pad'
+      'must be 12 lowercase keys, one for each pad'
     )
   }
 
