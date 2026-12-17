@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.18.2](https://github.com/gfargo/tDrums/compare/v0.18.1...v0.18.2) (2026-12-17)
+
+
+### 🐞 Bug Fixes
+
+* refuse a latency over 2 seconds, as the other apps do ([18a1ad7](https://github.com/gfargo/tDrums/commit/18a1ad72ecad9e165eeb232ad65e78179eb1f2ed))
+* word settings and flag errors the same way as the other apps ([711f3cb](https://github.com/gfargo/tDrums/commit/711f3cb2d402cdf8f2971cee33626c24542a107e))
+
+
+### 📦 Code Refactoring
+
+* check settings with tSoundKit's shared checks ([546dedb](https://github.com/gfargo/tDrums/commit/546dedbbaed0621ccd34ea2607909684edb66a63))
+
 ## [0.18.1](https://github.com/gfargo/tDrums/compare/v0.18.0...v0.18.1) (2026-12-17)
 
 
