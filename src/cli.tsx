@@ -11,7 +11,7 @@ import {
   undoBudgetProblem,
 } from '@gfargo/tsoundkit/undo'
 import { listSampleSets, noSetsText } from '@gfargo/tsoundkit/sample-sets'
-import { updateSettings } from '@gfargo/tsoundkit/settings'
+import { latencyProblem, updateSettings } from '@gfargo/tsoundkit/settings'
 import { slicesDirectory } from '@gfargo/tsoundkit/slices'
 import { joinSync } from '@gfargo/tsoundkit/sync'
 import meow from 'meow'
@@ -50,7 +50,7 @@ import {
 } from './export.js'
 import { DrumMachine, songText } from './machine.js'
 import { FLAGS } from './flags.js'
-import { checkSeconds, checkWholeNumber } from './options.js'
+import { checkWholeNumber } from './options.js'
 import { clampTempo } from './sequencer/transport.js'
 import {
   defaultSettingsPath,
@@ -89,7 +89,7 @@ const cli = meow(
     --stream         Custom command that plays raw audio from stdin,
                      e.g. "pacat --raw --rate={rate} --channels={channels}"
     --player         Custom command that plays a .wav file, e.g. "mpv {file}"
-    --latency        Output latency in seconds, to line up recorded hits
+    --latency        Output latency in seconds, 0-2, to line up recorded hits
     --count-in       Bars of clicks before recording starts, 0-2 (default 1)
     --undo           Recorded hits Backspace can take back, 0-${MAX_UNDO_STEPS} (default ${DEFAULT_UNDO_STEPS})
     --sync           Play in time with tPiano, tDrums, tBand or tBass running
@@ -159,7 +159,7 @@ const flagProblem =
   (cli.flags.undo === undefined
     ? undefined
     : undoBudgetProblem(cli.flags.undo)) ??
-  checkSeconds('latency', cli.flags.latency) ??
+  latencyProblem(cli.flags.latency) ??
   commandProblem('--stream', cli.flags.stream) ??
   commandProblem('--player', cli.flags.player)
 if (flagProblem !== undefined) {

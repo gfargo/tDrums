@@ -21,18 +21,3 @@ export const checkWholeNumber = (
 
   return undefined
 }
-
-export const checkSeconds = (
-  name: string,
-  value: number | undefined
-): string | undefined => {
-  if (value === undefined) {
-    return undefined
-  }
-
-  if (!Number.isFinite(value) || value < 0) {
-    return `--${name} needs a number of seconds, 0 or more`
-  }
-
-  return undefined
-}

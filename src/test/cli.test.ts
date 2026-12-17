@@ -27,6 +27,19 @@ test('an unknown --view is refused with a clear message', (t) => {
   )
 })
 
+test('a latency over 2 seconds is refused, as in the other apps', (t) => {
+  for (const latency of ['60', '2.5', '-1']) {
+    const result = spawnSync(process.execPath, [cli, '--latency', latency], {
+      encoding: 'utf8',
+    })
+    t.is(result.status, 1)
+    t.is(
+      result.stderr.trim(),
+      '--latency must be a number of seconds from 0 to 2'
+    )
+  }
+})
+
 const bin = path.join(path.dirname(cli), 'bin.js')
 
 test('without a terminal, the app says so and stops', (t) => {

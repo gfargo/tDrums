@@ -1,5 +1,6 @@
 import test from 'ava'
-import { checkSeconds, checkWholeNumber } from '../options.js'
+import { latencyProblem, MAX_LATENCY } from '@gfargo/tsoundkit/settings'
+import { checkWholeNumber } from '../options.js'
 
 test('whole-number flags reject fractions, NaN and values out of range', (t) => {
   t.is(checkWholeNumber('pattern', undefined, 1, 8), undefined)
@@ -12,9 +13,16 @@ test('whole-number flags reject fractions, NaN and values out of range', (t) => 
   t.is(checkWholeNumber('loops', 4, 1), undefined)
 })
 
-test('seconds flags reject negative numbers and NaN', (t) => {
-  t.is(checkSeconds('latency', undefined), undefined)
-  t.is(checkSeconds('latency', 0.12), undefined)
-  t.truthy(checkSeconds('latency', -0.1))
-  t.truthy(checkSeconds('latency', NaN))
+test('--latency takes 0 to 2 seconds, as in the other apps', (t) => {
+  t.is(MAX_LATENCY, 2)
+  t.is(latencyProblem(undefined), undefined)
+  t.is(latencyProblem(0), undefined)
+  t.is(latencyProblem(0.12), undefined)
+  t.is(latencyProblem(2), undefined)
+  for (const latency of [-0.1, NaN, 2.5, 60]) {
+    t.is(
+      latencyProblem(latency),
+      '--latency must be a number of seconds from 0 to 2'
+    )
+  }
 })

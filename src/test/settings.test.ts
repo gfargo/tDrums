@@ -96,6 +96,16 @@ test('a bad value is skipped with a line saying why', (t) => {
   done()
 })
 
+test('a latency over 2 seconds in the file is skipped, as with --latency', (t) => {
+  const { file, done } = withFile(JSON.stringify({ latency: 60 }))
+  const { settings, problems } = readSettings(file)
+  done()
+  t.deepEqual(settings, {})
+  t.deepEqual(problems, [
+    `"latency" in ${file} must be a number of seconds from 0 to 2, so it was skipped`,
+  ])
+})
+
 test('a name that is not a setting is reported, with the one it may mean', (t) => {
   const { file, done } = withFile(
     JSON.stringify({

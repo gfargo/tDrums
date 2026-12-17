@@ -4,6 +4,7 @@ import process from 'node:process'
 import { commandProblem } from '@gfargo/tsoundkit/players'
 import {
   loadSettings,
+  latencyProblem,
   mergeOptions,
   settingsPath,
   SHARED_SETTINGS,
@@ -19,7 +20,7 @@ import {
   MAX_FLASH_SECONDS,
   MIN_FLASH_SECONDS,
 } from './machine.js'
-import { checkSeconds, checkWholeNumber } from './options.js'
+import { checkWholeNumber } from './options.js'
 import { isEmpty, LENGTHS } from './sequencer/pattern.js'
 import {
   clampSwing,
@@ -120,7 +121,7 @@ const checks: {
   output: () => undefined,
   stream: (value) => commandProblem('--stream', value),
   player: (value) => commandProblem('--player', value),
-  latency: (value) => checkSeconds('latency', value),
+  latency: (value) => latencyProblem(value),
   countIn: (value) => checkWholeNumber('count-in', value, 0, 2),
   undo: (value) => (value === undefined ? undefined : undoBudgetProblem(value)),
   view: (value) =>

@@ -63,6 +63,17 @@ const runExport = (file: string, flags: string[], tempo = 100) => {
   }
 }
 
+test('tdrums export refuses a latency over 2 seconds, as the other apps do', (t) => {
+  const { result, files, done } = runExport('out.wav', ['--latency', '60'])
+  t.is(result.status, 1)
+  t.is(
+    result.stderr.trim(),
+    '--latency must be a number of seconds from 0 to 2'
+  )
+  t.deepEqual(files, [])
+  done()
+})
+
 test('--loops is a whole number from 1 to 256', (t) => {
   t.is(MAX_LOOPS, 256)
   for (const loops of ['0', '257', '2000', '1.5']) {
