@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.18.1](https://github.com/gfargo/tDrums/compare/v0.18.0...v0.18.1) (2026-12-17)
+
+
+### 🐞 Bug Fixes
+
+* **deps:** move to tSoundKit 0.18.1 so the countdown keeps its beat count ([e31b6fa](https://github.com/gfargo/tDrums/commit/e31b6fac1649437bbb93f22c10c3f30ba9ad7a0d))
+* **deps:** move to tSoundKit 0.18.1 so the countdown keeps its beat count ([04943d7](https://github.com/gfargo/tDrums/commit/04943d730638f2698a9b3e0f29785c45efc9b463))
+
 ## [0.18.0](https://github.com/gfargo/tDrums/compare/v0.17.0...v0.18.0) (2026-12-16)
 
 
