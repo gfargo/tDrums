@@ -351,7 +351,7 @@ test('the click volume and export folder settings are read and checked', (t) => 
   t.deepEqual(bad.problems, [
     `"clickVolume" in ${bad.file} must be a number from 0 to 1, so it was skipped`,
     `"exportFolder" in ${bad.file} is empty, so it was skipped`,
-    `"loopReady" in ${bad.file} should be a boolean, so it was skipped`,
+    `"loopReady" in ${bad.file} must be true or false, so it was skipped`,
   ])
 })
 
