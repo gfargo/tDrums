@@ -196,23 +196,23 @@ const keyInUse = (char: string): string | undefined => {
 }
 
 /**
-Why these can't be the pad keys, one for each track in order, or
-undefined when they can.
+Why these can't be the pad keys, one for each track in order, worded to
+follow the setting's name, or undefined when they can.
 */
-export const padKeysProblem = (keys: readonly string[]): string | undefined => {
+export const padKeysReason = (keys: readonly string[]): string | undefined => {
   if (keys.length !== PADS.length || keys.some((key) => !PAD_KEYS.has(key))) {
-    return `--padKeys needs ${PADS.length} lowercase keys, one for each pad`
+    return `needs ${PADS.length} lowercase keys, one for each pad`
   }
 
   const repeated = keys.find((key, index) => keys.indexOf(key) !== index)
   if (repeated !== undefined) {
-    return `--padKeys has ${repeated.toUpperCase()} twice`
+    return `has ${repeated.toUpperCase()} twice`
   }
 
   for (const key of keys) {
     const use = keyInUse(key)
     if (use !== undefined) {
-      return `--padKeys can't use ${key.toUpperCase()}, which is already ${use}`
+      return `can't use ${key.toUpperCase()}, which is already ${use}`
     }
   }
 

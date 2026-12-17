@@ -59,12 +59,12 @@ import {
   readSettings,
   sampleFolder,
   startOptions,
+  viewReason,
   withNewBankSettings,
 } from './settings.js'
 import { SYNC_APP, type BeatLink } from './sync.js'
 import Calibrate from './ui/calibrate.js'
 import App from './ui/app.js'
-import { VIEWS } from './ui/controls.js'
 import { setTheme, type Theme } from './ui/theme.js'
 import { HELP_SECTIONS } from './ui/help.js'
 
@@ -401,11 +401,10 @@ if (cli.input[0] === 'export') {
   )
 }
 
-if (
-  cli.flags.view !== undefined &&
-  !VIEWS.includes(cli.flags.view as (typeof VIEWS)[number])
-) {
-  fail(`--view needs one of: ${VIEWS.join(', ')}`)
+const viewProblem =
+  cli.flags.view === undefined ? undefined : viewReason(cli.flags.view)
+if (viewProblem !== undefined) {
+  fail(`--view ${viewProblem}`)
 }
 
 const initialView = options.view

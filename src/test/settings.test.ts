@@ -5,7 +5,11 @@ import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import test from 'ava'
+import { commandProblem } from '@gfargo/tsoundkit/players'
+import { latencyProblem } from '@gfargo/tsoundkit/settings'
+import { undoBudgetProblem } from '@gfargo/tsoundkit/undo'
 import { createBank, defaultBankPath, saveBank } from '../bank.js'
+import { checkWholeNumber } from '../options.js'
 import { isEmpty } from '../sequencer/pattern.js'
 import {
   DEFAULT_OPTIONS,
@@ -13,6 +17,7 @@ import {
   readSettings,
   sampleFolder,
   startOptions,
+  viewReason,
   withNewBankSettings,
 } from '../settings.js'
 
@@ -104,6 +109,34 @@ test('a latency over 2 seconds in the file is skipped, as with --latency', (t) =
   t.deepEqual(problems, [
     `"latency" in ${file} must be a number of seconds from 0 to 2, so it was skipped`,
   ])
+})
+
+test('a setting that is also a flag is skipped for the reason the flag gives', (t) => {
+  const values = {
+    latency: 60,
+    countIn: 5,
+    undo: 5000,
+    view: 'mixer',
+    player: 'mpv "{file}',
+  }
+  const { file, done } = withFile(JSON.stringify(values))
+  const { settings, problems } = readSettings(file)
+  done()
+  t.deepEqual(settings, {})
+  const flags = [
+    ['player', commandProblem('--player', values.player)],
+    ['latency', latencyProblem(values.latency)],
+    ['countIn', checkWholeNumber('count-in', values.countIn, 0, 2)],
+    ['undo', undoBudgetProblem(values.undo)],
+    ['view', `--view ${viewReason(values.view)}`],
+  ] as const
+  t.deepEqual(
+    problems,
+    flags.map(
+      ([name, problem]) =>
+        `"${name}" in ${file} ${problem!.replace(/^--\S+ /v, '')}, so it was skipped`
+    )
+  )
 })
 
 test('a name that is not a setting is reported, with the one it may mean', (t) => {
@@ -253,7 +286,7 @@ test('a tempo, swing or kit that is not right is skipped', (t) => {
   t.deepEqual(settings, {})
   t.deepEqual(problems, [
     `"tempo" in ${file} needs a number of beats per minute, 30 to 300, so it was skipped`,
-    `"swing" in ${file} needs a number from 50 to 75, so it was skipped`,
+    `"swing" in ${file} must be a number from 50 to 75, so it was skipped`,
     `"kit" in ${file} needs one of: Circuit, Studio, Dusty, Boom, so it was skipped`,
   ])
 })
@@ -316,9 +349,9 @@ test('the click volume and export folder settings are read and checked', (t) => 
   const bad = read({ clickVolume: 1.5, exportFolder: ' ', loopReady: 'yes' })
   t.deepEqual(bad.settings, {})
   t.deepEqual(bad.problems, [
-    `"loopReady" in ${bad.file} should be a boolean, so it was skipped`,
-    `"clickVolume" in ${bad.file} needs a number from 0 to 1, so it was skipped`,
+    `"clickVolume" in ${bad.file} must be a number from 0 to 1, so it was skipped`,
     `"exportFolder" in ${bad.file} needs a folder, so it was skipped`,
+    `"loopReady" in ${bad.file} should be a boolean, so it was skipped`,
   ])
 })
 
@@ -339,7 +372,7 @@ test('the flash and maxFps settings are read and checked', (t) => {
   t.deepEqual(bad.settings, {})
   t.deepEqual(bad.problems, [
     `"flash" in ${bad.file} needs a number of seconds, 0.02 to 0.5, so it was skipped`,
-    `"maxFps" in ${bad.file} needs a whole number from 5 to 60, so it was skipped`,
+    `"maxFps" in ${bad.file} must be a whole number from 5 to 60, so it was skipped`,
   ])
   t.true(read({ maxFps: 2 }).problems[0]!.includes('from 5 to 60'))
 })

@@ -31,7 +31,7 @@ import { DrumMachine } from '../machine.js'
 import App from '../ui/app.js'
 import { Controls } from '../ui/controls.js'
 import { HELP_SECTIONS } from '../ui/help.js'
-import { APP_KEYS, KEYS, padKeysProblem, sharedAction } from '../ui/keys.js'
+import { APP_KEYS, KEYS, padKeysReason, sharedAction } from '../ui/keys.js'
 import SampleSets, { setsNote } from '../ui/sample-sets.js'
 import { FakeTime, RecordingOutput } from './helpers.js'
 
@@ -674,8 +674,8 @@ test('the help names the key, and the pads cannot take it', (t) => {
   )
   const keys = PADS.map((pad) => pad.key)
   t.is(
-    padKeysProblem(['`', ...keys.slice(1)]),
-    "--padKeys can't use `, which is already load a sample set"
+    padKeysReason(['`', ...keys.slice(1)]),
+    "can't use `, which is already load a sample set"
   )
 })
 
