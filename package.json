@@ -1,6 +1,6 @@
 {
   "name": "@gfargo/tdrums",
-  "version": "0.18.0",
+  "version": "0.18.1",
   "description": "A drum machine for your terminal: play a kit on your keyboard, sequence patterns and record loops. Built with React and Ink.",
   "license": "MIT",
   "repository": "github:gfargo/tDrums",
@@ -47,7 +47,7 @@
     "music"
   ],
   "dependencies": {
-    "@gfargo/tsoundkit": "^0.18.0",
+    "@gfargo/tsoundkit": "^0.18.1",
     "ink": "^8.0.0",
     "meow": "^14.1.0",
     "react": "^19.3.0"
