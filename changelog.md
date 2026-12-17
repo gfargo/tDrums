@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.3](https://github.com/gfargo/tDrums/compare/v0.18.2...v0.18.3) (2026-12-17)
+
+
+### 🐞 Bug Fixes
+
+* **deps:** move to tSoundKit 0.19.0 so settings errors say "must be" ([ed9630d](https://github.com/gfargo/tDrums/commit/ed9630d957a509de2400738991624038ca93a352))
+
 ## [0.18.2](https://github.com/gfargo/tDrums/compare/v0.18.1...v0.18.2) (2026-12-17)
 
 
