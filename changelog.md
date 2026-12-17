@@ -5,6 +5,7 @@
 
 ### 🐞 Bug Fixes
 
+* refuse a latency over 2 seconds, as the other apps do ([18a1ad7](https://github.com/gfargo/tDrums/commit/18a1ad72ecad9e165eeb232ad65e78179eb1f2ed))
 * word settings and flag errors the same way as the other apps ([711f3cb](https://github.com/gfargo/tDrums/commit/711f3cb2d402cdf8f2971cee33626c24542a107e))
 
 
