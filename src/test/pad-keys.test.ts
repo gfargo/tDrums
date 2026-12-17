@@ -12,7 +12,7 @@ import {
 } from '../drums/pads.js'
 import { padKeysFor, readSettings } from '../settings.js'
 import { helpLayout } from '../ui/help.js'
-import { padKeysProblem } from '../ui/keys.js'
+import { padKeysReason } from '../ui/keys.js'
 
 const read = (padKeys: string) => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-pad-keys-'))
@@ -43,7 +43,7 @@ test.serial('the pads play on the keys they are given', (t) => {
 
 test('every layout tDrums knows can be used', (t) => {
   for (const keys of Object.values(PAD_LAYOUTS)) {
-    t.is(padKeysProblem(keys), undefined)
+    t.is(padKeysReason(keys), undefined)
   }
 })
 
@@ -67,7 +67,7 @@ test('pad keys that would clash or not work are skipped', (t) => {
 
   t.is(
     problem('dvorak'),
-    '"padKeys" in FILE needs "qwerty" or "azerty", or 12 keys, one for each pad, so it was skipped'
+    '"padKeys" in FILE must be one of: qwerty, azerty, or 12 keys, one for each pad, so it was skipped'
   )
   // QWERTZ puts the kick on Y, which is redo.
   t.is(
@@ -80,7 +80,7 @@ test('pad keys that would clash or not work are skipped', (t) => {
   )
   t.is(
     problem('ZXAQCVSDFREW'),
-    '"padKeys" in FILE needs 12 lowercase keys, one for each pad, so it was skipped'
+    '"padKeys" in FILE must be 12 lowercase keys, one for each pad, so it was skipped'
   )
   t.regex(problem('1xaqcvsdfrew')!, /can't use 1, which is already/v)
 })
@@ -89,14 +89,14 @@ test('Backspace and \\ cannot be pad keys: one takes back a hit, one clears', (t
   const keys = [...PAD_LAYOUTS.qwerty]
   for (const key of ['\u{7F}', '\b']) {
     t.is(
-      padKeysProblem([key, ...keys.slice(1)]),
-      '--padKeys needs 12 lowercase keys, one for each pad'
+      padKeysReason([key, ...keys.slice(1)]),
+      'must be 12 lowercase keys, one for each pad'
     )
   }
 
   t.is(
-    padKeysProblem(['\\', ...keys.slice(1)]),
-    "--padKeys can't use \\, which is already clear row or pattern"
+    padKeysReason(['\\', ...keys.slice(1)]),
+    "can't use \\, which is already clear row or pattern"
   )
 })
 

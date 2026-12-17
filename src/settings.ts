@@ -1,15 +1,17 @@
 import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
-import { commandProblem } from '@gfargo/tsoundkit/players'
 import {
   loadSettings,
   mergeOptions,
+  rangeCheck,
   settingsPath,
+  SHARED_SETTING_CHECKS,
   SHARED_SETTINGS,
+  type SettingChecks,
   type SettingValues,
 } from '@gfargo/tsoundkit/settings'
-import { DEFAULT_UNDO_STEPS, undoBudgetProblem } from '@gfargo/tsoundkit/undo'
+import { DEFAULT_UNDO_STEPS, undoBudgetReason } from '@gfargo/tsoundkit/undo'
 import type { Bank } from './bank.js'
 import { findKit, KITS, type Kit } from './drums/kits.js'
 import { loadSampleDirectory, type SoundSet } from './drums/sounds.js'
@@ -19,7 +21,7 @@ import {
   MAX_FLASH_SECONDS,
   MIN_FLASH_SECONDS,
 } from './machine.js'
-import { checkSeconds, checkWholeNumber } from './options.js'
+import { countInReason } from './options.js'
 import { isEmpty, LENGTHS } from './sequencer/pattern.js'
 import {
   clampSwing,
@@ -28,8 +30,8 @@ import {
   MIN_TEMPO,
 } from './sequencer/transport.js'
 import { VIEWS, type View } from './ui/controls.js'
-import { padKeysProblem } from './ui/keys.js'
-import { THEMES, type Theme } from './ui/theme.js'
+import { padKeysReason } from './ui/keys.js'
+import { THEMES } from './ui/theme.js'
 
 /**
 The settings tDrums reads from its settings file: the sound output and
@@ -111,79 +113,90 @@ Where tDrums keeps its settings: `settings.json` next to the bank, in
 export const defaultSettingsPath = (): string => settingsPath('tdrums')
 
 /**
-Why a value can't be used, with the flag's name in front, or undefined.
-The same checks as the flags, so the file and the flags agree.
+Why a value is not one of `choices`, worded to follow its name, such as
+`must be one of: dark, light`.
 */
-const checks: {
-  readonly [K in keyof Settings]: (value: Settings[K]) => string | undefined
-} = {
-  output: () => undefined,
-  stream: (value) => commandProblem('--stream', value),
-  player: (value) => commandProblem('--player', value),
-  latency: (value) => checkSeconds('latency', value),
-  countIn: (value) => checkWholeNumber('count-in', value, 0, 2),
-  undo: (value) => (value === undefined ? undefined : undoBudgetProblem(value)),
-  view: (value) =>
-    value === undefined || VIEWS.includes(value as View)
+const oneOf =
+  (choices: readonly string[]) =>
+  (value: string): string | undefined =>
+    choices.includes(value)
       ? undefined
-      : `--view needs one of: ${VIEWS.join(', ')}`,
+      : `must be one of: ${choices.join(', ')}`
+
+/**
+Why a folder setting can't be used: it names no folder.
+*/
+const folderReason = (value: string): string | undefined =>
+  value.trim() === '' ? 'is empty' : undefined
+
+/**
+Why a start-up screen can't be used, worded to follow its name, such as
+`must be one of: pads, steps, sounds`. `--view` gives the same reason.
+*/
+export const viewReason = oneOf(VIEWS)
+
+/**
+Why a kit can't be used, worded to follow its name, such as `must be one
+of: Circuit, Studio, Dusty, Boom`. `--kit` gives the same reason. Any case
+will do.
+*/
+export const kitReason = (value: string): string | undefined =>
+  findKit(value) === undefined
+    ? `must be one of: ${KITS.map((kit) => kit.name).join(', ')}`
+    : undefined
+
+/**
+Why a tempo can't be used, worded to follow its name: `must be a number of
+beats per minute from 30 to 300`.
+*/
+export const tempoReason = (value: number): string | undefined =>
+  value >= MIN_TEMPO && value <= MAX_TEMPO
+    ? undefined
+    : `must be a number of beats per minute from ${MIN_TEMPO} to ${MAX_TEMPO}`
+
+/**
+Why each setting's value can't be used, worded to follow its name, such as
+`must be a whole number of bars from 0 to 2`; `loadSettings` puts the name
+and the file in front. A setting that is also a flag gives the flag's
+reason, so the file and the flags agree. The loader has already turned down
+a value of the wrong kind, and anything but true or false for loopReady.
+*/
+export const SETTING_CHECKS: SettingChecks<typeof SETTINGS_SCHEMA> = {
+  ...SHARED_SETTING_CHECKS,
+  countIn: countInReason,
+  undo: undoBudgetReason,
+  view: viewReason,
   padKeys(value) {
-    if (value === undefined || layoutKeys(value) !== undefined) {
+    if (layoutKeys(value) !== undefined) {
       return undefined
     }
 
     return [...value].length === PADS.length
-      ? padKeysProblem([...value])
-      : `--padKeys needs ${Object.keys(PAD_LAYOUTS)
-          .map((name) => `"${name}"`)
-          .join(' or ')}, or ${PADS.length} keys, one for each pad`
+      ? padKeysReason([...value])
+      : `must be one of: ${Object.keys(PAD_LAYOUTS).join(', ')}, or ${PADS.length} keys, one for each pad`
   },
-  theme: (value) =>
-    value === undefined || THEMES.includes(value as Theme)
-      ? undefined
-      : `--theme needs one of: ${THEMES.join(', ')}`,
-  samples: (value) =>
-    value?.trim() === '' ? '--samples needs a folder' : undefined,
-  clickVolume: (value) =>
-    value === undefined || (Number.isFinite(value) && value >= 0 && value <= 1)
-      ? undefined
-      : '--clickVolume needs a number from 0 to 1',
+  theme: oneOf(THEMES),
+  samples: folderReason,
+  clickVolume: rangeCheck(0, 1),
   flash: (value) =>
-    value === undefined ||
-    (Number.isFinite(value) &&
-      value >= MIN_FLASH_SECONDS &&
-      value <= MAX_FLASH_SECONDS)
+    value >= MIN_FLASH_SECONDS && value <= MAX_FLASH_SECONDS
       ? undefined
-      : `--flash needs a number of seconds, ${MIN_FLASH_SECONDS} to ${MAX_FLASH_SECONDS}`,
-  maxFps: (value) => checkWholeNumber('maxFps', value, MIN_FPS, MAX_FPS),
-  exportFolder: (value) =>
-    value?.trim() === '' ? '--exportFolder needs a folder' : undefined,
-  // The loader already turns down anything but true or false.
-  loopReady: () => undefined,
-  tempo: (value) =>
-    value === undefined ||
-    (Number.isFinite(value) && value >= MIN_TEMPO && value <= MAX_TEMPO)
-      ? undefined
-      : `--tempo needs a number of beats per minute, ${MIN_TEMPO} to ${MAX_TEMPO}`,
-  swing: (value) =>
-    value === undefined ||
-    (Number.isFinite(value) && value >= 50 && value <= 75)
-      ? undefined
-      : '--swing needs a number from 50 to 75',
-  kit: (value) =>
-    value === undefined || findKit(value) !== undefined
-      ? undefined
-      : `--kit needs one of: ${KITS.map((kit) => kit.name).join(', ')}`,
+      : `must be a number of seconds from ${MIN_FLASH_SECONDS} to ${MAX_FLASH_SECONDS}`,
+  maxFps: rangeCheck(MIN_FPS, MAX_FPS, { wholeNumber: true }),
+  exportFolder: folderReason,
+  tempo: tempoReason,
+  swing: rangeCheck(50, 75),
+  kit: kitReason,
   length: (value) =>
-    value === undefined || LENGTHS.includes(value as (typeof LENGTHS)[number])
+    LENGTHS.includes(value as (typeof LENGTHS)[number])
       ? undefined
-      : `--length needs a number of steps: ${LENGTHS.join(', ')}`,
+      : `must be one of: ${LENGTHS.join(', ')}`,
 }
 
 /**
 The settings that name a folder, read the same way as `samples`.
 */
-const FOLDER_SETTINGS = new Set(['samples', 'exportFolder'])
+const FOLDER_SETTINGS = ['samples', 'exportFolder'] as const
 
 /**
 The setting a name that isn't one was probably meant to be, such as
@@ -218,7 +231,9 @@ its default is used.
 export const readSettings = (
   file: string
 ): { settings: Settings; problems: string[] } => {
-  const { values, raw, problems } = loadSettings(file, SETTINGS_SCHEMA)
+  const { values, raw, problems } = loadSettings(file, SETTINGS_SCHEMA, {
+    checks: SETTING_CHECKS,
+  })
   for (const name of Object.keys(raw)) {
     if (Object.hasOwn(SETTINGS_SCHEMA, name)) {
       continue
@@ -232,24 +247,13 @@ export const readSettings = (
     )
   }
 
-  const settings: Record<string, unknown> = {}
-  for (const [name, value] of Object.entries(values)) {
-    const check = checks[name as keyof Settings] as (
-      value: unknown
-    ) => string | undefined
-    const problem = check(value)
-    if (problem === undefined) {
-      settings[name] = FOLDER_SETTINGS.has(name)
-        ? settingFolder(value as string, file)
-        : value
-    } else {
-      problems.push(
-        `${problem.replace(/^--\S+/v, () => `"${name}" in ${file}`)}, so it was skipped`
-      )
-    }
-  }
-
-  return { settings, problems }
+  const folders = Object.fromEntries(
+    FOLDER_SETTINGS.flatMap((name) => {
+      const folder = values[name]
+      return folder === undefined ? [] : [[name, settingFolder(folder, file)]]
+    })
+  )
+  return { settings: { ...values, ...folders }, problems }
 }
 
 /**

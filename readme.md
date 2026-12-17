@@ -192,7 +192,7 @@ Sets are kept in `~/.config/tsoundkit/slices` on Linux, `~/Library/Application S
 --output         Sound output to use: pacat, aplay, sox, ffplay, afplay, ..., or none
 --stream         Custom command that plays raw audio from stdin
 --player         Custom command that plays a .wav file
---latency        Output latency in seconds, to line up recorded hits
+--latency        Output latency in seconds, 0-2, to line up recorded hits
 --count-in       Bars of clicks before recording starts, 0-2 (default 1)
 --undo           Recorded hits Backspace can take back, 0-1000 (default 50)
 --sync           Play in time with tPiano, tDrums, tBand or tBass running with --sync in another terminal
@@ -232,7 +232,7 @@ If `XDG_CONFIG_HOME` is set, the folder is `$XDG_CONFIG_HOME/tdrums` on any plat
 | `output`       | `--output`   | A player name, or `none`                                                                |
 | `stream`       | `--stream`   | A command that plays raw audio from stdin                                               |
 | `player`       | `--player`   | A command that plays a .wav file                                                        |
-| `latency`      | `--latency`  | Output latency in seconds                                                               |
+| `latency`      | `--latency`  | Output latency in seconds, 0 to 2                                                       |
 | `countIn`      | `--count-in` | Bars of clicks before recording, 0 to 2                                                 |
 | `undo`         | `--undo`     | Recorded hits `Backspace` can take back, 0 to 1000                                      |
 | `view`         | `--view`     | Screen to start on: `pads`, `steps` or `sounds`                                         |

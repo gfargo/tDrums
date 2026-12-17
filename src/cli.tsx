@@ -11,7 +11,7 @@ import {
   undoBudgetProblem,
 } from '@gfargo/tsoundkit/undo'
 import { listSampleSets, noSetsText } from '@gfargo/tsoundkit/sample-sets'
-import { updateSettings } from '@gfargo/tsoundkit/settings'
+import { latencyProblem, updateSettings } from '@gfargo/tsoundkit/settings'
 import { slicesDirectory } from '@gfargo/tsoundkit/slices'
 import { joinSync } from '@gfargo/tsoundkit/sync'
 import meow from 'meow'
@@ -50,21 +50,23 @@ import {
 } from './export.js'
 import { DrumMachine, songText } from './machine.js'
 import { FLAGS } from './flags.js'
-import { checkSeconds, checkWholeNumber } from './options.js'
+import { checkWholeNumber, countInReason, flagProblem } from './options.js'
 import { clampTempo } from './sequencer/transport.js'
 import {
   defaultSettingsPath,
+  kitReason,
   loadStartSamples,
   padKeysFor,
   readSettings,
   sampleFolder,
   startOptions,
+  tempoReason,
+  viewReason,
   withNewBankSettings,
 } from './settings.js'
 import { SYNC_APP, type BeatLink } from './sync.js'
 import Calibrate from './ui/calibrate.js'
 import App from './ui/app.js'
-import { VIEWS } from './ui/controls.js'
 import { setTheme, type Theme } from './ui/theme.js'
 import { HELP_SECTIONS } from './ui/help.js'
 
@@ -89,7 +91,7 @@ const cli = meow(
     --stream         Custom command that plays raw audio from stdin,
                      e.g. "pacat --raw --rate={rate} --channels={channels}"
     --player         Custom command that plays a .wav file, e.g. "mpv {file}"
-    --latency        Output latency in seconds, to line up recorded hits
+    --latency        Output latency in seconds, 0-2, to line up recorded hits
     --count-in       Bars of clicks before recording starts, 0-2 (default 1)
     --undo           Recorded hits Backspace can take back, 0-${MAX_UNDO_STEPS} (default ${DEFAULT_UNDO_STEPS})
     --sync           Play in time with tPiano, tDrums, tBand or tBass running
@@ -152,22 +154,24 @@ const fail = (message: string): never => {
   process.exit(1)
 }
 
-const flagProblem =
+const badFlag =
   checkWholeNumber('pattern', cli.flags.pattern, 1, PATTERN_SLOTS) ??
   checkWholeNumber('loops', cli.flags.loops, 1, MAX_LOOPS) ??
-  checkWholeNumber('count-in', cli.flags.countIn, 0, 2) ??
+  flagProblem('count-in', cli.flags.countIn, countInReason) ??
   (cli.flags.undo === undefined
     ? undefined
     : undoBudgetProblem(cli.flags.undo)) ??
-  checkSeconds('latency', cli.flags.latency) ??
+  latencyProblem(cli.flags.latency) ??
   commandProblem('--stream', cli.flags.stream) ??
   commandProblem('--player', cli.flags.player)
-if (flagProblem !== undefined) {
-  fail(flagProblem)
+if (badFlag !== undefined) {
+  fail(badFlag)
 }
 
+// A tempo out of range is brought into it; only one that isn't a number is
+// refused.
 if (cli.flags.tempo !== undefined && !Number.isFinite(cli.flags.tempo)) {
-  fail('--tempo needs a number of beats per minute')
+  fail(`--tempo ${tempoReason(cli.flags.tempo)}`)
 }
 
 const settingsFile = defaultSettingsPath()
@@ -199,9 +203,7 @@ if (loaded.isNew) {
 if (cli.flags.kit !== undefined) {
   const kit = findKit(cli.flags.kit)
   if (!kit) {
-    fail(
-      `Unknown kit "${cli.flags.kit}". Kits: ${KITS.map((each) => each.name).join(', ')}`
-    )
+    fail(`--kit ${kitReason(cli.flags.kit)}`)
   }
 
   bank = { ...bank, kit: kit!.name }
@@ -401,11 +403,9 @@ if (cli.input[0] === 'export') {
   )
 }
 
-if (
-  cli.flags.view !== undefined &&
-  !VIEWS.includes(cli.flags.view as (typeof VIEWS)[number])
-) {
-  fail(`--view needs one of: ${VIEWS.join(', ')}`)
+const viewProblem = flagProblem('view', cli.flags.view, viewReason)
+if (viewProblem !== undefined) {
+  fail(viewProblem)
 }
 
 const initialView = options.view

@@ -23,8 +23,42 @@ test('an unknown --view is refused with a clear message', (t) => {
   t.is(result.status, 1)
   t.regex(
     result.stderr + result.stdout,
-    /--view needs one of: pads, steps, sounds/v
+    /--view must be one of: pads, steps, sounds/v
   )
+})
+
+test('a flag value that is refused is named in the same words as the other apps', (t) => {
+  for (const [arguments_, message] of [
+    [['--kit', 'bogus'], '--kit must be one of: Circuit, Studio, Dusty, Boom'],
+    [
+      ['--tempo', 'fast'],
+      '--tempo must be a number of beats per minute from 30 to 300',
+    ],
+    [
+      ['--count-in', '5'],
+      '--count-in must be a whole number of bars from 0 to 2',
+    ],
+    [['--pattern', '0'], '--pattern must be a whole number from 1 to 8'],
+  ] as const) {
+    const result = spawnSync(process.execPath, [cli, ...arguments_], {
+      encoding: 'utf8',
+    })
+    t.is(result.status, 1)
+    t.is(result.stderr.trim(), message)
+  }
+})
+
+test('a latency over 2 seconds is refused, as in the other apps', (t) => {
+  for (const latency of ['60', '2.5', '-1']) {
+    const result = spawnSync(process.execPath, [cli, '--latency', latency], {
+      encoding: 'utf8',
+    })
+    t.is(result.status, 1)
+    t.is(
+      result.stderr.trim(),
+      '--latency must be a number of seconds from 0 to 2'
+    )
+  }
 })
 
 const bin = path.join(path.dirname(cli), 'bin.js')
