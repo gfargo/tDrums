@@ -8,6 +8,11 @@ import React, {
 import { splitKeys } from '@gfargo/tsoundkit/keys'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
 import { Box, helpFooterText, Text } from '@gfargo/tsoundkit/ink'
+import {
+  isTooSmall,
+  TooSmallScreen,
+  tooSmallAllows,
+} from '@gfargo/tsoundkit/too-small'
 import { sampleChoices } from '../drums/pad-samples.js'
 import { PADS, padKeyRows } from '../drums/pads.js'
 import type { DrumMachine, MachineState } from '../machine.js'
@@ -40,6 +45,7 @@ The smallest window the layout fits in.
 */
 export const MIN_COLUMNS = 44
 export const MIN_ROWS = 18
+const MINIMUM = { columns: MIN_COLUMNS, rows: MIN_ROWS }
 
 export type AppProps = {
   readonly machine: DrumMachine
@@ -138,15 +144,22 @@ export default function App({
     }
   }, [showNotice, noticeSeconds])
 
+  const width = columns > 0 ? columns : 80
+  const height = rows > 0 ? rows : 24
+  const tooSmall = isTooSmall({ columns, rows }, MINIMUM)
   useInput((input, key) => {
     setShowNotice(false)
     for (const [character, characterKey] of splitKeys(input, key)) {
+      // Only quitting, suspending, Esc and releases act on a screen too
+      // small to show what the rest would do.
+      if (tooSmall && !tooSmallAllows(character, characterKey)) {
+        continue
+      }
+
       controls.handleInput(character, characterKey)
     }
   })
 
-  const width = columns > 0 ? columns : 80
-  const height = rows > 0 ? rows : 24
   // Inside the padding on each side.
   const inner = width - 2
   const help = {
@@ -161,15 +174,15 @@ export default function App({
     controls.setHelpPages(helpPages)
   }, [controls, helpPages])
 
-  if (width < MIN_COLUMNS || height < MIN_ROWS) {
+  if (tooSmall) {
     return (
-      <Box flexDirection="column">
-        <Text bold>tDrums needs a bigger window</Text>
-        <Text>
-          It's {width}×{height}; make it at least {MIN_COLUMNS}×{MIN_ROWS}.
-        </Text>
-        <Text dimColor>The beat keeps playing. Ctrl+C quits.</Text>
-      </Box>
+      <TooSmallScreen
+        app="tDrums"
+        columns={width}
+        rows={height}
+        minimum={MINIMUM}
+        keepsGoing={state.playing ? 'The beat keeps playing.' : undefined}
+      />
     )
   }
 

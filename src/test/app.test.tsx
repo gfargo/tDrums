@@ -183,8 +183,8 @@ const resize = (
   rows: number
 ): void => {
   Object.defineProperties(stdout, {
-    columns: { value: columns },
-    rows: { value: rows },
+    columns: { value: columns, configurable: true },
+    rows: { value: rows, configurable: true },
   })
   stdout.emit('resize')
 }
@@ -764,5 +764,29 @@ test('the row tools redraw the Steps grid and say what they did', async (t) => {
   stdin.write('p')
   await delay(20)
   t.is(kickLine(), before)
+  unmount()
+})
+
+test('a window too small says so, and only Esc, Ctrl+Z and Ctrl+C act', async (t) => {
+  const { stdin, stdout, lastFrame, machine, output, unmount } = renderApp()
+  resize(stdout, 40, 16)
+  await delay(150)
+  t.true(lastFrame()?.includes('tDrums needs a bigger window'))
+  // Nothing plays, so it doesn't say the beat keeps playing.
+  t.false(lastFrame()?.includes('keeps playing'))
+  stdin.write(' ')
+  stdin.write('z')
+  await delay(150)
+  t.false(machine.getState().playing)
+  t.deepEqual(output.ids(), [])
+  resize(stdout, 80, 24)
+  machine.play()
+  resize(stdout, 40, 16)
+  await delay(150)
+  t.true(lastFrame()?.includes('The beat keeps playing.'))
+  stdin.write('\u{1B}')
+  await delay(150)
+  // Esc still silences: the beat stops sounding but play goes on.
+  t.true(output.stopped > 0)
   unmount()
 })
