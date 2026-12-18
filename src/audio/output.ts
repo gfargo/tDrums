@@ -21,9 +21,10 @@ import {
   realTimers,
   type AudioStreamOptions,
   type Clock,
+  type Renderer,
   type Timers,
 } from '@gfargo/tsoundkit/stream'
-import { FxSend } from '@gfargo/tsoundkit/fx-link'
+import { FxSend, type FxSendOptions } from '@gfargo/tsoundkit/fx-link'
 import { encodeWav } from '@gfargo/tsoundkit/wav'
 import { CHANNELS, Mixer, type PlayOptions } from './mixer.js'
 
@@ -106,9 +107,10 @@ export class StreamOutput implements AudioOutput {
     */
     readonly lead: number = LEAD,
     /**
-    The send to tFx the stream plays through, closed with the stream.
+    The send to tFx the stream plays through, closed with the stream, and
+    the clicks' own mixer, added after it so tFx never hears them.
     */
-    readonly send?: FxSend,
+    private readonly fx?: FxRendering,
     /**
     `silent` for a stream with no player: it keeps time and still feeds tFx.
     */
@@ -117,6 +119,13 @@ export class StreamOutput implements AudioOutput {
 
   get name(): string {
     return this.stream.name
+  }
+
+  /**
+  The send to tFx, while tDrums sends to it.
+  */
+  get send(): FxSend | undefined {
+    return this.fx?.send
   }
 
   get latency(): number {
@@ -169,9 +178,13 @@ export class StreamOutput implements AudioOutput {
   */
   play(id: string, time: number, options?: PlayOptions): void {
     const sound = this.sounds.get(id)
-    if (sound) {
-      this.mixer.play(sound, this.stream.frameAt(time), options)
+    if (!sound) {
+      return
     }
+
+    // The metronome and count-in clicks are for the player only.
+    const mixer = this.fx && isClick(id) ? this.fx.clicks : this.mixer
+    mixer.play(sound, this.stream.frameAt(time), options)
   }
 
   choke(group: string, time: number): void {
@@ -183,10 +196,12 @@ export class StreamOutput implements AudioOutput {
   */
   cancelScheduled(): void {
     this.mixer.cancelScheduled()
+    this.fx?.clicks.cancelScheduled()
   }
 
   stopAll(): void {
     this.mixer.stopAll()
+    this.fx?.clicks.stopAll()
   }
 
   /**
@@ -195,7 +210,7 @@ export class StreamOutput implements AudioOutput {
   */
   close(): void {
     this.stream.close()
-    this.send?.close()
+    this.fx?.send.close()
   }
 
   /**
@@ -210,11 +225,77 @@ export class StreamOutput implements AudioOutput {
   }
 }
 
+/**
+The sound ids of the metronome and count-in clicks.
+*/
+const isClick = (id: string): boolean => id.startsWith('click-')
+
+/**
+The mix with clicks added after the send to tFx: tFx hears the drums, and
+the player hears the drums and the clicks, in step.
+*/
+class WithClicks implements Renderer {
+  constructor(
+    private readonly main: Renderer,
+    private readonly clicks: Mixer
+  ) {}
+
+  get frame(): number {
+    return this.main.frame
+  }
+
+  get latency(): number | undefined {
+    return this.main.latency
+  }
+
+  render(frames: number): Float32Array {
+    // The send has taken its copy of the drums by now.
+    const audio = this.main.render(frames)
+    const clicks = this.clicks.render(frames)
+    for (const [index, value] of clicks.entries()) {
+      audio[index]! += value
+    }
+
+    return audio
+  }
+}
+
+/**
+The send to tFx around the mixer, the clicks' mixer, and what the stream
+plays: both together.
+*/
+export type FxRendering = {
+  readonly send: FxSend
+  readonly clicks: Mixer
+  readonly renderer: Renderer
+}
+
+/**
+Send `mixer` to tFx, with the clicks kept out of it. `sink` is for tests.
+*/
+export const fxRendering = (
+  mixer: Mixer,
+  sink?: FxSendOptions['sink']
+): FxRendering => {
+  const send = new FxSend(mixer, {
+    app: 'tdrums',
+    sampleRate: mixer.sampleRate,
+    channels: CHANNELS,
+    ...(sink !== undefined && { sink }),
+  })
+  const clicks = new Mixer(mixer.sampleRate)
+  return { send, clicks, renderer: new WithClicks(send, clicks) }
+}
+
 export type StreamOutputOptions = Omit<
   AudioStreamOptions,
   'renderer' | 'sampleRate' | 'channels'
 > & {
   sampleRate?: number
+  /**
+  Send to tFx through this sink (for tests).
+  */
+  fxSink?: FxSendOptions['sink']
 }
 
 /**
@@ -224,17 +305,22 @@ until a player is given to its stream).
 export const createStreamOutput = (
   options: StreamOutputOptions
 ): StreamOutput => {
-  const { sampleRate = SAMPLE_RATE, ...streamOptions } = options
+  const { sampleRate = SAMPLE_RATE, fxSink, ...streamOptions } = options
   const mixer = new Mixer(sampleRate)
+  const fx = fxSink === undefined ? undefined : fxRendering(mixer, fxSink)
   const lead = streamOptions.lead ?? LEAD
   const stream = new AudioStream({
     ...streamOptions,
     lead,
-    renderer: mixer,
+    renderer: fx?.renderer ?? mixer,
     sampleRate,
     channels: CHANNELS,
   })
-  return new StreamOutput(mixer, stream, lead)
+  if (fx) {
+    fx.send.heardFrame = () => stream.heardFrame()
+  }
+
+  return new StreamOutput(mixer, stream, lead, fx)
 }
 
 const VELOCITY_LAYERS = [0.35, 0.6, 0.8, 1] as const
@@ -544,22 +630,18 @@ sound, so tFx hears it while nothing comes out here.
 */
 export const silentFxOutput = (): StreamOutput => {
   const mixer = new Mixer(SAMPLE_RATE)
-  const send = new FxSend(mixer, {
-    app: 'tdrums',
-    sampleRate: SAMPLE_RATE,
-    channels: CHANNELS,
-  })
+  const fx = fxRendering(mixer)
   const stream = new AudioStream({
     name: 'off',
-    renderer: send,
+    renderer: fx.renderer,
     sampleRate: SAMPLE_RATE,
     channels: CHANNELS,
     lead: LEAD,
     sinkLatency: 0,
     sink: undefined,
   })
-  send.heardFrame = () => stream.heardFrame()
-  return new StreamOutput(mixer, stream, LEAD, send, 'silent')
+  fx.send.heardFrame = () => stream.heardFrame()
+  return new StreamOutput(mixer, stream, LEAD, fx, 'silent')
 }
 
 export type OpenOutputOptions = {
@@ -715,19 +797,13 @@ const openStreamOutput = async (
   const mixer = new Mixer(SAMPLE_RATE)
   // Hands tFx a copy of the sound while it's running; the sound itself comes
   // out untouched.
-  const send = fx
-    ? new FxSend(mixer, {
-        app: 'tdrums',
-        sampleRate: SAMPLE_RATE,
-        channels: CHANNELS,
-      })
-    : undefined
+  const sending = fx ? fxRendering(mixer) : undefined
   // Switches only happen once the stream is playing, by when the output
   // exists to hear of them.
   let playerChanged: StreamOutput['playerChanged'] = () => undefined
   const opened = await openStream({
     appName: 'tDrums',
-    renderer: send ?? mixer,
+    renderer: sending?.renderer ?? mixer,
     sampleRate: SAMPLE_RATE,
     channels: CHANNELS,
     lead: LEAD,
@@ -741,16 +817,16 @@ const openStreamOutput = async (
   })
   const { problems, unavailable } = opened
   if (!opened.stream) {
-    send?.close()
+    sending?.send.close()
     return { output: undefined, problems, unavailable }
   }
 
   const { stream } = opened
-  if (send) {
-    send.heardFrame = () => stream.heardFrame()
+  if (sending) {
+    sending.send.heardFrame = () => stream.heardFrame()
   }
 
-  const output = new StreamOutput(mixer, stream, LEAD, send)
+  const output = new StreamOutput(mixer, stream, LEAD, sending)
   playerChanged = (name, message) => {
     output.playerChanged(name, message)
   }
