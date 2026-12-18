@@ -75,7 +75,8 @@ const cli = meow(
   `
   Usage
     $ tdrums                          Play
-    $ tdrums export [file]            Write the current pattern to a .wav or .mid file
+    $ tdrums export [file]            Write the current pattern to a .wav or .mid file;
+                                      with no file named, a .wav in your exportFolder setting
     $ tdrums export [file] --song     Write the song (the chain of patterns) instead
 
   Options
@@ -119,7 +120,8 @@ const cli = meow(
     --view and --samples can be kept in ${defaultSettingsPath()}
     as JSON, e.g. {"output": "sox", "latency": 0.06, "samples": "~/drums"}.
     Flags typed on the command line win over the file. "length" (8 to 64
-    steps) sets how long a new bank's empty pattern is.
+    steps) sets how long a new bank's empty pattern is. "exportFolder" sets
+    where the 9 key and tdrums export (with no file named) save.
 
   Playing together
     Start tDrums, tPiano, tBand or tBass with --sync in separate terminals.
@@ -354,7 +356,17 @@ if (cli.input[0] === 'export') {
   }
 
   const what = exportChain(bank, cli.flags.song)
-  const file = path.resolve(cli.input[1] ?? `${what.base}-${timestamp()}.wav`)
+  // With no file named, the export goes in the exportFolder setting (made if
+  // missing), as the 9 key does; a path typed here is taken from the folder
+  // you're in.
+  const named = cli.input[1]
+  const file =
+    named === undefined
+      ? path.resolve(
+          settings.exportFolder ?? process.cwd(),
+          `${what.base}-${timestamp()}.wav`
+        )
+      : path.resolve(named)
   if (exportFormat(file) === undefined) {
     fail(
       `Can't export to ${path.basename(file)}: tDrums writes .wav or .mid files.`
@@ -381,6 +393,10 @@ if (cli.input[0] === 'export') {
   }
 
   try {
+    if (named === undefined) {
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+    }
+
     writeExport(file, bank, what.chain, {
       replace: cli.flags.force,
       sounds: sounds?.set,

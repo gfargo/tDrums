@@ -228,27 +228,27 @@ If `XDG_CONFIG_HOME` is set, the folder is `$XDG_CONFIG_HOME/tdrums` on any plat
 }
 ```
 
-| Key            | Same as      | Value                                                                                   |
-| -------------- | ------------ | --------------------------------------------------------------------------------------- |
-| `output`       | `--output`   | A player name, or `none`                                                                |
-| `stream`       | `--stream`   | A command that plays raw audio from stdin                                               |
-| `player`       | `--player`   | A command that plays a .wav file                                                        |
-| `latency`      | `--latency`  | Output latency in seconds, 0 to 2                                                       |
-| `countIn`      | `--count-in` | Bars of clicks before recording, 0 to 2                                                 |
-| `undo`         | `--undo`     | Recorded hits `Backspace` can take back, 0 to 1000                                      |
-| `view`         | `--view`     | Screen to start on: `pads`, `steps` or `sounds`                                         |
-| `padKeys`      |              | The pad keys: `qwerty`, `azerty`, or 12 keys in pad order (see [Playing](#playing))     |
-| `theme`        | `dark`       | `light` for a white or pale terminal background; `dark` keeps tDrums's usual colours    |
-| `samples`      | `--samples`  | A folder of your own WAV files                                                          |
-| `clickVolume`  |              | How loud the metronome clicks, 0 to 1 (0.5 unless set); the count-in is a little louder |
-| `flash`        | `0.09`       | Seconds a pad stays lit after a hit, 0.02 to 0.5                                        |
-| `maxFps`       | `30`         | Most screen updates a second, 5 to 60; lower it for a slow terminal or remote link      |
-| `exportFolder` |              | Where the export key saves (the folder you started in unless set)                       |
-| `loopReady`    | `false`      | WAV exports end exactly on the loop, so they loop cleanly (see [Exporting](#exporting)) |
-| `tempo`        |              | The tempo a new bank starts at, 30 to 300                                               |
-| `swing`        |              | The swing a new bank starts with, 50 to 75                                              |
-| `kit`          |              | The kit a new bank starts with: `Circuit`, `Studio`, `Dusty` or `Boom`                  |
-| `length`       |              | Steps in a new bank's empty pattern: 8, 12, 16, 24, 32, 48 or 64                        |
+| Key            | Same as      | Value                                                                                        |
+| -------------- | ------------ | -------------------------------------------------------------------------------------------- |
+| `output`       | `--output`   | A player name, or `none`                                                                     |
+| `stream`       | `--stream`   | A command that plays raw audio from stdin                                                    |
+| `player`       | `--player`   | A command that plays a .wav file                                                             |
+| `latency`      | `--latency`  | Output latency in seconds, 0 to 2                                                            |
+| `countIn`      | `--count-in` | Bars of clicks before recording, 0 to 2                                                      |
+| `undo`         | `--undo`     | Recorded hits `Backspace` can take back, 0 to 1000                                           |
+| `view`         | `--view`     | Screen to start on: `pads`, `steps` or `sounds`                                              |
+| `padKeys`      |              | The pad keys: `qwerty`, `azerty`, or 12 keys in pad order (see [Playing](#playing))          |
+| `theme`        | `dark`       | `light` for a white or pale terminal background; `dark` keeps tDrums's usual colours         |
+| `samples`      | `--samples`  | A folder of your own WAV files                                                               |
+| `clickVolume`  |              | How loud the metronome clicks, 0 to 1 (0.5 unless set); the count-in is a little louder      |
+| `flash`        | `0.09`       | Seconds a pad stays lit after a hit, 0.02 to 0.5                                             |
+| `maxFps`       | `30`         | Most screen updates a second, 5 to 60; lower it for a slow terminal or remote link           |
+| `exportFolder` |              | Where the `9` key and `tdrums export` with no file name save (the current folder unless set) |
+| `loopReady`    | `false`      | WAV exports end exactly on the loop, so they loop cleanly (see [Exporting](#exporting))      |
+| `tempo`        |              | The tempo a new bank starts at, 30 to 300                                                    |
+| `swing`        |              | The swing a new bank starts with, 50 to 75                                                   |
+| `kit`          |              | The kit a new bank starts with: `Circuit`, `Studio`, `Dusty` or `Boom`                       |
+| `length`       |              | Steps in a new bank's empty pattern: 8, 12, 16, 24, 32, 48 or 64                             |
 
 Every key is optional, and a flag typed on the command line wins over the file. `tdrums --calibrate` writes `latency` for you (see [Sound](#sound)) and leaves the rest of the file as it was. tPiano and tBand read the same `output`, `stream`, `player` and `latency` keys from their own folders. In `samples` and `exportFolder`, `~` is your home folder, and a relative folder starts from the settings file's folder. `tempo`, `swing`, `kit` and `length` only set how a new bank starts (the first run, or a new file with `--bank`), and `length` only its empty pattern, as the starter patterns keep their own; a bank you already have remembers its own, and `--tempo` and `--kit` still win. If a value isn't right, or a key isn't one of these (a typo such as `count-in` for `countIn`), tDrums says so when it starts and uses its default for that one. A `samples` folder that can't be read, or has no matching files, is reported the same way as with `--samples`, and the kit plays.
 
@@ -263,6 +263,8 @@ tdrums export loop.wav --loop-ready # ends on the beat, ready to loop in a sampl
 ```
 
 Steps with a chance under 100 % are decided the same way on every export, so exporting a pattern twice gives the same files, and the WAV and MIDI files of one export agree; each loop of `--loops` decides afresh. Ratchets are written as their quick hits. A WAV file normally runs on past the last step until the last hits fade; with `--loop-ready` (or `"loopReady": true` in the settings file) it ends exactly where the loop does, and those last hits ring on over its start instead, as they would when the beat comes round again, so it loops without a gap or a click. Exported files are named by your local date and time, such as `tdrums-pattern-1-20261214-213005.wav`. A pad with its own sample exports with that sample; if the file is gone, the export uses the kit's sound and says so.
+
+`tdrums export` with no file name writes a `.wav` named for the pattern and the time into the `exportFolder` setting's folder (made if it isn't there), or the folder you're in when the setting isn't set; a file name you type always wins, and a relative one starts from the folder you're in.
 
 Export writes `.wav` or `.mid` files only, and won't replace a file that's already there unless you add `--force`. `--loops` goes up to 256, and a WAV file can last at most 20 minutes, as it's built in memory; a longer export says so and writes nothing (a `.mid` file has no such limit). `9` inside tDrums writes both files next to where you started it (or in the `exportFolder` setting's folder), with a new name each time; the beat and the screen carry on while it does, and the message line says `Exporting…` until it's done.
 
