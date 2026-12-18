@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0](https://github.com/gfargo/tDrums/compare/v0.19.0...v0.20.0) (2026-12-18)
+
+
+### 🌟 New Features
+
+* consistent keys, ask twice to clear the song, tFx with --output none ([#110](https://github.com/gfargo/tDrums/issues/110)) ([3ddda71](https://github.com/gfargo/tDrums/commit/3ddda71f0fbbd226c78da9df237261d9c59751cc))
+
 ## [0.19.0](https://github.com/gfargo/tDrums/compare/v0.18.3...v0.19.0) (2026-12-18)
 
 
