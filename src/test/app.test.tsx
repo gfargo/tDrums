@@ -144,7 +144,7 @@ test('legacy terminals still play pads', async (t) => {
   await delay(20)
   t.deepEqual(output.ids(), ['snare'])
   // Said once, as a notice, not kept in the header.
-  t.true(lastFrame()?.includes('Key releases are estimated in this terminal'))
+  t.true(lastFrame()?.includes('Key releases are estimated here'))
   t.false(lastFrame()?.split('\n', 1)[0]!.includes('estimated'))
   unmount()
 })

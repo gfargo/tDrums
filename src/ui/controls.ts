@@ -397,7 +397,7 @@ export class Controls {
     // Said once, not kept in the header: the help says it as well.
     if (this.tracker.mode === 'estimated') {
       this.machine.messages.notice(
-        'Key releases are estimated in this terminal; ? help says more',
+        'Key releases are estimated here; see ? help',
         { once: 'releases' }
       )
     }
