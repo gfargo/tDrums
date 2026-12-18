@@ -128,7 +128,6 @@ export class Controls {
     (() => ExportResult | Promise<ExportResult>) | undefined
 
   private exporting = false
-  private saidEstimated = false
   /**
   A clear that waits for its key to be pressed again (\ to clear, Shift+K
   to clear the song): it lapses after 3 s or at any other key, and holding
@@ -396,14 +395,12 @@ export class Controls {
 
     this.set({ mode: this.tracker.mode })
     // Said once, not kept in the header: the help says it as well.
-    if (this.tracker.mode !== 'estimated' || this.saidEstimated) {
-      return
+    if (this.tracker.mode === 'estimated') {
+      this.machine.messages.notice(
+        'Key releases are estimated in this terminal; ? help says more',
+        { once: 'releases' }
+      )
     }
-
-    this.saidEstimated = true
-    this.machine.showMessage(
-      'Key releases are estimated in this terminal; ? help says more'
-    )
   }
 
   private moveCursor(tracks: number, steps: number): void {
