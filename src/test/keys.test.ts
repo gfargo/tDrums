@@ -59,17 +59,7 @@ const setup = (initialView: View = 'pads') => {
 test("tDrums's keys differ from the shared ones only as tSoundKit lists", (t) => {
   // Other apps included, so a key that does one job here and another
   // there fails until tSoundKit lists it with a reason.
-  // The old T, O and Shift+U keys are gone from tDrums, but tSoundKit still
-  // lists them as known differences ("gone"), until it is updated.
-  const removed = new Set(['takeBackNote', 'tapTempo', 'exportMidi'])
-  const unexpected = unexpectedKeyDifferences('tdrums', KEYS, APP_KEYS).filter(
-    ({ status, difference }) =>
-      !(
-        status === 'gone' &&
-        difference.kind === 'keys' &&
-        removed.has(difference.action)
-      )
-  )
+  const unexpected = unexpectedKeyDifferences('tdrums', KEYS, APP_KEYS)
   t.deepEqual(
     unexpected,
     [],
