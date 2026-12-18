@@ -4,6 +4,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { render } from 'ink'
 import { KITTY_KEYBOARD } from '@gfargo/tsoundkit/keys'
+import { runUntilExit } from '@gfargo/tsoundkit/terminal'
 import { commandProblem } from '@gfargo/tsoundkit/players'
 import {
   DEFAULT_UNDO_STEPS,
@@ -692,17 +693,7 @@ const shutDown = (): boolean => {
   return false
 }
 
-// Closing the terminal window or a kill sends these. Ink restores the terminal
-// on its own; save the patterns before the process ends.
-for (const [signal, code] of [
-  ['SIGHUP', 129],
-  ['SIGTERM', 143],
-] as const) {
-  process.once(signal, () => {
-    app.unmount()
-    process.exit(shutDown() ? code : 1)
-  })
-}
-
-await app.waitUntilExit()
-process.exit(shutDown() ? 0 : 1)
+// However tDrums ends (a quit, a closed window, a kill, Ctrl+C sent from
+// outside, or an error drawing the screen), Ink puts the terminal back and
+// the patterns are saved before the process exits.
+await runUntilExit(app, shutDown)
