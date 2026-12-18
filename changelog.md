@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/gfargo/tDrums/compare/v0.20.0...v0.21.0) (2026-12-18)
+
+
+### 🌟 New Features
+
+* review pass: shared tSoundKit pieces, undoable clears, clearer messages and header ([#114](https://github.com/gfargo/tDrums/issues/114)) ([5ddf4d3](https://github.com/gfargo/tDrums/commit/5ddf4d3db6c8b42a04c223494c79519b3f2fedec))
+
 ## [0.20.0](https://github.com/gfargo/tDrums/compare/v0.19.0...v0.20.0) (2026-12-18)
 
 
