@@ -1,6 +1,12 @@
 import { isDeepStrictEqual } from 'node:util'
 import test from 'ava'
-import { helpRows, keyClashes, SHARED_KEYS } from '@gfargo/tsoundkit/keymap'
+import {
+  describeKeyDifference,
+  helpRows,
+  keyClashes,
+  SHARED_KEYS,
+  unexpectedKeyDifferences,
+} from '@gfargo/tsoundkit/keymap'
 import type { KeyPress } from '@gfargo/tsoundkit/keys'
 import { createBank } from '../bank.js'
 import { PADS } from '../drums/pads.js'
@@ -49,6 +55,21 @@ const setup = (initialView: View = 'pads') => {
   })
   return { time, machine, controls, exports: () => exports }
 }
+
+test("tDrums's keys differ from the shared ones only as tSoundKit lists", (t) => {
+  // Other apps included, so a key that does one job here and another
+  // there fails until tSoundKit lists it with a reason.
+  const unexpected = unexpectedKeyDifferences('tdrums', KEYS, APP_KEYS)
+  t.deepEqual(
+    unexpected,
+    [],
+    unexpected
+      .map(({ status, difference }) =>
+        [status, describeKeyDifference(difference)].join(': ')
+      )
+      .join('\n')
+  )
+})
 
 test('no tDrums key lands on a shared one, and no two shared keys clash', (t) => {
   t.deepEqual(keyClashes(KEYS), [])
