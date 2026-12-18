@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.18.4](https://github.com/gfargo/tDrums/compare/v0.18.3...v0.18.4) (2026-12-18)
+
+
+### ✅ Tests
+
+* check tDrums's keys against tSoundKit's list across apps ([c0e9fc1](https://github.com/gfargo/tDrums/commit/c0e9fc1e8eef8d8df3145172277c9f730ad1218a))
+* check tDrums's keys against tSoundKit's list across apps ([0b0a06e](https://github.com/gfargo/tDrums/commit/0b0a06ed897d45eb4f0b9234220b897c0a0ddede))
+
 ## [0.18.3](https://github.com/gfargo/tDrums/compare/v0.18.2...v0.18.3) (2026-12-17)
 
 
