@@ -7,7 +7,7 @@ import React, {
 } from 'react'
 import { splitKeys } from '@gfargo/tsoundkit/keys'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
-import { Box, Text } from '@gfargo/tsoundkit/ink'
+import { Box, helpFooterText, Text } from '@gfargo/tsoundkit/ink'
 import { sampleChoices } from '../drums/pad-samples.js'
 import { PADS, padKeyRows } from '../drums/pads.js'
 import type { DrumMachine, MachineState } from '../machine.js'
@@ -102,8 +102,17 @@ export default function App({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [machine]
   )
-  const { view, cursor, parameter, showHelp, mode, samples, unusable, sets } =
-    useSyncExternalStore(controls.subscribe, controls.getState)
+  const {
+    view,
+    cursor,
+    parameter,
+    showHelp,
+    helpPage,
+    mode,
+    samples,
+    unusable,
+    sets,
+  } = useSyncExternalStore(controls.subscribe, controls.getState)
   const { columns, rows } = useWindowSize()
 
   useEffect(
@@ -138,6 +147,20 @@ export default function App({
 
   const width = columns > 0 ? columns : 80
   const height = rows > 0 ? rows : 24
+  // Inside the padding on each side.
+  const inner = width - 2
+  const help = {
+    width: inner,
+    height: height - 3,
+    mode,
+    syncText: state.sync,
+  }
+  const helpPages = helpLayout(help).pages.length
+  // The keys that turn the help's pages need to know how many there are.
+  useEffect(() => {
+    controls.setHelpPages(helpPages)
+  }, [controls, helpPages])
+
   if (width < MIN_COLUMNS || height < MIN_ROWS) {
     return (
       <Box flexDirection="column">
@@ -152,8 +175,6 @@ export default function App({
 
   const { bank } = state
   const pattern = bank.patterns[bank.current]!
-  // Inside the padding on each side.
-  const inner = width - 2
   const stepsPerPage = gridWidth(32, false) <= inner ? 32 : 16
   const narrowGrid = gridWidth(stepsPerPage, false) > inner
   const cursorStep = Math.min(cursor.step, pattern.length - 1)
@@ -270,16 +291,10 @@ export default function App({
   const song = songStrip(state, compact ? inner - VIEWS_WIDTH - 3 : inner)
 
   const message = state.message ?? (showNotice ? notice : undefined)
-  const help = {
-    width: inner,
-    height: height - 3,
-    mode,
-    syncText: state.sync,
-  }
   const footer = footerText({
     keys: sets ? (sets.sets.length > 0 ? 'sets' : 'noSets') : view,
     inner,
-    helpPages: showHelp ? helpLayout(help).pages.length : undefined,
+    helpPages: showHelp ? helpPages : undefined,
   })
 
   return (
@@ -295,7 +310,8 @@ export default function App({
       </Box>
       {showHelp ? (
         <Box flexDirection="column" flexGrow={1} overflow="hidden">
-          <Help {...help} />
+          {/* The window may have shrunk since the page was turned. */}
+          <Help {...help} page={Math.min(helpPage, helpPages - 1)} />
         </Box>
       ) : (
         <>
@@ -410,9 +426,7 @@ export const footerText = ({
   readonly helpPages: number | undefined
 }): string => {
   if (helpPages !== undefined) {
-    return helpPages > 1
-      ? 'PgUp PgDn turn pages  ? or Esc closes help'
-      : '? or Esc closes help'
+    return helpFooterText(helpPages)
   }
 
   // The pad keys as they are now, which a padKeys setting can move.

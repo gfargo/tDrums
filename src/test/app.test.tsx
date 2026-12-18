@@ -142,7 +142,6 @@ test('Tab switches screens and help opens with ?', async (t) => {
   stdin.write('?')
   await delay(20)
   t.true(lastFrame()?.includes('bring back a hit'))
-  t.true(lastFrame()?.includes('Key releases:'))
   stdin.write('\u{1B}')
   await delay(60)
   t.false(lastFrame()?.includes('bring back a hit'))
@@ -151,8 +150,14 @@ test('Tab switches screens and help opens with ?', async (t) => {
 
 const helpRowsShown = (frame: string) => {
   const lines = frame.split('\n')
+  // Long keys wrap within their column: the line has at least their start.
   return HELP_SECTIONS.flatMap(([, keys]) => keys).filter(([key, what]) =>
-    lines.some((line) => line.includes(`${key}  `) && line.includes(what))
+    lines.some(
+      (line) =>
+        (line.includes(`${key}  `) ||
+          line.includes(`${key.split(' ', 1)[0]!} `)) &&
+        line.includes(what)
+    )
   )
 }
 
@@ -187,6 +192,22 @@ const resize = (
 const pageDown = '\u{1B}[6~'
 const pageUp = '\u{1B}[5~'
 
+/**
+The help's page line, "2/3", as a page and a count; one page has none.
+*/
+const helpPageOf = (frame: string): { page: number; pages: number } => {
+  const match = frame
+    .split('\n')
+    .map((line) => /^ *(?<page>\d+)\/(?<pages>\d+) *$/v.exec(line))
+    .find((each) => each !== null)
+  return match
+    ? {
+        page: Number(match.groups!['page']),
+        pages: Number(match.groups!['pages']),
+      }
+    : { page: 1, pages: 1 }
+}
+
 for (const [columns, rows] of [
   [100, 30],
   [80, 24],
@@ -201,9 +222,7 @@ for (const [columns, rows] of [
     await delay(20)
     const shown = new Set<string>()
     let frame = lastFrame() ?? ''
-    const pages = Number(
-      /page 1 of (?<pages>\d+)/v.exec(frame)?.groups?.['pages'] ?? 1
-    )
+    const { pages } = helpPageOf(frame)
     for (let page = 1; ; page++) {
       t.true(frame.split('\n').length <= rows, `page ${page} fits`)
       for (const [key] of helpRowsShown(frame)) {
@@ -214,86 +233,78 @@ for (const [columns, rows] of [
         break
       }
 
-      t.regex(frame, /PgUp PgDn turn pages {2}\? or Esc closes help/v)
+      t.true(frame.includes('PgUp PgDn turn pages  ? or Esc closes help'))
       const before = frame
       stdin.write(pageDown)
       // eslint-disable-next-line no-await-in-loop -- one page at a time
       await delay(20)
       frame = lastFrame() ?? ''
       t.not(frame, before)
-      // At the smallest sizes a middle page's line is cut to its keys and
-      // count, as `PgUp PgDn · 2/4`.
-      t.true(
-        frame.includes(`page ${page + 1} of ${pages}`) ||
-          frame.includes(`PgUp PgDn · ${page + 1}/${pages}`)
-      )
+      t.is(helpPageOf(frame).page, page + 1)
     }
 
     t.is(shown.size, HELP_SECTIONS.flatMap(([, keys]) => keys).length)
+    // The key-release note is on the last page.
+    t.true(frame.includes('Key releases:'))
     if (pages === 1) {
       t.false(frame.includes('PgUp PgDn'))
     } else {
       // Past the last page it stays there; Page Up goes back.
       stdin.write(pageDown)
       await delay(20)
-      t.true(lastFrame()?.includes(`page ${pages} of ${pages}`))
+      t.is(helpPageOf(lastFrame() ?? '').page, pages)
       stdin.write(pageUp)
       await delay(20)
-      t.regex(
-        lastFrame() ?? '',
-        new RegExp(
-          `page ${pages - 1} of ${pages}|PgUp PgDn · ${pages - 1}/${pages}`,
-          'v'
-        )
-      )
+      t.is(helpPageOf(lastFrame() ?? '').page, pages - 1)
     }
 
     unmount()
   })
 }
 
-test('the arrows move the cursor, not the help pages', async (t) => {
-  const { stdin, stdout, lastFrame, machine, unmount } = renderApp()
+test('the arrows turn the help pages, and keys behind the help do nothing', async (t) => {
+  const { stdin, stdout, lastFrame, machine, output, unmount } = renderApp()
   resize(stdout, 60, 20)
   await delay(20)
   stdin.write('\t')
   await delay(20)
   stdin.write('?')
   await delay(20)
-  t.true(lastFrame()?.includes('page 1 of'))
+  t.is(helpPageOf(lastFrame() ?? '').page, 1)
   stdin.write('\u{1B}[B')
   await delay(20)
-  t.true(lastFrame()?.includes('page 1 of'))
-  // The cursor went down a row: the step lands there.
-  const before = getStep(machine.currentPattern, 1, 0)
+  t.is(helpPageOf(lastFrame() ?? '').page, 2)
+  stdin.write('\u{1B}[A')
+  await delay(20)
+  t.is(helpPageOf(lastFrame() ?? '').page, 1)
+  // A step key, a pad and Space don't act behind the help.
+  const before = machine.currentPattern
+  stdin.write('.')
+  stdin.write('z')
+  stdin.write(' ')
+  await delay(20)
+  t.is(machine.currentPattern, before)
+  t.deepEqual(output.ids(), [])
+  t.false(machine.getState().playing)
+  // Esc closes it, and the keys act again.
+  stdin.write('\u{1B}')
+  await delay(60)
+  t.false(lastFrame()?.includes('closes help'))
   stdin.write('.')
   await delay(20)
-  t.not(getStep(machine.currentPattern, 1, 0), before)
+  t.not(machine.currentPattern, before)
   unmount()
 })
 
-test('the help names Page Up and Down, the keys that turn it', async (t) => {
+test('a one-page help leaves the arrows alone', async (t) => {
   const { stdin, stdout, lastFrame, unmount } = renderApp()
-  resize(stdout, MIN_COLUMNS, MIN_ROWS)
+  resize(stdout, 160, 60)
   await delay(20)
   stdin.write('?')
   await delay(20)
-  const first = lastFrame() ?? ''
-  const pages = Number(
-    /PgDn more below \(page 1 of (?<pages>\d+)\)/v.exec(first)?.groups?.[
-      'pages'
-    ]
-  )
-  t.true(pages > 1)
-  for (let page = 1; page < pages; page++) {
-    stdin.write(pageDown)
-    // eslint-disable-next-line no-await-in-loop -- one page at a time
-    await delay(20)
-  }
-
-  t.true(lastFrame()?.includes(`PgUp more above (page ${pages} of ${pages})`))
-  // ↑ ↓ move the cursor here, so the help never offers them for its pages.
-  t.false(first.includes('↓ more below'))
+  t.is(helpPageOf(lastFrame() ?? '').pages, 1)
+  t.true(lastFrame()?.includes('? or Esc closes help'))
+  t.false(lastFrame()?.includes('PgUp'))
   unmount()
 })
 

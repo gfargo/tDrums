@@ -3,6 +3,7 @@ import process from 'node:process'
 import type { Key } from 'ink'
 import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
 import type { SharedAction } from '@gfargo/tsoundkit/keymap'
+import { helpOwnsKey, helpPageStep, turnHelpPage } from '@gfargo/tsoundkit/ink'
 import { normalizeKey, type KeyPress } from '@gfargo/tsoundkit/keys'
 import {
   SetPicker,
@@ -51,6 +52,10 @@ export type ControlsState = {
   readonly cursor: Cursor
   readonly parameter: SoundParameter
   readonly showHelp: boolean
+  /**
+  The help's page on screen, from 0, while it is open.
+  */
+  readonly helpPage: number
   readonly mode: InputMode
   /**
   The WAV files in the sample folder, read when the sample setting is
@@ -137,6 +142,7 @@ export class Controls {
       cursor: { track: 0, step: 0 },
       parameter: 'level',
       showHelp: false,
+      helpPage: 0,
       mode: 'unknown',
       samples: [],
       unusable: new Set(),
@@ -189,9 +195,31 @@ export class Controls {
   }
 
   /**
-  Feed one key from Ink's `useInput`.
+  How many pages the help has at the window's size now. The app sets it as
+  it draws, so ↑ ↓ Page Up and Page Down know whether they turn pages.
+  */
+  private helpPages = 1
+
+  setHelpPages(pages: number): void {
+    this.helpPages = pages
+  }
+
+  /**
+  Feed one key from Ink's `useInput`. While the help is open and has more
+  than one page, ↑ ↓ Page Up and Page Down turn its pages.
   */
   handleInput(input: string, key: Key): void {
+    if (this.state.showHelp && helpOwnsKey(key, this.helpPages)) {
+      const step = helpPageStep(key)
+      if (step !== 0) {
+        this.set({
+          helpPage: turnHelpPage(this.state.helpPage, step, this.helpPages),
+        })
+      }
+
+      return
+    }
+
     this.handle(normalizeKey(input, key))
   }
 
@@ -246,6 +274,10 @@ export class Controls {
     }
 
     const track = press.ctrl || press.meta ? undefined : trackForKey(press.char)
+    if (this.state.showHelp && !this.actsBehindHelp(press, track)) {
+      return
+    }
+
     if (track !== undefined) {
       if (press.type !== 'release') {
         this.accents.set(press.char, press.shift)
@@ -279,6 +311,20 @@ export class Controls {
 
     this.syncMode()
     this.command(press)
+  }
+
+  /**
+  While the help is open, the keys behind it don't act (DECISION 5): only
+  its own (? / and Esc close it), Ctrl+Z, and the release of a pad held
+  when it opened, so no pad is left sounding.
+  */
+  private actsBehindHelp(press: KeyPress, track: number | undefined): boolean {
+    if (track !== undefined) {
+      return press.type === 'release'
+    }
+
+    const action = sharedAction(press)
+    return action === 'help' || action === 'silence' || action === 'suspend'
   }
 
   dispose(): void {
@@ -546,7 +592,7 @@ export class Controls {
       }
 
       case 'help': {
-        this.set({ showHelp: !this.state.showHelp })
+        this.set({ showHelp: !this.state.showHelp, helpPage: 0 })
         break
       }
 

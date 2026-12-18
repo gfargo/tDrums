@@ -512,6 +512,8 @@ test('the sync status shows where messages go, and fits the narrowest window', a
   t.true(syncStatus(link).length <= MIN_COLUMNS - 2)
   t.true(syncStatus(setup({ role: 'follower' }).link).length <= MIN_COLUMNS - 2)
   app.stdin.write('?')
+  // The notes are on the help's last page.
+  app.stdin.write('\u{1B}[6~'.repeat(5))
   await new Promise((resolve) => {
     setTimeout(resolve, 20)
   })
