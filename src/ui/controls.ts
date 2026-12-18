@@ -4,6 +4,7 @@ import type { Key } from 'ink'
 import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
 import type { SharedAction } from '@gfargo/tsoundkit/keymap'
 import { helpOwnsKey, helpPageStep, turnHelpPage } from '@gfargo/tsoundkit/ink'
+import { ConfirmTwice } from '@gfargo/tsoundkit/confirm'
 import { normalizeKey, type KeyPress } from '@gfargo/tsoundkit/keys'
 import {
   SetPicker,
@@ -123,11 +124,11 @@ export class Controls {
   private exporting = false
   private saidEstimated = false
   /**
-  A change that waits for its key to be pressed again (\ to clear, Shift+K
-  to clear the song): `key` names the press it waits for, `message` is the
-  line asking for it.
+  A clear that waits for its key to be pressed again (\ to clear, Shift+K
+  to clear the song): it lapses after 3 s or at any other key, and holding
+  the key never confirms it.
   */
-  private ask: { key: string; message: string } | undefined
+  private readonly confirmer: ConfirmTwice
   private readonly onSuspend: (() => void) | undefined
   private readonly sampleFolder: string
   private readonly tracker: KeyTracker
@@ -146,6 +147,14 @@ export class Controls {
     this.onExport = onExport
     this.onSuspend = onSuspend
     this.sampleFolder = sampleFolder
+    this.confirmer = new ConfirmTwice({
+      onCancel({ message }) {
+        // Take the question down, unless something else was said since.
+        if (machine.getState().message === message) {
+          machine.clearMessage()
+        }
+      },
+    })
     this.state = {
       view: initialView,
       cursor: { track: 0, step: 0 },
@@ -296,14 +305,8 @@ export class Controls {
       return
     }
 
-    if (
-      this.ask !== undefined &&
-      press.type !== 'release' &&
-      press.type !== 'repeat' &&
-      askKey(press) !== this.ask.key
-    ) {
-      this.cancelAsk()
-    }
+    // Every key first: any other key calls off a question.
+    this.confirmer.key(askKey(press), press.type)
 
     const track = press.ctrl || press.meta ? undefined : trackForKey(press.char)
     if (this.state.showHelp && !this.actsBehindHelp(press, track)) {
@@ -360,6 +363,7 @@ export class Controls {
   }
 
   dispose(): void {
+    this.confirmer.dispose()
     this.picker.close()
     this.tracker.dispose()
     this.listeners.clear()
@@ -604,7 +608,7 @@ export class Controls {
       }
 
       case 'clear': {
-        this.clear()
+        this.clear(press)
         break
       }
 
@@ -678,84 +682,79 @@ export class Controls {
 
   /**
   Backslash: clear the row on the cursor, or the whole pattern on the Pads
-  screen.
+  screen, on the second press. Backspace or U brings it back.
   */
-  private clear(): void {
+  private clear(press: KeyPress): void {
     const { machine } = this
     if (this.state.view === 'pads') {
       const slot = machine.bank.current + 1
       if (isEmpty(machine.currentPattern)) {
-        this.ask = undefined
+        this.confirmer.cancel()
         machine.showMessage(`Pattern ${slot} is empty already`)
         return
       }
 
-      this.confirm(
+      this.ask(
         'clear',
         String.raw`Press \ again to clear pattern ${slot}`,
         () => {
           machine.clearPattern()
-          machine.showMessage(`Cleared pattern ${slot} (u to undo)`)
-        }
+        },
+        press
       )
     } else {
       const { track } = this.cursor
       const { name } = PADS[track]!
       if (hitCount(machine.currentPattern, track) === 0) {
-        this.ask = undefined
+        this.confirmer.cancel()
         machine.showMessage(`${name} is empty already`)
         return
       }
 
-      this.confirm('clear', String.raw`Press \ again to clear ${name}`, () => {
-        machine.clearTrack(track)
-        machine.showMessage(`Cleared ${name} (u to undo)`)
-      })
+      this.ask(
+        'clear',
+        String.raw`Press \ again to clear the ${name} row`,
+        () => {
+          machine.clearTrack(track)
+        },
+        press
+      )
     }
   }
 
   /**
-  Do `change` if this is the second press of `key` while its question still
-  shows, else ask for it.
+  Ask `message`, or do `change` on the second press while it stands.
   */
-  private confirm(key: string, message: string, change: () => void): void {
-    const { machine } = this
-    if (
-      this.ask?.key === key &&
-      this.ask.message === message &&
-      machine.getState().message === message
-    ) {
-      this.ask = undefined
-      change()
-      return
+  private ask(
+    key: string,
+    message: string,
+    change: () => void,
+    press: KeyPress
+  ): void {
+    if (this.confirmer.ask(key, message, change, press.type) === 'asked') {
+      this.machine.showMessage(message)
     }
-
-    this.ask = { key, message }
-    machine.showMessage(message)
   }
 
   /**
   Shift+K clears the song on its second press, as \ does a pattern.
   */
-  private clearSong(): void {
+  private clearSong(press: KeyPress): void {
     const { machine } = this
     if (machine.bank.song.length === 0) {
-      this.ask = undefined
+      this.confirmer.cancel()
       machine.clearSong()
       return
     }
 
-    this.confirm('clearSong', 'Press Shift+K again to clear the song', () => {
-      machine.clearSong()
-    })
-  }
-
-  private cancelAsk(): void {
-    if (this.machine.getState().message === this.ask?.message) {
-      this.machine.clearMessage()
-    }
-
-    this.ask = undefined
+    this.ask(
+      'clearSong',
+      'Press Shift+K again to clear the song',
+      () => {
+        machine.clearSong()
+      },
+      press
+    )
   }
 
   private namedCommand(press: KeyPress): void {
@@ -844,14 +843,28 @@ export class Controls {
   private undoHit(): void {
     const { machine } = this
     const taken = machine.undoHit()
-    if (taken.result === 'undone') {
-      machine.showMessage(`Took back a ${PADS[taken.track]!.name} hit`)
-    } else if (taken.result === 'off') {
-      machine.undo()
-    } else {
-      machine.showMessage(
-        'No recorded hits to take back (U undoes the last change)'
-      )
+    switch (taken.result) {
+      case 'undone': {
+        machine.showMessage(`Took back a ${PADS[taken.track]!.name} hit`)
+        break
+      }
+
+      case 'off': {
+        machine.undo()
+        break
+      }
+
+      case 'nothing': {
+        machine.showMessage(
+          'No recorded hits to take back (U undoes the last change)'
+        )
+        break
+      }
+
+      // The machine said what came back.
+      case 'uncleared': {
+        break
+      }
     }
   }
 
@@ -862,12 +875,26 @@ export class Controls {
   private bringBackHit(): void {
     const { machine } = this
     const brought = machine.bringBackHit()
-    if (brought.result === 'brought') {
-      machine.showMessage(`Brought back a ${PADS[brought.track]!.name} hit`)
-    } else if (brought.result === 'off') {
-      machine.redo()
-    } else {
-      machine.showMessage('Nothing to bring back')
+    switch (brought.result) {
+      case 'brought': {
+        machine.showMessage(`Brought back a ${PADS[brought.track]!.name} hit`)
+        break
+      }
+
+      case 'off': {
+        machine.redo()
+        break
+      }
+
+      case 'nothing': {
+        machine.showMessage('Nothing to bring back')
+        break
+      }
+
+      // The machine said what it cleared again.
+      case 'cleared': {
+        break
+      }
     }
   }
 
@@ -888,7 +915,7 @@ export class Controls {
     const { view } = this.state
     const { cursor } = this
     const askToClearSong = (): void => {
-      this.clearSong()
+      this.clearSong(press)
     }
 
     const actions: Record<string, () => void> = {

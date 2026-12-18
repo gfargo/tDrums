@@ -605,7 +605,7 @@ output.onProblem = (message) => {
 output.onPlayerChange = (name, message) => {
   machine.setOutputName(name)
   if (name === undefined) {
-    return;
+    return
   }
 
   // Sound goes on through another player. A failure comes through

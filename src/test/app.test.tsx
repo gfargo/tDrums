@@ -5,7 +5,7 @@ import type { KeyPress } from '@gfargo/tsoundkit/keys'
 import { createBank } from '../bank.js'
 import { PADS } from '../drums/pads.js'
 import { DrumMachine } from '../machine.js'
-import { getStep } from '../sequencer/pattern.js'
+import { getStep, isEmpty } from '../sequencer/pattern.js'
 import App, { MIN_COLUMNS, MIN_ROWS, padsLayout } from '../ui/app.js'
 import Grid, { beatLabel, gridWidth, pageMarks, pageText } from '../ui/grid.js'
 import Pads, { padLabel, padRowText } from '../ui/pads.js'
@@ -398,8 +398,8 @@ test('space plays, enter records, undo keys work', (t) => {
   t.true(machine.getState().recording)
   controls.handle(named('return'))
   controls.handle(named('space'))
-  controls.handle(press('\\'))
-  controls.handle(press('\\'))
+  controls.handle(press('\\', { type: 'press' }))
+  controls.handle(press('\\', { type: 'press' }))
   t.true(
     machine.currentPattern.tracks.every((row) =>
       row.every((level) => level === 0)
@@ -525,10 +525,11 @@ test('Backspace takes back a recorded hit and says which', (t) => {
     countIn: 0,
   })
   const controls = new Controls({ machine })
-  controls.handle(press('\\'))
-  controls.handle(press('\\'))
   controls.handle({ ...press(''), name: 'backspace' })
   t.regex(machine.getState().message ?? '', /No recorded hits/v)
+  controls.handle(press('\\', { type: 'press' }))
+  controls.handle(press('\\', { type: 'press' }))
+  t.true(isEmpty(machine.currentPattern))
   machine.toggleRecord()
   time.advance(0.01)
   machine.padDown(0)
@@ -557,11 +558,12 @@ test('Backspace takes back the last recorded hit on screen and leaves the row', 
   t.deepEqual(machine.currentPattern.tracks, before)
   // \ still clears the whole pattern on the Pads screen.
   stdin.write('\\')
-  await delay(20)
+  await delay(200)
   t.true((lastFrame() ?? '').includes('Press \\ again to clear pattern 1'))
+  // Without key events, a second press waits a moment to be sure it isn't
+  // the key held down.
   stdin.write('\\')
-  await delay(20)
-  t.true((lastFrame() ?? '').includes('Cleared pattern 1'))
+  t.true(await until(() => (lastFrame() ?? '').includes('Cleared pattern 1')))
   t.true(
     machine.currentPattern.tracks.every((row) =>
       row.every((level) => level === 0)
@@ -757,9 +759,13 @@ test('the row tools redraw the Steps grid and say what they did', async (t) => {
   await delay(20)
   t.true(lastFrame()?.includes('Copied the Kick row (P pastes it)'))
   stdin.write('\\')
-  await delay(20)
+  await delay(200)
   stdin.write('\\')
-  await delay(20)
+  t.true(
+    await until(() =>
+      machine.currentPattern.tracks[KICK]!.every((level) => level === 0)
+    )
+  )
   stdin.write('h')
   await delay(20)
   stdin.write('h')

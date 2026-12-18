@@ -317,8 +317,8 @@ test('| ends the row on the cursor, and again goes back to the whole pattern', (
   controls.handle(press('u'))
   t.is(rowLength(machine.currentPattern, HAT), 12)
   // Plain \ still clears the row, and the row keeps its length.
-  controls.handle(press('\\'))
-  controls.handle(press('\\'))
+  controls.handle(press('\\', { type: 'press' }))
+  controls.handle(press('\\', { type: 'press' }))
   t.is(getStep(machine.currentPattern, HAT, 0), 0)
   t.is(rowLength(machine.currentPattern, HAT), 12)
 

@@ -4,9 +4,14 @@ import { realTimers, type Timers } from '@gfargo/tsoundkit/stream'
 import { MessageBoard, type ShownMessage } from '@gfargo/tsoundkit/messages'
 import { beatsUntil, type BarWait } from '@gfargo/tsoundkit/sync'
 import { TapTempo } from '@gfargo/tsoundkit/tempo'
-import { UndoHistory } from '@gfargo/tsoundkit/undo'
+import {
+  clearedMessage,
+  unclearedMessage,
+  UndoHistory,
+} from '@gfargo/tsoundkit/undo'
 import type { AudioOutput } from './audio/output.js'
 import { PATTERN_SLOTS, SONG_LENGTH, type Bank } from './bank.js'
+import { BankHistory, type ChangeInfo } from './history.js'
 import { findKit, KITS } from './drums/kits.js'
 import { PADS, type PadId } from './drums/pads.js'
 import {
@@ -248,11 +253,21 @@ type RecordedHit = {
   previous: Level
 }
 
+/**
+What Backspace did: took back a recorded hit, brought back what a clear
+just cleared (saying so itself), or nothing.
+*/
 export type HitUndo =
-  { result: 'undone'; track: number } | { result: 'nothing' | 'off' }
+  | { result: 'undone'; track: number }
+  | { result: 'nothing' | 'off' | 'uncleared' }
 
+/**
+What Ctrl+Y did: brought back a hit, cleared again what Backspace brought
+back (saying so itself), or nothing.
+*/
 export type HitRedo =
-  { result: 'brought'; track: number } | { result: 'nothing' | 'off' }
+  | { result: 'brought'; track: number }
+  | { result: 'nothing' | 'off' | 'cleared' }
 
 export const COUNT_IN_BARS = [0, 1, 2] as const
 const BEATS_PER_BAR = 4
@@ -295,8 +310,7 @@ export class DrumMachine {
 
   private readonly sampleProblems = new Map<PadId, PadSampleProblem>()
   private readonly onBankChange: (bank: Bank) => void
-  private readonly undoStack: Bank[] = []
-  private redoStack: Bank[] = []
+  private readonly history = new BankHistory(UNDO_LIMIT)
   private readonly hits: UndoHistory<RecordedHit>
   private readonly flashTimers = new Map<number, unknown>()
   private readonly flashMs: number
@@ -641,11 +655,17 @@ export class DrumMachine {
   }
 
   toggleMetronome(): void {
-    this.set({ metronome: !this.state.metronome })
+    const metronome = !this.state.metronome
+    this.set({ metronome })
+    this.showMessage(metronome ? 'Click on' : 'Click off')
   }
 
   toggleNoteRepeat(): void {
-    this.set({ noteRepeat: !this.state.noteRepeat })
+    const noteRepeat = !this.state.noteRepeat
+    this.set({ noteRepeat })
+    this.showMessage(
+      noteRepeat ? 'Note repeat on: hold a pad to repeat it' : 'Note repeat off'
+    )
   }
 
   setTempo(bpm: number): void {
@@ -682,6 +702,10 @@ export class DrumMachine {
   cycleSwing(): void {
     const index = SWING_STEPS.findIndex((swing) => swing > this.bank.swing)
     this.setSwing(index === -1 ? SWING_STEPS[0] : SWING_STEPS[index]!)
+    // The header leaves out an even swing, so say it.
+    this.showMessage(
+      this.bank.swing === 50 ? 'Swing off (50%)' : `Swing ${this.bank.swing}%`
+    )
   }
 
   // Patterns ---------------------------------------------------------------
@@ -725,7 +749,10 @@ export class DrumMachine {
       return
     }
 
-    this.updateBank({ ...this.bank, song: [...song, this.bank.current] })
+    this.updateBank(
+      { ...this.bank, song: [...song, this.bank.current] },
+      `adding pattern ${this.bank.current + 1} to the song`
+    )
     this.showMessage(`Song: ${songText(this.bank.song)}`)
   }
 
@@ -739,7 +766,10 @@ export class DrumMachine {
       return
     }
 
-    this.updateBank({ ...this.bank, song: song.slice(0, -1) })
+    this.updateBank(
+      { ...this.bank, song: song.slice(0, -1) },
+      `dropping pattern ${song.at(-1)! + 1} from the song`
+    )
     this.keepSongPlace()
     this.showMessage(
       this.bank.song.length > 0
@@ -754,9 +784,12 @@ export class DrumMachine {
       return
     }
 
-    this.updateBank({ ...this.bank, song: [] })
+    this.updateBank(
+      { ...this.bank, song: [] },
+      { label: 'clearing the song', cleared: 'the song' }
+    )
     this.keepSongPlace()
-    this.showMessage('Cleared the song (u to undo)')
+    this.showMessage(clearedMessage('the song'))
   }
 
   /**
@@ -802,18 +835,29 @@ export class DrumMachine {
     }
 
     const patterns = this.bank.patterns.with(index, this.currentPattern)
-    this.updateBank({ ...this.bank, patterns })
+    this.updateBank(
+      { ...this.bank, patterns },
+      `copying pattern ${this.bank.current + 1} to ${index + 1}`
+    )
     this.showMessage(`Copied pattern ${this.bank.current + 1} to ${index + 1}`)
   }
 
-  editPattern(change: (pattern: Pattern) => Pattern): void {
+  /**
+  Change the pattern being edited; `undo` says what the change is, for U's
+  message. Returns whether anything changed.
+  */
+  editPattern(
+    change: (pattern: Pattern) => Pattern,
+    undo: ChangeInfo | string = 'the last edit'
+  ): boolean {
     const next = change(this.currentPattern)
     if (next === this.currentPattern) {
-      return
+      return false
     }
 
     const patterns = this.bank.patterns.with(this.bank.current, next)
-    this.updateBank({ ...this.bank, patterns })
+    this.updateBank({ ...this.bank, patterns }, undo)
+    return true
   }
 
   /**
@@ -825,18 +869,26 @@ export class DrumMachine {
   }
 
   toggleStep(track: number, at: number): void {
-    const step = this.ownStep(track, at)
-    this.editPattern((pattern) => toggleStep(pattern, track, step))
-    const level = getStep(this.currentPattern, track, step)
-    if (level > 0 && !this.state.playing) {
-      this.preview(track, level)
-    }
+    this.editStep(track, at, toggleStep)
   }
 
   cycleStep(track: number, at: number): void {
+    this.editStep(track, at, cycleStep)
+  }
+
+  /**
+  Change a step's level, hear it while stopped, and say what it is now.
+  */
+  private editStep(
+    track: number,
+    at: number,
+    change: (pattern: Pattern, track: number, step: number) => Pattern
+  ): void {
     const step = this.ownStep(track, at)
-    this.editPattern((pattern) => cycleStep(pattern, track, step))
+    const where = `${PADS[track]!.name}, step ${step + 1}`
+    this.editPattern((pattern) => change(pattern, track, step), where)
     const level = getStep(this.currentPattern, track, step)
+    this.showMessage(`${where}: ${LEVEL_NAMES[level]}`)
     if (level > 0 && !this.state.playing) {
       this.preview(track, level)
     }
@@ -848,7 +900,10 @@ export class DrumMachine {
   */
   cycleChance(track: number, at: number, direction: 1 | -1 = 1): void {
     const step = this.ownStep(track, at)
-    this.editPattern((pattern) => cycleChance(pattern, track, step, direction))
+    this.editPattern(
+      (pattern) => cycleChance(pattern, track, step, direction),
+      `${PADS[track]!.name}, step ${step + 1}'s chance`
+    )
     const chance = getChance(this.currentPattern, track, step)
     this.showMessage(
       `${PADS[track]!.name}, step ${step + 1}: ${
@@ -863,26 +918,59 @@ export class DrumMachine {
   */
   cycleRatchet(track: number, at: number, direction: 1 | -1 = 1): void {
     const step = this.ownStep(track, at)
-    this.editPattern((pattern) => cycleRatchet(pattern, track, step, direction))
+    this.editPattern(
+      (pattern) => cycleRatchet(pattern, track, step, direction),
+      `${PADS[track]!.name}, step ${step + 1}'s quick hits`
+    )
     const count = getRatchet(this.currentPattern, track, step)
     this.showMessage(
       `${PADS[track]!.name}, step ${step + 1}: ${plural(count, 'hit')}`
     )
   }
 
+  /**
+  Clear the pattern being edited. Backspace or U brings it back, and the
+  message says so (DECISION 2).
+  */
   clearPattern(): void {
-    this.editPattern(clearPattern)
+    const what = `pattern ${this.bank.current + 1}`
+    if (
+      this.editPattern(clearPattern, {
+        label: `clearing ${what}`,
+        cleared: what,
+      })
+    ) {
+      this.showMessage(clearedMessage(what))
+    }
   }
 
+  /**
+  Clear a row, as `clearPattern` does the pattern.
+  */
   clearTrack(track: number): void {
-    this.editPattern((pattern) => clearTrack(pattern, track))
+    const what = `the ${PADS[track]!.name} row`
+    if (
+      this.editPattern((pattern) => clearTrack(pattern, track), {
+        label: `clearing ${what}`,
+        cleared: what,
+      })
+    ) {
+      this.showMessage(clearedMessage(what))
+    }
   }
 
   /**
   Move a row a step later (1) or earlier (-1), wrapping round its length.
   */
   shiftTrack(track: number, by: 1 | -1): void {
-    this.editPattern((pattern) => shiftTrack(pattern, track, by))
+    const { name } = PADS[track]!
+    this.editPattern(
+      (pattern) => shiftTrack(pattern, track, by),
+      `moving the ${name} row`
+    )
+    this.showMessage(
+      `Moved the ${name} row a step ${by === 1 ? 'later' : 'earlier'}`
+    )
   }
 
   /**
@@ -910,14 +998,14 @@ export class DrumMachine {
       return
     }
 
-    this.editPattern((pattern) => pasteTrack(pattern, track, copied.row))
     const from = PADS[copied.track]!.name
     const to = PADS[track]!.name
-    this.showMessage(
-      from === to
-        ? `Pasted the ${from} row (u to undo)`
-        : `Pasted the ${from} row onto ${to} (u to undo)`
+    const what = from === to ? `the ${from} row` : `the ${from} row onto ${to}`
+    this.editPattern(
+      (pattern) => pasteTrack(pattern, track, copied.row),
+      `pasting ${what}`
     )
+    this.showMessage(`Pasted ${what} (U undoes it)`)
   }
 
   /**
@@ -930,7 +1018,10 @@ export class DrumMachine {
       0,
       Math.min(length, hitCount(this.currentPattern, track) + change)
     )
-    this.editPattern((pattern) => fillEuclidean(pattern, track, hits))
+    this.editPattern(
+      (pattern) => fillEuclidean(pattern, track, hits),
+      `spreading the ${PADS[track]!.name} hits`
+    )
     this.showMessage(
       `${PADS[track]!.name}: ${plural(hits, 'hit')} spread over ${length} steps`
     )
@@ -949,7 +1040,10 @@ export class DrumMachine {
       end === rowLength(pattern, track) || end === pattern.length
         ? pattern.length
         : end
-    this.editPattern((current) => setRowLength(current, track, length))
+    this.editPattern(
+      (current) => setRowLength(current, track, length),
+      `the ${name} row's end`
+    )
     this.showMessage(
       length === pattern.length
         ? `${name} row: the whole pattern (${pattern.length} steps)`
@@ -958,16 +1052,31 @@ export class DrumMachine {
   }
 
   /**
-  Step through the pattern lengths. Lengthening repeats what's there.
+  Step through the pattern lengths, stopping at the shortest and the
+  longest rather than going round (which would write over the steps a
+  shorter pattern keeps out of sight), and say the length. Lengthening
+  repeats what's there.
   */
   cycleLength(direction: 1 | -1 = 1): void {
     const { length } = this.currentPattern
-    const lengths = direction === 1 ? LENGTHS : LENGTHS.toReversed()
-    const next =
-      lengths.find((candidate) =>
-        direction === 1 ? candidate > length : candidate < length
-      ) ?? lengths[0]
-    this.editPattern((pattern) => extendPattern(pattern, next))
+    const slot = this.bank.current + 1
+    const next = (direction === 1 ? LENGTHS : LENGTHS.toReversed()).find(
+      (candidate) => (direction === 1 ? candidate > length : candidate < length)
+    )
+    if (next === undefined) {
+      this.showMessage(
+        direction === 1
+          ? `Pattern ${slot} is ${length} steps, the longest (Shift+L shortens)`
+          : `Pattern ${slot} is ${length} steps, the shortest (L lengthens)`
+      )
+      return
+    }
+
+    this.editPattern(
+      (pattern) => extendPattern(pattern, next),
+      `pattern ${slot}'s length`
+    )
+    this.showMessage(`Pattern ${slot}: ${next} steps`)
   }
 
   // Sounds -----------------------------------------------------------------
@@ -1036,10 +1145,13 @@ export class DrumMachine {
       return
     }
 
-    this.updateBank({
-      ...this.bank,
-      pads: { ...this.bank.pads, [pad.id]: next },
-    })
+    const changed = (['level', 'pan', 'tune', 'decay', 'mute'] as const).filter(
+      (key) => next[key] !== current[key]
+    )
+    this.updateBank(
+      { ...this.bank, pads: { ...this.bank.pads, [pad.id]: next } },
+      `the ${pad.name} ${changed.join(' and ')}`
+    )
     if (next.tune !== current.tune || next.decay !== current.decay) {
       this.loadSound(track)
     }
@@ -1071,10 +1183,10 @@ export class DrumMachine {
       const { sample: _, ...rest } = current
       const next: PadSettings =
         file === undefined ? rest : { ...rest, sample: file }
-      this.updateBank({
-        ...this.bank,
-        pads: { ...this.bank.pads, [pad.id]: next },
-      })
+      this.updateBank(
+        { ...this.bank, pads: { ...this.bank.pads, [pad.id]: next } },
+        `the ${pad.name} sample`
+      )
     }
 
     // Also tries a missing file again, and reads a changed one afresh.
@@ -1101,7 +1213,10 @@ export class DrumMachine {
       (id) => this.bank.pads[id].sample !== result.pads[id].sample
     )
     if (changed.length > 0) {
-      this.updateBank({ ...this.bank, pads: result.pads })
+      this.updateBank(
+        { ...this.bank, pads: result.pads },
+        `loading the ${name} set`
+      )
     }
 
     // Also tries a missing file again, and reads a set cut again in place
@@ -1119,9 +1234,13 @@ export class DrumMachine {
 
   toggleMute(track: number): void {
     const pad = PADS[track]
-    if (pad) {
-      this.setPad(track, { mute: !this.bank.pads[pad.id].mute })
+    if (!pad) {
+      return
     }
+
+    const mute = !this.bank.pads[pad.id].mute
+    this.setPad(track, { mute })
+    this.showMessage(mute ? `${pad.name} muted` : `${pad.name} plays again`)
   }
 
   /**
@@ -1196,17 +1315,24 @@ export class DrumMachine {
 
   // Undo -------------------------------------------------------------------
 
+  /**
+  Take back the last change, saying what it was.
+  */
   undo(): void {
-    const previous = this.undoStack.pop()
-    if (!previous) {
+    const change = this.history.undo(this.bank)
+    if (!change) {
       this.showMessage('Nothing to undo')
       return
     }
 
-    this.redoStack.push(this.bank)
     // Hits recorded after this start a new take, with its own undo step.
     this.takeStarted = false
-    this.restore(previous)
+    this.restore(change.bank)
+    this.showMessage(
+      change.cleared === undefined
+        ? `Undid ${change.label} · Y redoes it`
+        : unclearedMessage(change.cleared)
+    )
   }
 
   /**
@@ -1215,6 +1341,12 @@ export class DrumMachine {
   the hit back.
   */
   undoHit(): HitUndo {
+    // A clear just made comes back first, as in the other apps.
+    if (this.history.last?.cleared !== undefined) {
+      this.undo()
+      return { result: 'uncleared' }
+    }
+
     if (this.hits.budget === 0) {
       return { result: 'off' }
     }
@@ -1235,7 +1367,10 @@ export class DrumMachine {
     )
     // Hits recorded after this start a new take, with its own undo step.
     this.takeStarted = false
-    this.updateBank({ ...this.bank, patterns })
+    this.updateBank(
+      { ...this.bank, patterns },
+      `taking back a ${PADS[hit.track]!.name} hit`
+    )
     return { result: 'undone', track: hit.track }
   }
 
@@ -1245,6 +1380,12 @@ export class DrumMachine {
   since keeps its change: that hit is passed over.
   */
   bringBackHit(): HitRedo {
+    // A clear Backspace took back is done again.
+    if (this.history.next?.cleared !== undefined) {
+      this.redo()
+      return { result: 'cleared' }
+    }
+
     if (this.hits.budget === 0) {
       return { result: 'off' }
     }
@@ -1264,7 +1405,10 @@ export class DrumMachine {
       setStep(pattern, hit.track, hit.step, hit.level)
     )
     this.takeStarted = false
-    this.updateBank({ ...this.bank, patterns })
+    this.updateBank(
+      { ...this.bank, patterns },
+      `bringing back a ${PADS[hit.track]!.name} hit`
+    )
     return { result: 'brought', track: hit.track }
   }
 
@@ -1275,16 +1419,23 @@ export class DrumMachine {
     return this.hits.budget
   }
 
+  /**
+  Do the change taken back last again, saying what it was.
+  */
   redo(): void {
-    const next = this.redoStack.pop()
-    if (!next) {
+    const change = this.history.redo(this.bank)
+    if (!change) {
       this.showMessage('Nothing to redo')
       return
     }
 
-    this.undoStack.push(this.bank)
     this.takeStarted = false
-    this.restore(next)
+    this.restore(change.bank)
+    this.showMessage(
+      change.cleared === undefined
+        ? `Redid ${change.label}`
+        : clearedMessage(change.cleared)
+    )
   }
 
   /**
@@ -1717,7 +1868,7 @@ export class DrumMachine {
     if (!this.takeStarted) {
       // One undo step per recording take.
       this.takeStarted = true
-      this.pushUndo()
+      this.history.push(this.bank, { label: 'the recorded hits' })
     }
 
     const previous = getStep(pattern, track, step)
@@ -1814,18 +1965,17 @@ export class DrumMachine {
     )
   }
 
-  private pushUndo(): void {
-    this.undoStack.push(this.bank)
-    if (this.undoStack.length > UNDO_LIMIT) {
-      this.undoStack.shift()
-    }
-
-    this.redoStack = []
-  }
-
-  private updateBank(bank: Bank, undoable = true): void {
-    if (undoable) {
-      this.pushUndo()
+  /**
+  Change the bank. With what the change is (`undo`), U can take it back and
+  says what it took back; `false` for changes U leaves alone, such as the
+  tempo.
+  */
+  private updateBank(bank: Bank, undo: ChangeInfo | string | false): void {
+    if (undo !== false) {
+      this.history.push(
+        this.bank,
+        typeof undo === 'string' ? { label: undo } : undo
+      )
     }
 
     this.set({ bank })
@@ -1898,8 +2048,8 @@ export class DrumMachine {
     this.state = {
       ...this.state,
       ...change,
-      canUndo: this.undoStack.length > 0,
-      canRedo: this.redoStack.length > 0,
+      canUndo: this.history.canUndo,
+      canRedo: this.history.canRedo,
     }
     if (this.notifyPending) {
       return
@@ -1927,6 +2077,16 @@ const clampNumber = (value: number, min: number, max: number) =>
 
 export const clampCountIn = (bars: number): number =>
   Math.max(0, Math.min(COUNT_IN_BARS.at(-1)!, Math.round(bars)))
+
+/**
+What a step's level is called in messages.
+*/
+const LEVEL_NAMES: Record<Level, string> = {
+  0: 'off',
+  1: 'ghost',
+  2: 'on',
+  3: 'accent',
+}
 
 const plural = (count: number, word: string) =>
   `${count} ${word}${count === 1 ? '' : 's'}`
