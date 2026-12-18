@@ -1448,8 +1448,8 @@ export class DrumMachine {
   /**
   Say what just happened, for a few seconds. Playing doesn't wipe it.
   */
-  showMessage(message: string): void {
-    this.messages.notice(message)
+  showMessage(message: string, options?: { readonly lasting?: boolean }): void {
+    this.messages.notice(message, options)
   }
 
   /**

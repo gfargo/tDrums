@@ -252,7 +252,13 @@ for (const [columns, rows] of [
         break
       }
 
-      t.true(frame.includes('PgUp PgDn turn pages  ? or Esc closes help'))
+      t.true(
+        frame.includes(
+          columns - 2 < 45
+            ? '↑↓ turn pages  ? or Esc closes help'
+            : '↑↓ PgUp PgDn turn pages  ? or Esc closes help'
+        )
+      )
       const before = frame
       stdin.write(pageDown)
       // eslint-disable-next-line no-await-in-loop -- one page at a time
@@ -478,7 +484,7 @@ test('the grid draws one column per step when narrow', (t) => {
 })
 
 test('a start-up problem stays until Esc, marked, and the help lists it', async (t) => {
-  const { machine } = makeMachine()
+  const { machine, time } = makeMachine()
   machine.showProblem('Sound: pacat failed')
   const app = render(
     <App machine={machine} outputName="test" outputKind="silent" />
@@ -489,7 +495,11 @@ test('a start-up problem stays until Esc, marked, and the help lists it', async 
   app.stdin.write('z')
   app.stdin.write('b')
   t.true(await until(() => machine.getState().metronome))
-  t.true(shown())
+  // B's "Click on" shows over the problem for 4 s, then it comes back.
+  t.true(await until(() => app.lastFrame()?.includes('Click on')))
+  time.advance(4.5)
+  machine.setOutputName('test')
+  t.true(await until(shown))
   app.stdin.write('\u{1B}')
   t.true(await until(() => !app.lastFrame()?.includes('Sound: pacat')))
   // The help's notes list it again, on its last page.

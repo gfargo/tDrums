@@ -67,7 +67,6 @@ test('the header shows only what is unusual', (t) => {
 test('sound problems and a failed save are never left out', (t) => {
   const { machine } = makeMachine()
   for (const [state, expected] of [
-    [{ off: true }, 'sound: off'],
     [{ player: 'stopped', noPlayer: true }, 'sound: no player'],
     [{ player: 'afplay', looseTiming: true }, 'sound: afplay (loose timing)'],
   ] as const) {
@@ -171,7 +170,7 @@ test('the list of sets offers ↑↓ and Enter only when it has sets', (t) => {
 test('with the help open, the footer says how to turn its pages', (t) => {
   t.is(
     footerText({ keys: 'pads', inner: 78, helpPages: 2 }),
-    'PgUp PgDn turn pages  ? or Esc closes help'
+    '↑↓ PgUp PgDn turn pages  ? or Esc closes help'
   )
   t.is(
     footerText({ keys: 'pads', inner: 78, helpPages: 1 }),

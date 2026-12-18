@@ -269,12 +269,8 @@ export class Controls {
     }
 
     this.exporting = true
-    machine.showMessage('Exporting…')
-    // A notice fades: say it again while the export goes on.
-    const still = setInterval(() => {
-      machine.showMessage('Exporting…')
-    }, 3000)
-    still.unref?.()
+    // Stays until the outcome replaces it.
+    machine.showMessage('Exporting…', { lasting: true })
     void result
       .catch((error: unknown) => ({
         problem:
@@ -283,7 +279,6 @@ export class Controls {
             : 'Export failed',
       }))
       .then((outcome) => {
-        clearInterval(still)
         this.exporting = false
         this.exported(outcome)
       })
