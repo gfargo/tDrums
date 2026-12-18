@@ -77,7 +77,7 @@ export const HELP_SECTIONS: ReadonlyArray<
       ['Shift+P  P', 'copy / paste the row'],
       ['H  Shift+H', 'spread more / fewer hits'],
       ['M', 'mute the row'],
-      shared('clear'),
+      ['\\', 'clear (press twice)'],
       ['U  Y', 'undo / redo'],
       ['Backspace', 'take back the last hit'],
       shared('bringBack'),

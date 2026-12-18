@@ -431,6 +431,7 @@ test('while the picker is open, other keys wait, but the pads and Space still pl
   controls.handle(press('`'))
   const pattern = structuredClone(machine.currentPattern)
   controls.handle(press('\\'))
+  controls.handle(press('\\'))
   controls.handle(named('tab'))
   controls.handle(press('.'))
   controls.handle(press('2'))

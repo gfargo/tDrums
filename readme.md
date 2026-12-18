@@ -72,7 +72,7 @@ On an AZERTY keyboard, set `"padKeys": "azerty"` in your [settings file](#settin
 | `\|`                        | End the row on the cursor; again for the whole pattern                             |
 | `Shift+P` / `P`             | Copy the row / paste it onto the row under the cursor                              |
 | `H` / `Shift+H`             | Spread one more / one fewer hit evenly over the row                                |
-| `M` / `\`                   | Mute the row / clear the row (the whole pattern in Pads)                           |
+| `M` / `\`                   | Mute the row / clear the row (the whole pattern in Pads), on a second press        |
 | `U` / `Y`                   | Undo / redo (a whole recording take at a time)                                     |
 | `Backspace`                 | Take back the last recorded hit, one hit at a time                                 |
 | `Ctrl+Y`                    | Bring back the hits `Backspace` took back, newest first                            |

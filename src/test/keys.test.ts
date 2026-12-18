@@ -208,21 +208,46 @@ test('9 exports, and O no longer does', (t) => {
   t.is(exports(), 1)
 })
 
-test('\\ clears the row on Steps and the pattern on Pads', (t) => {
+test('\\ clears the row on Steps and the pattern on Pads, on a second press', (t) => {
   const { machine, controls } = setup('steps')
   t.false(isEmpty(machine.currentPattern))
   t.not(getStep(machine.currentPattern, 0, 0), 0)
   controls.handle(press('\\'))
+  t.not(getStep(machine.currentPattern, 0, 0), 0)
+  t.is(machine.getState().message, 'Press \\ again to clear Kick')
+  controls.handle(press('\\'))
   t.is(getStep(machine.currentPattern, 0, 0), 0)
   t.false(isEmpty(machine.currentPattern))
+  t.is(machine.getState().message, 'Cleared Kick (u to undo)')
   controls.handle(press('u'))
   t.not(getStep(machine.currentPattern, 0, 0), 0)
   controls.handle(named('tab', { shift: true }))
   t.is(controls.getState().view, 'pads')
   controls.handle(press('\\'))
+  t.false(isEmpty(machine.currentPattern))
+  t.is(machine.getState().message, 'Press \\ again to clear pattern 1')
+  controls.handle(press('\\'))
   t.true(isEmpty(machine.currentPattern))
   controls.handle(press('u'))
   t.false(isEmpty(machine.currentPattern))
+})
+
+test('another key calls off the question about clearing, and an empty row or pattern says so', (t) => {
+  const { machine, controls } = setup('steps')
+  controls.handle(press('\\'))
+  controls.handle(press('b'))
+  t.is(machine.getState().message, undefined)
+  controls.handle(press('\\'))
+  t.false(isEmpty(machine.currentPattern))
+  controls.handle(press('\\'))
+  controls.handle(press('\\'))
+  t.is(machine.getState().message, 'Kick is empty already')
+  controls.handle(named('tab', { shift: true }))
+  controls.handle(press('\\'))
+  controls.handle(press('\\'))
+  t.true(isEmpty(machine.currentPattern))
+  controls.handle(press('\\'))
+  t.is(machine.getState().message, 'Pattern 1 is empty already')
 })
 
 test('Backspace and Shift+Backspace no longer clear, on any screen', (t) => {
@@ -241,6 +266,7 @@ test('Backspace takes back the last hit on every screen, and Shift+U does not', 
   for (const view of VIEWS) {
     for (const key of [named('backspace')]) {
       const { time, machine, controls } = setup(view)
+      controls.handle(press('\\'))
       controls.handle(press('\\'))
       machine.toggleRecord()
       time.advance(0.01)
@@ -275,6 +301,7 @@ test('Ctrl+Y brings back the hits Backspace took back, newest taken first', (t) 
   for (const view of VIEWS) {
     const context = setup(view)
     const { machine, controls } = context
+    controls.handle(press('\\'))
     controls.handle(press('\\'))
     recordKickAndSnare(context)
     const recorded = structuredClone(machine.currentPattern)
@@ -314,6 +341,7 @@ test('a new recorded hit leaves nothing to bring back', (t) => {
   const context = setup()
   const { time, machine, controls } = context
   controls.handle(press('\\'))
+  controls.handle(press('\\'))
   recordKickAndSnare(context)
   controls.handle(named('backspace'))
   time.advance(0.25)
@@ -325,6 +353,7 @@ test('a new recorded hit leaves nothing to bring back', (t) => {
 
 test('Ctrl+Y is not Y: Y still redoes what U undid, and Ctrl+Y does not', (t) => {
   const { machine, controls } = setup()
+  controls.handle(press('\\'))
   controls.handle(press('\\'))
   t.true(isEmpty(machine.currentPattern))
   controls.handle(press('u'))
@@ -346,6 +375,7 @@ test('with hit-by-hit undo off, Ctrl+Y redoes as Backspace undoes', (t) => {
     undoHits: 0,
   })
   const controls = new Controls({ machine })
+  controls.handle(press('\\'))
   controls.handle(press('\\'))
   controls.handle(named('backspace'))
   t.false(isEmpty(machine.currentPattern))
@@ -375,7 +405,6 @@ test('the help lists the shared keys from the key map', (t) => {
     'playStop',
     'record',
     'tapTempo',
-    'clear',
     'exportMidi',
     'silence',
     'help',
@@ -386,7 +415,8 @@ test('the help lists the shared keys from the key map', (t) => {
     t.true(has(row.keys, row.label), `${action} is in the help`)
   }
 
-  t.true(has('\\', 'clear row or pattern'))
+  // The help row for \\ says it takes two presses.
+  t.true(has(labels.get('clear')!.keys, 'clear (press twice)'))
   t.true(has('U  Y', 'undo / redo'))
   t.true(has('Backspace', 'take back the last hit'))
   // Ctrl+Y sits on the row under Backspace, which it undoes.
@@ -445,6 +475,7 @@ test('Shift+P copies a row and P pastes it onto another', (t) => {
 test('H spreads one more hit evenly over the row, Shift+H one fewer', (t) => {
   const { machine, controls } = setup('steps')
   controls.handle(press('\\'))
+  controls.handle(press('\\'))
   const row = () =>
     machine.currentPattern.tracks[0]!.slice(0, 16)
       .map((level) => (level > 0 ? 'x' : '.'))
@@ -474,6 +505,7 @@ test('the help lists the row tools', (t) => {
 
 test('Shift+U does nothing now, not even undo', (t) => {
   const { time, machine, controls } = setup('steps')
+  controls.handle(press('\\'))
   controls.handle(press('\\'))
   machine.toggleRecord()
   time.advance(0.01)

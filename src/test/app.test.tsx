@@ -369,6 +369,7 @@ test('space plays, enter records, undo keys work', (t) => {
   controls.handle(named('return'))
   controls.handle(named('space'))
   controls.handle(press('\\'))
+  controls.handle(press('\\'))
   t.true(
     machine.currentPattern.tracks.every((row) =>
       row.every((level) => level === 0)
@@ -508,6 +509,7 @@ test('Backspace takes back a recorded hit and says which', (t) => {
   })
   const controls = new Controls({ machine })
   controls.handle(press('\\'))
+  controls.handle(press('\\'))
   controls.handle({ ...press(''), name: 'backspace' })
   t.regex(machine.getState().message ?? '', /No recorded hits/v)
   machine.toggleRecord()
@@ -537,6 +539,9 @@ test('Backspace takes back the last recorded hit on screen and leaves the row', 
   t.true((lastFrame() ?? '').includes('Took back a Snare hit'))
   t.deepEqual(machine.currentPattern.tracks, before)
   // \ still clears the whole pattern on the Pads screen.
+  stdin.write('\\')
+  await delay(20)
+  t.true((lastFrame() ?? '').includes('Press \\ again to clear pattern 1'))
   stdin.write('\\')
   await delay(20)
   t.true((lastFrame() ?? '').includes('Cleared pattern 1'))
@@ -734,6 +739,8 @@ test('the row tools redraw the Steps grid and say what they did', async (t) => {
   stdin.write('P')
   await delay(20)
   t.true(lastFrame()?.includes('Copied the Kick row (P pastes it)'))
+  stdin.write('\\')
+  await delay(20)
   stdin.write('\\')
   await delay(20)
   stdin.write('h')
