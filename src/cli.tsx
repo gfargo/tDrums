@@ -68,7 +68,8 @@ import {
 import { SYNC_APP, type BeatLink } from './sync.js'
 import Calibrate from './ui/calibrate.js'
 import App from './ui/app.js'
-import { setTheme, type Theme } from './ui/theme.js'
+import { detectTheme } from '@gfargo/tsoundkit/theme'
+import { setTheme, type ThemeSetting } from './ui/theme.js'
 import { HELP_SECTIONS } from './ui/help.js'
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- the help shows literal {file} and {rate} placeholders */
@@ -136,7 +137,9 @@ const cli = meow(
 
   Colors
     Set NO_COLOR to draw without colors. Hits, the cursor and the chosen
-    setting then show in reverse video instead.
+    setting then show in reverse video instead. tDrums asks the terminal
+    whether its background is light or dark; "theme" in the settings file
+    (auto, dark or light) decides instead.
 ${HELP_SECTIONS.map(
   ([title, keys]) =>
     `\n  Keys: ${title.toLowerCase()}\n${keys
@@ -186,10 +189,6 @@ const loopReady = cli.flags.loopReady ?? settings.loopReady ?? false
 const chosenPadKeys = padKeysFor(settings.padKeys)
 if (chosenPadKeys !== undefined) {
   setPadKeys(chosenPadKeys)
-}
-
-if (settings.theme !== undefined) {
-  setTheme(settings.theme as Theme)
 }
 
 const bankFile = path.resolve(cli.flags.bank ?? defaultBankPath())
@@ -484,6 +483,14 @@ const calibrate = async (): Promise<number | undefined> => {
 
   return latency
 }
+
+// The light or dark colours: the theme setting, or else the terminal's
+// background, asked before Ink takes the terminal.
+setTheme(
+  await detectTheme({
+    setting: (settings.theme as ThemeSetting | undefined) ?? 'auto',
+  })
+)
 
 if (cli.flags.calibrate) {
   // Ink asks the terminal about key-release support as it starts; raw mode

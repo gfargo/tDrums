@@ -32,12 +32,15 @@ const delay = async (ms: number) =>
     setTimeout(resolve, ms)
   })
 
-test('the theme setting takes dark or light and turns down anything else', (t) => {
+test('the theme setting takes auto, dark or light and turns down anything else', (t) => {
   t.is(read('light').settings.theme, 'light')
   t.is(read('dark').settings.theme, 'dark')
+  t.is(read('auto').settings.theme, 'auto')
   const wrong = read('white')
   t.is(wrong.settings.theme, undefined)
-  t.true(wrong.problems.some((problem) => problem.includes('dark, light')))
+  t.true(
+    wrong.problems.some((problem) => problem.includes('auto, dark, light'))
+  )
 })
 
 test.serial('the dark theme keeps the usual terminal colours', (t) => {
