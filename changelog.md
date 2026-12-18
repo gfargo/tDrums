@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.1](https://github.com/gfargo/tDrums/compare/v0.21.0...v0.21.1) (2026-12-18)
+
+
+### 🐞 Bug Fixes
+
+* move to tSoundKit 0.23.1 ([#116](https://github.com/gfargo/tDrums/issues/116)) ([f8c33c9](https://github.com/gfargo/tDrums/commit/f8c33c97be84277914668a753431f4629e967d2d))
+
 ## [0.21.0](https://github.com/gfargo/tDrums/compare/v0.20.0...v0.21.0) (2026-12-18)
 
 
