@@ -141,6 +141,9 @@ test('J adds the pattern being edited, Shift+J takes the last off, and U undoes'
   controls.handle(press('u'))
   t.deepEqual(machine.bank.song, [0, 0, 1, 2])
   controls.handle(press('k', { shift: true }))
+  t.deepEqual(machine.bank.song, [0, 0, 1, 2])
+  t.is(machine.getState().message, 'Press Shift+K again to clear the song')
+  controls.handle(press('k', { shift: true }))
   t.deepEqual(machine.bank.song, [])
   t.is(machine.getState().message, 'Cleared the song (u to undo)')
   controls.handle(press('u'))
@@ -566,4 +569,18 @@ test('the help and --help list the song keys', (t) => {
 
 test('songs read as the screen numbers patterns', (t) => {
   t.is(songText([0, 0, 1, 7]), '1 1 2 8')
+})
+
+test('any other key calls off the question about clearing the song', (t) => {
+  const { machine } = setup([0, 1])
+  const controls = new Controls({ machine })
+  controls.handle(press('k', { shift: true }))
+  t.is(machine.getState().message, 'Press Shift+K again to clear the song')
+  controls.handle(press('b'))
+  t.is(machine.getState().message, undefined)
+  controls.handle(press('k', { shift: true }))
+  t.deepEqual(machine.bank.song, [0, 1])
+  controls.handle(press('k', { shift: true }))
+  t.deepEqual(machine.bank.song, [])
+  controls.dispose()
 })

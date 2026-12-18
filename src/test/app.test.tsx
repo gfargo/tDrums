@@ -369,6 +369,7 @@ test('space plays, enter records, undo keys work', (t) => {
   controls.handle(named('return'))
   controls.handle(named('space'))
   controls.handle(press('\\'))
+  controls.handle(press('\\'))
   t.true(
     machine.currentPattern.tracks.every((row) =>
       row.every((level) => level === 0)
@@ -400,7 +401,7 @@ test('Ctrl+Z stops playing and recording, then suspends', (t) => {
   t.is(suspended, 1)
 })
 
-test('O exports through the callback', (t) => {
+test('9 exports through the callback', (t) => {
   const { machine } = makeMachine()
   let calls = 0
   const controls = new Controls({
@@ -410,7 +411,7 @@ test('O exports through the callback', (t) => {
       return 'Saved it'
     },
   })
-  controls.handle(press('o'))
+  controls.handle(press('9'))
   t.is(calls, 1)
   t.is(machine.getState().message, 'Saved it')
 })
@@ -498,7 +499,7 @@ test('the header shows the count-in, then the take bar', async (t) => {
   unmount()
 })
 
-test('Shift+U takes back a recorded hit and says which', (t) => {
+test('Backspace takes back a recorded hit and says which', (t) => {
   const time = new FakeTime()
   const machine = new DrumMachine({
     output: new RecordingOutput(time.clock),
@@ -508,13 +509,14 @@ test('Shift+U takes back a recorded hit and says which', (t) => {
   })
   const controls = new Controls({ machine })
   controls.handle(press('\\'))
-  controls.handle(press('u', { shift: true }))
+  controls.handle(press('\\'))
+  controls.handle({ ...press(''), name: 'backspace' })
   t.regex(machine.getState().message ?? '', /No recorded hits/v)
   machine.toggleRecord()
   time.advance(0.01)
   machine.padDown(0)
   t.is(getStep(machine.currentPattern, 0, 0), 2)
-  controls.handle(press('u', { shift: true }))
+  controls.handle({ ...press(''), name: 'backspace' })
   t.is(getStep(machine.currentPattern, 0, 0), 0)
   t.is(machine.getState().message, 'Took back a Kick hit')
 })
@@ -537,6 +539,9 @@ test('Backspace takes back the last recorded hit on screen and leaves the row', 
   t.true((lastFrame() ?? '').includes('Took back a Snare hit'))
   t.deepEqual(machine.currentPattern.tracks, before)
   // \ still clears the whole pattern on the Pads screen.
+  stdin.write('\\')
+  await delay(20)
+  t.true((lastFrame() ?? '').includes('Press \\ again to clear pattern 1'))
   stdin.write('\\')
   await delay(20)
   t.true((lastFrame() ?? '').includes('Cleared pattern 1'))
@@ -734,6 +739,8 @@ test('the row tools redraw the Steps grid and say what they did', async (t) => {
   stdin.write('P')
   await delay(20)
   t.true(lastFrame()?.includes('Copied the Kick row (P pastes it)'))
+  stdin.write('\\')
+  await delay(20)
   stdin.write('\\')
   await delay(20)
   stdin.write('h')

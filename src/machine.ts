@@ -1281,6 +1281,14 @@ export class DrumMachine {
     }, seconds * 1000)
   }
 
+  /**
+  Take the status message off the screen now.
+  */
+  clearMessage(): void {
+    this.timers.clear(this.messageTimer)
+    this.set({ message: undefined })
+  }
+
   dispose(): void {
     this.unlink?.()
     this.link?.close()

@@ -293,3 +293,63 @@ test('--song before export still works without a terminal', (t) => {
   t.is(result.status, 0, result.stderr)
   t.regex(result.stdout, /Wrote the song \(1 2\)/v)
 })
+
+/**
+A config folder holding the settings (an exportFolder if given), an empty
+folder to run from, and a way to run `tdrums export` from it.
+*/
+const exportSetup = (settings: Record<string, unknown> = {}) => {
+  const made = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-export-'))
+  const root = fs.realpathSync(made)
+  const config = path.join(root, 'config')
+  const cwd = path.join(root, 'cwd')
+  fs.mkdirSync(path.join(config, 'tdrums'), { recursive: true })
+  fs.mkdirSync(cwd)
+  fs.writeFileSync(
+    path.join(config, 'tdrums', 'settings.json'),
+    JSON.stringify(settings)
+  )
+  const environment = Object.fromEntries([
+    ...Object.entries(process.env),
+    ['TSOUNDKIT_CONFIG_DIR', config],
+  ])
+  const run = (...names: string[]) =>
+    spawnSync(
+      process.execPath,
+      [cli, 'export', '--bank', path.join(root, 'bank.json'), ...names],
+      { cwd, encoding: 'utf8', env: environment }
+    )
+  return { root, config, cwd, run }
+}
+
+test('export with no name saves in the exportFolder, made if missing', (t) => {
+  const { config, cwd, run } = exportSetup({ exportFolder: 'made/here' })
+  const result = run()
+  t.is(result.status, 0, result.stderr)
+  // A relative exportFolder starts from the settings file's folder.
+  const folder = path.join(config, 'tdrums', 'made', 'here')
+  const files = fs.readdirSync(folder)
+  t.is(files.length, 1)
+  t.regex(files[0]!, /^tdrums-pattern-1-.+\.wav$/v)
+  t.deepEqual(fs.readdirSync(cwd), [])
+})
+
+test('export with no name and no exportFolder saves in the current folder', (t) => {
+  const { cwd, run } = exportSetup()
+  const result = run()
+  t.is(result.status, 0, result.stderr)
+  t.regex(fs.readdirSync(cwd)[0]!, /^tdrums-pattern-1-.+\.wav$/v)
+})
+
+test('export with a name saves where it names, not in the exportFolder', (t) => {
+  const unused = path.join(os.tmpdir(), 'tdrums-elsewhere-unused')
+  const { root, cwd, run } = exportSetup({ exportFolder: unused })
+  const result = run('mine.wav')
+  t.is(result.status, 0, result.stderr)
+  t.deepEqual(fs.readdirSync(cwd), ['mine.wav'])
+  t.false(fs.existsSync(unused))
+  const target = path.join(root, 'elsewhere.mid')
+  t.is(run(target).status, 0)
+  t.true(fs.existsSync(target))
+  t.deepEqual(fs.readdirSync(cwd), ['mine.wav'])
+})

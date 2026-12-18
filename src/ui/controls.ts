@@ -19,13 +19,27 @@ import { PADS, trackForKey } from '../drums/pads.js'
 import { sliceSetFiles } from '../drums/slice-sets.js'
 import { SYNTH_RATE } from '../drums/synth.js'
 import type { DrumMachine } from '../machine.js'
-import { STEPS_PER_BEAT } from '../sequencer/pattern.js'
+import { hitCount, isEmpty, STEPS_PER_BEAT } from '../sequencer/pattern.js'
 import {
   PARAMETER_STEP,
   SOUND_PARAMETERS,
   type SoundParameter,
 } from './sounds.js'
 import { sharedAction } from './keys.js'
+
+/**
+The press a question waits for: \ for clearing the row or pattern, Shift+K
+for clearing the song.
+*/
+const askKey = (press: KeyPress): string | undefined => {
+  if (sharedAction(press) === 'clear') {
+    return 'clear'
+  }
+
+  return press.char === 'k' && press.shift && !press.ctrl && !press.meta
+    ? 'clearSong'
+    : undefined
+}
 
 export type View = 'pads' | 'steps' | 'sounds'
 export const VIEWS: readonly View[] = ['pads', 'steps', 'sounds']
@@ -94,6 +108,12 @@ export class Controls {
   private readonly machine: DrumMachine
   private readonly onExport: (() => string | Promise<string>) | undefined
   private exporting = false
+  /**
+  A change that waits for its key to be pressed again (\ to clear, Shift+K
+  to clear the song): `key` names the press it waits for, `message` is the
+  line asking for it.
+  */
+  private ask: { key: string; message: string } | undefined
   private readonly onSuspend: (() => void) | undefined
   private readonly sampleFolder: string
   private readonly tracker: KeyTracker
@@ -214,6 +234,15 @@ export class Controls {
     if (press.char === '' && press.name === undefined) {
       // A modifier key on its own.
       return
+    }
+
+    if (
+      this.ask !== undefined &&
+      press.type !== 'release' &&
+      press.type !== 'repeat' &&
+      askKey(press) !== this.ask.key
+    ) {
+      this.cancelAsk()
     }
 
     const track = press.ctrl || press.meta ? undefined : trackForKey(press.char)
@@ -562,15 +591,79 @@ export class Controls {
   private clear(): void {
     const { machine } = this
     if (this.state.view === 'pads') {
-      machine.clearPattern()
-      machine.showMessage(
-        `Cleared pattern ${machine.bank.current + 1} (u to undo)`
+      const slot = machine.bank.current + 1
+      if (isEmpty(machine.currentPattern)) {
+        this.ask = undefined
+        machine.showMessage(`Pattern ${slot} is empty already`)
+        return
+      }
+
+      this.confirm(
+        'clear',
+        String.raw`Press \ again to clear pattern ${slot}`,
+        () => {
+          machine.clearPattern()
+          machine.showMessage(`Cleared pattern ${slot} (u to undo)`)
+        }
       )
     } else {
       const { track } = this.cursor
-      machine.clearTrack(track)
-      machine.showMessage(`Cleared ${PADS[track]!.name} (u to undo)`)
+      const { name } = PADS[track]!
+      if (hitCount(machine.currentPattern, track) === 0) {
+        this.ask = undefined
+        machine.showMessage(`${name} is empty already`)
+        return
+      }
+
+      this.confirm('clear', String.raw`Press \ again to clear ${name}`, () => {
+        machine.clearTrack(track)
+        machine.showMessage(`Cleared ${name} (u to undo)`)
+      })
     }
+  }
+
+  /**
+  Do `change` if this is the second press of `key` while its question still
+  shows, else ask for it.
+  */
+  private confirm(key: string, message: string, change: () => void): void {
+    const { machine } = this
+    if (
+      this.ask?.key === key &&
+      this.ask.message === message &&
+      machine.getState().message === message
+    ) {
+      this.ask = undefined
+      change()
+      return
+    }
+
+    this.ask = { key, message }
+    machine.showMessage(message)
+  }
+
+  /**
+  Shift+K clears the song on its second press, as \ does a pattern.
+  */
+  private clearSong(): void {
+    const { machine } = this
+    if (machine.bank.song.length === 0) {
+      this.ask = undefined
+      machine.clearSong()
+      return
+    }
+
+    this.confirm('clearSong', 'Press Shift+K again to clear the song', () => {
+      machine.clearSong()
+    })
+  }
+
+  private cancelAsk(): void {
+    if (this.machine.getState().message === this.ask?.message) {
+      this.machine.clearMessage()
+    }
+
+    this.ask = undefined
   }
 
   private namedCommand(press: KeyPress): void {
@@ -653,7 +746,7 @@ export class Controls {
   }
 
   /**
-  Backspace or Shift+U: take back the last recorded hit, or undo as usual
+  Backspace: take back the last recorded hit, or undo as usual
   when hit-by-hit undo is off.
   */
   private undoHit(): void {
@@ -702,6 +795,10 @@ export class Controls {
 
     const { view } = this.state
     const { cursor } = this
+    const askToClearSong = (): void => {
+      this.clearSong()
+    }
+
     const actions: Record<string, () => void> = {
       '.': () => {
         if (view === 'sounds') {
@@ -752,7 +849,7 @@ export class Controls {
       },
       k() {
         if (press.shift) {
-          machine.clearSong()
+          askToClearSong()
         } else {
           machine.toggleSong()
         }
@@ -791,8 +888,10 @@ export class Controls {
         machine.cycleLength(press.shift ? -1 : 1)
       },
       u() {
-        // Shift+U takes back a hit, like Backspace (see keys.ts).
-        machine.undo()
+        // Shift+U does nothing: Backspace takes back a hit (see keys.ts).
+        if (!press.shift) {
+          machine.undo()
+        }
       },
       y() {
         machine.redo()

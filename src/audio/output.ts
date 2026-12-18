@@ -91,7 +91,6 @@ if this one stops. Hits are placed on exact frames, so a pattern stays in
 time however busy the app is.
 */
 export class StreamOutput implements AudioOutput {
-  readonly kind = 'stream'
   onProblem?: (message: string) => void
   onPlayerChange?: (name: string | undefined, message: string) => void
   private readonly sounds = new Map<string, Float32Array>()
@@ -109,7 +108,11 @@ export class StreamOutput implements AudioOutput {
     /**
     The send to tFx the stream plays through, closed with the stream.
     */
-    private readonly send?: FxSend
+    private readonly send?: FxSend,
+    /**
+    `silent` for a stream with no player: it keeps time and still feeds tFx.
+    */
+    readonly kind: 'stream' | 'silent' = 'stream'
   ) {}
 
   get name(): string {
@@ -486,7 +489,8 @@ export class FileOutput implements AudioOutput {
 }
 
 /**
-No sound, but a working clock, so patterns still run and draw.
+No sound, but a working clock, so patterns still run and draw. With tFx on,
+see `silentFxOutput`, which also sends the sound to tFx.
 */
 export class SilentOutput implements AudioOutput {
   readonly kind = 'silent'
@@ -531,6 +535,31 @@ export class SilentOutput implements AudioOutput {
   close(): void {
     // Nothing to close.
   }
+}
+
+/**
+`--output none` with tFx on: no player, but the mixer still runs on the
+stream's clock (an `AudioStream` with no sink) and the FxSend hands tFx the
+sound, so tFx hears it while nothing comes out here.
+*/
+export const silentFxOutput = (): StreamOutput => {
+  const mixer = new Mixer(SAMPLE_RATE)
+  const send = new FxSend(mixer, {
+    app: 'tdrums',
+    sampleRate: SAMPLE_RATE,
+    channels: CHANNELS,
+  })
+  const stream = new AudioStream({
+    name: 'off',
+    renderer: send,
+    sampleRate: SAMPLE_RATE,
+    channels: CHANNELS,
+    lead: LEAD,
+    sinkLatency: 0,
+    sink: undefined,
+  })
+  send.heardFrame = () => stream.heardFrame()
+  return new StreamOutput(mixer, stream, LEAD, send, 'silent')
 }
 
 export type OpenOutputOptions = {
@@ -582,7 +611,10 @@ export const openOutput = async (
   const problems: string[] = []
   const { prefer, platform } = options
   if (prefer === 'none' || prefer === 'off') {
-    return { output: new SilentOutput(), problems }
+    return {
+      output: options.fx === true ? silentFxOutput() : new SilentOutput(),
+      problems,
+    }
   }
 
   const streamCandidates: StreamPlayer[] = []
