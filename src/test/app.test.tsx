@@ -160,10 +160,10 @@ test('Tab switches screens and help opens with ?', async (t) => {
   t.true(lastFrame()?.includes('decay'))
   stdin.write('?')
   await delay(20)
-  t.true(lastFrame()?.includes('bring back a hit'))
+  t.true(lastFrame()?.includes('redo what Backspace undid'))
   stdin.write('\u{1B}')
   await delay(60)
-  t.false(lastFrame()?.includes('bring back a hit'))
+  t.false(lastFrame()?.includes('redo what Backspace undid'))
   unmount()
 })
 
@@ -796,4 +796,29 @@ test('a window too small says so, and only Esc, Ctrl+Z and Ctrl+C act', async (t
   stdin.write('\u{1B}')
   t.true(await until(() => output.stopped > 0))
   unmount()
+})
+
+test('step keys on the Pads screen go to the Steps screen and act there', (t) => {
+  for (const [key, change] of [
+    ['.', {}],
+    [',', {}],
+    [';', {}],
+    ["'", {}],
+    ['.', { shift: true }],
+  ] as const) {
+    const { machine } = makeMachine()
+    const controls = new Controls({ machine })
+    const before = machine.currentPattern
+    controls.handle(press(key, change))
+    const name: string = key
+    t.is(controls.getState().view, 'steps', name)
+    t.not(machine.currentPattern, before, name)
+  }
+
+  // The pads still play, and other keys leave the screen alone.
+  const { machine } = makeMachine()
+  const controls = new Controls({ machine })
+  controls.handle(press('z'))
+  controls.handle(press('m'))
+  t.is(controls.getState().view, 'pads')
 })

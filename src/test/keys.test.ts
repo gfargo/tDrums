@@ -445,14 +445,14 @@ test('the help lists the shared keys from the key map', (t) => {
   // The help row for \\ says it takes two presses.
   t.true(has(labels.get('clear')!.keys, 'clear (press twice)'))
   t.true(has('U  Y', 'undo / redo'))
-  t.true(has('Backspace', 'take back the last hit'))
+  t.true(has('Backspace', 'take back a hit or clear'))
   // Ctrl+Y sits on the row under Backspace, which it undoes.
   const backspace = rows.findIndex(([key]) => key === 'Backspace')
   t.deepEqual(rows[backspace + 1], [
     labels.get('bringBack')!.keys,
     labels.get('bringBack')!.label,
   ])
-  t.deepEqual(rows[backspace + 1], ['Ctrl+Y', 'bring back a hit'])
+  t.deepEqual(rows[backspace + 1], ['Ctrl+Y', 'redo what Backspace undid'])
   t.true(has('0', 'tap the tempo'))
   t.true(has('9', 'export WAV and MIDI'))
   t.true(has('?, /', 'this help'))

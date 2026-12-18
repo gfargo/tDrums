@@ -31,10 +31,10 @@ export const KEYS = keyMap({
   playStop: { label: 'play / stop' },
   takeBackNote: {
     keys: [{ name: 'backspace', shift: false }],
-    label: 'take back the last hit',
+    label: 'take back a hit or clear',
   },
   takeBackLayer: undefined,
-  bringBack: { label: 'bring back a hit' },
+  bringBack: { label: 'redo what Backspace undid' },
   clear: { label: 'clear row or pattern' },
   tempoDown: { label: 'tempo down (Shift: 5)' },
   tempoUp: { label: 'tempo up (Shift: 5)' },

@@ -76,7 +76,7 @@ export const HELP_SECTIONS: ReadonlyArray<
       ['M', 'mute the row'],
       ['\\', 'clear (press twice)'],
       ['U  Y', 'undo / redo'],
-      ['Backspace', 'take back the last hit'],
+      ['Backspace', 'take back a hit or clear'],
       shared('bringBack'),
     ],
   ],

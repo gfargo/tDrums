@@ -105,6 +105,12 @@ export type ControlsOptions = {
   readonly slicesFolder?: string
 }
 
+/**
+Keys that edit the step under the cursor, or end its row: . , ; ' and,
+with Shift, < > and |.
+*/
+const STEP_KEYS = new Set(['.', ',', ';', "'", '\\'])
+
 // Held keys that should keep going.
 const REPEATING_NAMES = new Set(['up', 'down', 'left', 'right'])
 const REPEATING_CHARS = new Set(['-', '=', ',', '.'])
@@ -912,6 +918,12 @@ export class Controls {
       return
     }
 
+    // The step keys act on the cursor, which the Pads screen doesn't draw:
+    // they go to the Steps screen first, and act there (DECISION 13).
+    if (this.state.view === 'pads' && STEP_KEYS.has(char)) {
+      this.set({ view: 'steps' })
+    }
+
     const { view } = this.state
     const { cursor } = this
     const askToClearSong = (): void => {
@@ -975,14 +987,8 @@ export class Controls {
       },
       '\\'() {
         // Shift+\ (|) ends the row on the cursor; plain \ clears.
-        if (!press.shift) {
-          return
-        }
-
-        if (view === 'steps') {
+        if (view === 'steps' && press.shift) {
           machine.setRowEnd(cursor.track, cursor.step)
-        } else {
-          machine.showMessage('| ends a row on the Steps screen')
         }
       },
       '['() {

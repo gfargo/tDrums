@@ -282,13 +282,13 @@ test('| ends the row on the cursor, and again goes back to the whole pattern', (
   })
   const controls = new Controls({ machine, initialView: 'pads' })
   const bar = press('\\', { shift: true })
-  // Only on the Steps screen, where the cursor shows.
+  // On the Pads screen it goes to the Steps screen first, where the cursor
+  // shows, and ends the row there: on its first step.
   controls.handle(bar)
-  t.is(machine.currentPattern.rowLength, undefined)
-  t.is(machine.getState().message, '| ends a row on the Steps screen')
-
-  controls.handle(named('tab'))
   t.is(controls.getState().view, 'steps')
+  t.is(machine.currentPattern.rowLength?.[0], 1)
+  machine.undo()
+  t.is(machine.currentPattern.rowLength, undefined)
   for (let move = 0; move < HAT; move++) {
     controls.handle(named('down'))
   }

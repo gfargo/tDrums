@@ -400,15 +400,15 @@ with sets in it or none yet.
 type FooterKeys = View | 'sets' | 'noSets'
 
 const FOOTER: Record<FooterKeys, string> = {
-  pads: 'QWER ASDF ZXCV pads  Space play  Enter rec  Tab view  ? help',
-  steps: '↑↓←→ move  . step  , accent  M mute  Tab view  ? help',
-  sounds: '↑↓ pad  ←→ setting  , . change  M mute  ` sets  Tab view  ? help',
+  pads: 'QWER ASDF ZXCV pads  Space play  Enter rec  Tab screen  ? help',
+  steps: '↑↓←→ move  . step  , accent  M mute  Tab screen  ? help',
+  sounds: '↑↓ pad  ←→ setting  , . change  M mute  ` sets  Tab screen  ? help',
   sets: '↑↓ pick and hear a set  Enter load it  Esc cancel  QWER ASDF ZXCV pads',
   noSets: 'Esc cancel  QWER ASDF ZXCV pads',
 }
 
 const NARROW_FOOTER: Record<FooterKeys, string> = {
-  pads: 'Space play  Enter rec  Tab view  ? help',
+  pads: 'Space play  Enter rec  Tab screen  ? help',
   steps: '. step  , accent  M mute  Tab  ? help',
   sounds: '←→ setting  , . change  ` sets  ? help',
   sets: '↑↓ hear  Enter load  Esc cancel',
