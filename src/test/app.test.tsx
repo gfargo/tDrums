@@ -452,7 +452,8 @@ test('pad names shorten to fit, and say when the pad is muted', (t) => {
   t.is(padLabel('cowbell', 6, true), 'Bell M')
   t.is(padLabel('cowbell', 5, true), 'CB M')
   t.is(padLabel('highTom', 5, false), 'HiTom')
-  t.is(padLabel('kick', 3, true), 'KK')
+  // A kick is a bass drum, BD, as on drum machines.
+  t.is(padLabel('kick', 3, true), 'BD')
 })
 
 test('the grid draws one column per step when narrow', (t) => {

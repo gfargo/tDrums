@@ -7,6 +7,7 @@ import { render } from 'ink-testing-library'
 import React from 'react'
 import type { KeyPress } from '@gfargo/tsoundkit/keys'
 import { encodeWav } from '@gfargo/tsoundkit/wav'
+import { cellWidth } from '@gfargo/tsoundkit/text'
 import { createBank, loadBank, parseBank, saveBank } from '../bank.js'
 import { renderPattern } from '../export.js'
 import { KITS } from '../drums/kits.js'
@@ -463,6 +464,10 @@ test('the sample column shows file names, and missing ones', (t) => {
     '✗ kick.wav'
   )
   t.is(shortName('/x/a-very-long-sample-name.wav'), 'a-very-long-s…')
+  // Wide characters take two cells each: the name is cut to 14 cells.
+  const wide = shortName('/x/ドラムのサンプルです.wav')
+  t.true(cellWidth(wide) <= 14, wide)
+  t.true(wide.endsWith('…'), wide)
 })
 
 test('the strip shows the files round the choice, with marks for the rest', (t) => {
@@ -491,7 +496,6 @@ test('the sounds screen shows the sample column and the folder', (t) => {
     settings,
     selected: KICK,
     active: new Set<number>(),
-    kitName: 'Circuit',
     choices: [undefined, '/x/a.wav', '/x/b.wav', '/x/c.wav'],
   }
   const wide = render(<Sounds {...props} parameter="sample" width={98} />)

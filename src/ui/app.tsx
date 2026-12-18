@@ -276,7 +276,6 @@ export default function App({
           selected={cursor.track}
           parameter={parameter}
           active={state.active}
-          kitName={state.kitName}
           missing={state.missingSamples}
           choices={sampleChoices(
             samples,

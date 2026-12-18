@@ -1,6 +1,7 @@
 import path from 'node:path'
 import React from 'react'
 import { noColor } from '@gfargo/tsoundkit/terminal'
+import { cellWidth, fitCells, truncateCells } from '@gfargo/tsoundkit/text'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
 import { PADS, padKey, type PadId } from '../drums/pads.js'
 import type { PadSettings } from '../drums/sounds.js'
@@ -91,10 +92,9 @@ const SAMPLE_NAME = 14
 /**
 A file name cut to fit, keeping its end out of the way: `long-name-of…`.
 */
-export const shortName = (file: string, width = SAMPLE_NAME): string => {
-  const name = path.basename(file)
-  return name.length <= width ? name : `${name.slice(0, width - 1)}…`
-}
+export const shortName = (file: string, width = SAMPLE_NAME): string =>
+  // In cells, so a name in a wide script is cut where it fits.
+  truncateCells(path.basename(file), width)
 
 /**
 Text and bar for one setting, exported for tests. A pad whose sample is
@@ -152,7 +152,6 @@ export type SoundsProps = {
   readonly selected: number
   readonly parameter: SoundParameter
   readonly active: ReadonlySet<number>
-  readonly kitName: string
   /**
   Pads whose own sample is missing.
   */
@@ -229,8 +228,8 @@ export const choiceStrip = (
   let last = at
   // Names and the two spaces between them, leaving room for the padding
   // round the current one and the marks at each end.
-  let used = names[at]!.length
-  const fits = (name: string) => used + name.length + 2 <= width - 8
+  let used = cellWidth(names[at]!)
+  const fits = (name: string) => used + cellWidth(name) + 2 <= width - 8
   // Take a name from each side in turn, so the choice stays near the
   // middle.
   let fromBefore = true
@@ -241,10 +240,10 @@ export const choiceStrip = (
     const takeAfter = after !== undefined && fits(after)
     if (takeBefore && (fromBefore || !takeAfter)) {
       first--
-      used += before.length + 2
+      used += cellWidth(before) + 2
     } else if (takeAfter) {
       last++
-      used += after.length + 2
+      used += cellWidth(after) + 2
     } else {
       break
     }
@@ -272,7 +271,6 @@ export default function Sounds({
   selected,
   parameter,
   active,
-  kitName,
   missing = NO_PADS,
   choices = KIT_ONLY,
   unusable = NO_FILES,
@@ -335,9 +333,10 @@ export default function Sounds({
                   backgroundColor={isCurrent ? paper('gray') : undefined}
                   dimColor={!isSelected}
                 >
-                  {parameterText(name, padSettings, missing.has(pad.id))
-                    .padEnd(COLUMN[name] - 1)
-                    .slice(0, COLUMN[name] - 1) + ' '}
+                  {fitCells(
+                    parameterText(name, padSettings, missing.has(pad.id)),
+                    COLUMN[name] - 1
+                  ) + ' '}
                 </Text>
               )
             })}
@@ -354,9 +353,10 @@ export default function Sounds({
         />
       ) : (
         <Text dimColor wrap="truncate-end">
+          {/* The header names the kit. */}
           {compact
-            ? `Kit: ${kitName}. ← → picks the setting.`
-            : `Kit: ${kitName}. Changes are saved with your patterns.`}
+            ? '← → picks the setting.'
+            : 'Changes are saved with your patterns.'}
         </Text>
       )}
     </Box>

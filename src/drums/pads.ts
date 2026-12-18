@@ -52,7 +52,7 @@ export const PADS: readonly Pad[] = [
   {
     id: 'kick',
     name: 'Kick',
-    short: 'KK',
+    short: 'BD',
     key: 'z',
     family: 'kick',
     midi: 36,
