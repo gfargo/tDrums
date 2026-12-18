@@ -39,6 +39,7 @@ import {
 } from './drums/slice-sets.js'
 import { kitSounds, type SoundSet } from './drums/sounds.js'
 import {
+  emptyChainProblem,
   exportFormat,
   freeExportBase,
   chainToMidi,
@@ -46,6 +47,7 @@ import {
   chainToWavInSlices,
   MAX_LOOPS,
   repeatPattern,
+  savedText,
   songChain,
   wavLengthProblem,
   type Chain,
@@ -69,6 +71,7 @@ import {
 import { SYNC_APP, type BeatLink } from './sync.js'
 import Calibrate from './ui/calibrate.js'
 import App from './ui/app.js'
+import type { ExportResult } from './ui/controls.js'
 import { setTheme, type ThemeSetting } from './ui/theme.js'
 import { HELP_SECTIONS } from './ui/help.js'
 
@@ -356,6 +359,12 @@ if (cli.input[0] === 'export') {
   }
 
   const what = exportChain(bank, cli.flags.song)
+  // Silence isn't worth a file.
+  const silent = emptyChainProblem(bank, what.chain)
+  if (silent !== undefined) {
+    fail(`${silent}.`)
+  }
+
   // With no file named, the export goes in the exportFolder setting (made if
   // missing), as the 9 key does; a path typed here is taken from the folder
   // you're in.
@@ -541,8 +550,9 @@ if (output.kind !== 'stream' && problems.length > 0) {
 let latestBank = bank
 const saveProblem = (error: Error) =>
   `Couldn't save patterns to ${bankFile}: ${error.message}`
-// Replaced once the machine exists, to show the problem on screen.
-let showSaveProblem = (_message: string): void => undefined
+// Replaced once the machine exists, to show the problem on screen until a
+// save works.
+let showSaveProblem = (_message: string | undefined): void => undefined
 // Saves a moment after a change, and on quit.
 const saver = bankSaver({
   file: bankFile,
@@ -550,6 +560,9 @@ const saver = bankSaver({
   loaded,
   onError(error) {
     showSaveProblem(saveProblem(error))
+  },
+  onSave() {
+    showSaveProblem(undefined)
   },
 })
 
@@ -579,20 +592,30 @@ if (machine.sampleNotice !== undefined) {
   notices.push(machine.sampleNotice)
 }
 
+// What went wrong as tDrums started stays on the message line until Esc,
+// and the help lists it after that.
+for (const notice of notices) {
+  machine.showProblem(notice)
+}
+
 output.onProblem = (message) => {
-  machine.showMessage(message, 30)
+  machine.showProblem(message, 'sound')
 }
 
 output.onPlayerChange = (name, message) => {
   machine.setOutputName(name)
-  if (name !== undefined) {
-    // A failure comes through onProblem as well.
-    machine.showMessage(message, 6)
+  if (name === undefined) {
+    return;
   }
+
+  // Sound goes on through another player. A failure comes through
+  // onProblem as well.
+  machine.resolveProblem('sound')
+  machine.showMessage(message)
 }
 
 showSaveProblem = (message) => {
-  machine.showMessage(message, 30)
+  machine.setSaveProblem(message)
 }
 
 // Where the export key saves: the exportFolder setting, or the folder tDrums
@@ -603,13 +626,19 @@ const exportFolder = settings.exportFolder ?? process.cwd()
 The export key: the WAV a second of audio at a time, so the screen and the
 beat carry on while it's written, then the MIDI.
 */
-const onExport = async (): Promise<string> => {
+const onExport = async (): Promise<ExportResult> => {
   const current = machine.bank
   // In song mode, the song.
   const what = exportChain(current, machine.songPlaying)
+  // Silence isn't worth a file: say so rather than "Saved".
+  const empty = emptyChainProblem(current, what.chain)
+  if (empty !== undefined) {
+    return empty
+  }
+
   const tooLong = wavLengthProblem(current, what.chain)
   if (tooLong !== undefined) {
-    return `${tooLong}; nothing was saved`
+    return { problem: `${tooLong}; nothing was saved` }
   }
 
   // Two presses in the same second get their own files.
@@ -642,9 +671,12 @@ const onExport = async (): Promise<string> => {
         name: what.name,
       }
     )
-    return `Saved ${base}.wav and .mid in ${exportFolder}`
+    return savedText(
+      path.resolve(exportFolder, `${base}.wav`),
+      process.stdout.columns
+    )
   } catch (error) {
-    return `Export failed: ${(error as Error).message}`
+    return { problem: `Export failed: ${(error as Error).message}` }
   }
 }
 
@@ -661,7 +693,6 @@ const app = render(
     outputName={output.name}
     outputKind={output.kind}
     initialView={initialView}
-    notice={notices.length > 0 ? notices.join('\n') : undefined}
     fx={output instanceof StreamOutput ? output.send : undefined}
     sampleFolder={process.cwd()}
     onExport={onExport}
@@ -684,21 +715,28 @@ if (!samples) {
 
 const shutDown = (): boolean => {
   kitLoader.close()
+  // Problems still standing, as from start-up, are said again once the
+  // screen is gone, so they can be read and fixed. The save is said below.
+  const standing = machine.messages.problems
+    .filter((problem) => problem.id !== 'save')
+    .map((problem) => problem.text)
   machine.dispose()
   output.close()
   saver.close()
   const { problem } = saver
-  if (problem === undefined) {
-    return true
-  }
-
   try {
-    console.error(saveProblem(problem))
+    for (const line of standing) {
+      console.error(line)
+    }
+
+    if (problem !== undefined) {
+      console.error(saveProblem(problem))
+    }
   } catch {
     // The terminal may already be gone.
   }
 
-  return false
+  return problem === undefined
 }
 
 // However tDrums ends (a quit, a closed window, a kill, Ctrl+C sent from

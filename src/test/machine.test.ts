@@ -471,11 +471,36 @@ test('bank changes are reported for saving', (t) => {
   t.is(saved.at(-1)?.tempo, 111)
 })
 
-test('messages disappear after a while', (t) => {
+test('notices fade after a few seconds, and problems stay until Esc', (t) => {
   const { machine, time } = setup()
-  machine.showMessage('hello', 1)
+  machine.showMessage('hello')
   t.is(machine.getState().message, 'hello')
-  time.advance(1.1)
+  t.is(machine.getState().shownMessage?.kind, 'notice')
+  time.advance(3.9)
+  t.is(machine.getState().message, 'hello')
+  time.advance(0.2)
+  t.is(machine.getState().message, undefined)
+  machine.showProblem('No sound player', 'sound')
+  machine.showMessage('Count-in off')
+  time.advance(10)
+  // A problem stays, over any notice, until it's dismissed.
+  t.is(machine.getState().message, 'No sound player')
+  t.is(machine.getState().shownMessage?.kind, 'problem')
+  machine.messages.dismiss()
+  t.is(machine.getState().message, undefined)
+  // The help still lists it, until it comes right.
+  t.deepEqual(machine.messages.recall(), ['! No sound player'])
+  machine.resolveProblem('sound')
+  t.deepEqual(machine.messages.recall(), [])
+})
+
+test('a failed save says "not saved" until a save works', (t) => {
+  const { machine } = setup()
+  machine.setSaveProblem("Couldn't save patterns to bank.json: EACCES")
+  t.true(machine.getState().notSaved)
+  t.regex(machine.getState().message ?? '', /^Couldn't save/v)
+  machine.setSaveProblem(undefined)
+  t.false(machine.getState().notSaved)
   t.is(machine.getState().message, undefined)
 })
 

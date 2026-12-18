@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { clickSounds } from '@gfargo/tsoundkit/click'
 import { realTimers, type Timers } from '@gfargo/tsoundkit/stream'
+import { MessageBoard, type ShownMessage } from '@gfargo/tsoundkit/messages'
 import { beatsUntil, type BarWait } from '@gfargo/tsoundkit/sync'
 import { TapTempo } from '@gfargo/tsoundkit/tempo'
 import { UndoHistory } from '@gfargo/tsoundkit/undo'
@@ -153,9 +154,18 @@ export type MachineState = {
   readonly canUndo: boolean
   readonly canRedo: boolean
   /**
-  A short status message, such as where an export went.
+  The message line's text: a notice, such as where an export went, which
+  fades, or a problem, which stays until Esc or until it comes right.
   */
   readonly message: string | undefined
+  /**
+  The message as tSoundKit's message line draws it, with its kind.
+  */
+  readonly shownMessage: ShownMessage | undefined
+  /**
+  The last save of the patterns failed, and none has worked since.
+  */
+  readonly notSaved: boolean
   /**
   The player sound goes to now, when it has changed since start-up
   ("stopped" when there's none left).
@@ -315,6 +325,11 @@ export class DrumMachine {
   private readonly countInWhenOn: number
   private readonly taps = new TapTempo({ min: MIN_TEMPO, max: MAX_TEMPO })
   private messageTimer: unknown
+  /**
+  What the message line says: notices, which fade, and problems, which stay
+  until Esc or until they come right, and are listed in the help.
+  */
+  readonly messages: MessageBoard
   private readonly random: () => number
   private readonly later: (callback: () => void) => void
   // Whether listeners are waiting to hear of a change.
@@ -340,6 +355,10 @@ export class DrumMachine {
     this.clickGain = clampClickVolume(options.clickVolume)
     this.flashMs = clampFlashSeconds(options.flashSeconds) * 1000
     this.hits = new UndoHistory(options.undoHits)
+    this.messages = new MessageBoard({ now: () => this.output.now() * 1000 })
+    this.messages.subscribe(() => {
+      this.showBoard()
+    })
     this.countInWhenOn = countIn > 0 ? countIn : 1
     const { bank } = options
     const kit = findKit(bank.kit) ?? KITS[0]!
@@ -366,6 +385,8 @@ export class DrumMachine {
       canUndo: false,
       canRedo: false,
       message: undefined,
+      shownMessage: undefined,
+      notSaved: false,
       outputName: undefined,
       sync: options.sync ? syncStatus(options.sync) : undefined,
     }
@@ -979,7 +1000,7 @@ export class DrumMachine {
 
       this.switchSounds(set)
       if (this.state.message?.startsWith('Loading')) {
-        this.set({ message: undefined })
+        this.clearMessage()
       }
     })
   }
@@ -1092,7 +1113,7 @@ export class DrumMachine {
       )
     }
 
-    this.showMessage(setLoadedText(name, result), 6)
+    this.showMessage(setLoadedText(name, result))
     return result.loaded.length
   }
 
@@ -1273,20 +1294,69 @@ export class DrumMachine {
     this.set({ outputName: name })
   }
 
-  showMessage(message: string, seconds = 3): void {
-    this.timers.clear(this.messageTimer)
-    this.set({ message })
-    this.messageTimer = this.timers.set(() => {
-      this.set({ message: undefined })
-    }, seconds * 1000)
+  /**
+  Say what just happened, for a few seconds. Playing doesn't wipe it.
+  */
+  showMessage(message: string): void {
+    this.messages.notice(message)
   }
 
   /**
-  Take the status message off the screen now.
+  Say that something is wrong, drawn with "!" in the error colour, until
+  Esc or until `resolveProblem(id)`. The help lists it too.
+  */
+  showProblem(message: string, id: string = message): void {
+    this.messages.problem(message, { id })
+  }
+
+  resolveProblem(id: string): void {
+    this.messages.resolve(id)
+  }
+
+  /**
+  The patterns couldn't be saved (`problem`), or were saved since
+  (`undefined`): the header says "not saved" until a save works.
+  */
+  setSaveProblem(problem: string | undefined): void {
+    if (problem === undefined) {
+      this.resolveProblem('save')
+    } else {
+      this.showProblem(problem, 'save')
+    }
+
+    const notSaved = problem !== undefined
+    if (this.state.notSaved !== notSaved) {
+      this.set({ notSaved })
+    }
+  }
+
+  /**
+  Take the notice off the screen now. Problems stay.
   */
   clearMessage(): void {
+    this.messages.clearNotice()
+  }
+
+  /**
+  Mirror the message board in the state, and wake when the notice fades.
+  */
+  private showBoard(): void {
+    const shown = this.messages.current()
+    if (
+      shown?.text !== this.state.shownMessage?.text ||
+      shown?.kind !== this.state.shownMessage?.kind
+    ) {
+      this.set({ message: shown?.text, shownMessage: shown })
+    }
+
     this.timers.clear(this.messageTimer)
-    this.set({ message: undefined })
+    const due = this.messages.nextChange()
+    if (due !== undefined) {
+      // The timer is when the notice fades, whatever the clock says.
+      this.messageTimer = this.timers.set(() => {
+        this.messages.clearNotice()
+      }, due)
+    }
   }
 
   dispose(): void {

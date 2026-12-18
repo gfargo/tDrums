@@ -5,13 +5,14 @@ import {
   encodeMidi,
   type MidiNote,
 } from '@gfargo/tsoundkit/midi'
+import { shortPath } from '@gfargo/tsoundkit/text'
 import { encodeWav, Pcm16Encoder } from '@gfargo/tsoundkit/wav'
 import type { Bank } from './bank.js'
 import { CHANNELS, Mixer } from './audio/mixer.js'
 import { PADS } from './drums/pads.js'
 import { shapeSound, type SoundSet, type TunedSounds } from './drums/sounds.js'
 import { hitsAt, ratchetOffsets, seededRandom, type Hit } from './hits.js'
-import { STEPS_PER_BEAT, type Level } from './sequencer/pattern.js'
+import { isEmpty, STEPS_PER_BEAT, type Level } from './sequencer/pattern.js'
 import { Transport } from './sequencer/transport.js'
 import { SYNTH_RATE } from './drums/synth.js'
 
@@ -34,6 +35,35 @@ The song, `loops` times through.
 */
 export const songChain = (bank: Bank, loops = 1): Chain =>
   Array.from({ length: loops }, () => bank.song).flat()
+
+/**
+What the export key says it saved, to fit a window `columns` wide: the
+folder kept, the home folder as ~, and the middle of a long path cut, so
+the end of the message isn't where the folder goes missing.
+*/
+export const savedText = (wav: string, columns = 80, home?: string): string => {
+  // The padding, then "Saved " and " and .mid".
+  const room = Math.max(20, columns - 2 - 15)
+  return `Saved ${shortPath(wav, room, home === undefined ? {} : { home })} and .mid`
+}
+
+/**
+Why a chain can't be exported because it would be silence: every pattern
+in it is empty. Undefined when something plays.
+*/
+export const emptyChainProblem = (
+  bank: Bank,
+  chain: Chain
+): string | undefined => {
+  if (chain.some((slot) => !isEmpty(bank.patterns[slot]!))) {
+    return undefined
+  }
+
+  const slots = [...new Set(chain)]
+  return slots.length === 1
+    ? `Pattern ${slots[0]! + 1} is empty: there's nothing to export`
+    : "The song's patterns are all empty: there's nothing to export"
+}
 
 /**
 How many steps a chain of patterns lasts.

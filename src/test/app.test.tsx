@@ -22,6 +22,23 @@ const delay = async (ms: number) =>
     setTimeout(resolve, ms)
   })
 
+/**
+Wait until `check` holds, or two seconds have gone: a busy test run can be
+slow to draw.
+*/
+const until = async (check: () => boolean | undefined): Promise<boolean> => {
+  for (let waited = 0; waited < 2000; waited += 20) {
+    if (check()) {
+      return true
+    }
+
+    // eslint-disable-next-line no-await-in-loop -- polling
+    await delay(20)
+  }
+
+  return check() ?? false
+}
+
 const makeMachine = () => {
   const time = new FakeTime()
   const output = new RecordingOutput(time.clock)
@@ -459,39 +476,26 @@ test('the grid draws one column per step when narrow', (t) => {
   narrow.unmount()
 })
 
-test('the start-up notice goes at the first key or after a while', async (t) => {
+test('a start-up problem stays until Esc, marked, and the help lists it', async (t) => {
   const { machine } = makeMachine()
-  const first = render(
-    <App
-      machine={machine}
-      outputName="test"
-      outputKind="silent"
-      notice="Sound: pacat failed"
-    />
+  machine.showProblem('Sound: pacat failed')
+  const app = render(
+    <App machine={machine} outputName="test" outputKind="silent" />
   )
-  await delay(20)
-  t.true(first.lastFrame()?.includes('Sound: pacat failed'))
-  first.stdin.write('?')
-  await delay(20)
-  first.stdin.write('?')
-  await delay(20)
-  t.false(first.lastFrame()?.includes('Sound: pacat failed'))
-  first.unmount()
-
-  const second = render(
-    <App
-      machine={makeMachine().machine}
-      outputName="test"
-      outputKind="silent"
-      notice="Sound: pacat failed"
-      noticeSeconds={0.05}
-    />
-  )
-  await delay(20)
-  t.true(second.lastFrame()?.includes('Sound: pacat failed'))
-  await delay(120)
-  t.false(second.lastFrame()?.includes('Sound: pacat failed'))
-  second.unmount()
+  const shown = () => app.lastFrame()?.includes('! Sound: pacat failed')
+  t.true(await until(shown))
+  // Note keys and other keys leave it.
+  app.stdin.write('z')
+  app.stdin.write('b')
+  t.true(await until(() => machine.getState().metronome))
+  t.true(shown())
+  app.stdin.write('\u{1B}')
+  t.true(await until(() => !app.lastFrame()?.includes('Sound: pacat')))
+  // The help's notes list it again, on its last page.
+  app.stdin.write('?')
+  app.stdin.write('\u{1B}[6~'.repeat(5))
+  t.true(await until(shown))
+  app.unmount()
 })
 
 test('the header shows the count-in, then the take bar', async (t) => {
@@ -772,23 +776,18 @@ test('the row tools redraw the Steps grid and say what they did', async (t) => {
 test('a window too small says so, and only Esc, Ctrl+Z and Ctrl+C act', async (t) => {
   const { stdin, stdout, lastFrame, machine, output, unmount } = renderApp()
   resize(stdout, 40, 16)
-  await delay(150)
-  t.true(lastFrame()?.includes('tDrums needs a bigger window'))
+  t.true(await until(() => lastFrame()?.includes('needs a bigger window')))
   // Nothing plays, so it doesn't say the beat keeps playing.
   t.false(lastFrame()?.includes('keeps playing'))
   stdin.write(' ')
   stdin.write('z')
-  await delay(150)
+  await delay(100)
   t.false(machine.getState().playing)
   t.deepEqual(output.ids(), [])
-  resize(stdout, 80, 24)
   machine.play()
-  resize(stdout, 40, 16)
-  await delay(150)
-  t.true(lastFrame()?.includes('The beat keeps playing.'))
+  t.true(await until(() => lastFrame()?.includes('The beat keeps playing.')))
+  // Esc still silences.
   stdin.write('\u{1B}')
-  await delay(150)
-  // Esc still silences: the beat stops sounding but play goes on.
-  t.true(output.stopped > 0)
+  t.true(await until(() => output.stopped > 0))
   unmount()
 })

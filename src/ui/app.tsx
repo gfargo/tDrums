@@ -1,13 +1,15 @@
 import { useApp, useInput, useWindowSize } from 'ink'
-import React, {
-  useEffect,
-  useMemo,
-  useState,
-  useSyncExternalStore,
-} from 'react'
+import React, { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { splitKeys } from '@gfargo/tsoundkit/keys'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
-import { Box, helpFooterText, Text, useFxState } from '@gfargo/tsoundkit/ink'
+import {
+  Box,
+  helpFooterText,
+  MessageLine,
+  Text,
+  useFxState,
+} from '@gfargo/tsoundkit/ink'
+import type { ShownMessage } from '@gfargo/tsoundkit/messages'
 import {
   isTooSmall,
   TooSmallScreen,
@@ -23,7 +25,7 @@ import {
   STEPS_PER_BEAT,
   type Pattern,
 } from '../sequencer/pattern.js'
-import { Controls, VIEWS, type View } from './controls.js'
+import { Controls, VIEWS, type ExportResult, type View } from './controls.js'
 import Grid, { gridWidth, PageStrip, pageText } from './grid.js'
 import Header from './header.js'
 import Help, { helpLayout } from './help.js'
@@ -61,16 +63,11 @@ export type AppProps = {
   Write the current pattern to WAV and MIDI files; returns a message, at
   once or when the files are written.
   */
-  readonly onExport?: () => string | Promise<string>
-  readonly notice?: string
+  readonly onExport?: () => ExportResult | Promise<ExportResult>
   /**
   The send to tFx, for the header's "→ tFx" while it's linked.
   */
   readonly fx?: FxStateSource
-  /**
-  How long the start-up notice stays, in seconds. Any key clears it sooner.
-  */
-  readonly noticeSeconds?: number
   /**
   Where pads' samples are picked from. Defaults to the working folder.
   */
@@ -88,9 +85,7 @@ export default function App({
   outputKind,
   initialView = 'pads',
   onExport,
-  notice,
   fx,
-  noticeSeconds = 10,
   sampleFolder,
   slicesFolder,
 }: AppProps) {
@@ -139,27 +134,10 @@ export default function App({
     [controls]
   )
 
-  // The start-up notice (which player, what went wrong) is for the first
-  // moments only: it goes after a while or at the first key.
-  const [showNotice, setShowNotice] = useState(notice !== undefined)
-  useEffect(() => {
-    if (!showNotice) {
-      return
-    }
-
-    const timer = setTimeout(() => {
-      setShowNotice(false)
-    }, noticeSeconds * 1000)
-    return () => {
-      clearTimeout(timer)
-    }
-  }, [showNotice, noticeSeconds])
-
   const width = columns > 0 ? columns : 80
   const height = rows > 0 ? rows : 24
   const tooSmall = isTooSmall({ columns, rows }, MINIMUM)
   useInput((input, key) => {
-    setShowNotice(false)
     for (const [character, characterKey] of splitKeys(input, key)) {
       // Only quitting, suspending, Esc and releases act on a screen too
       // small to show what the rest would do.
@@ -178,6 +156,8 @@ export default function App({
     height: height - 3,
     mode,
     syncText: state.sync,
+    // Problems still standing, shown or dismissed, can be read again here.
+    problems: machine.messages.recall(),
   }
   const helpPages = helpLayout(help).pages.length
   // The keys that turn the help's pages need to know how many there are.
@@ -315,7 +295,6 @@ export default function App({
 
   const song = songStrip(state, compact ? inner - VIEWS_WIDTH - 3 : inner)
 
-  const message = state.message ?? (showNotice ? notice : undefined)
   const footer = footerText({
     keys: sets ? (sets.sets.length > 0 ? 'sets' : 'noSets') : view,
     inner,
@@ -326,7 +305,13 @@ export default function App({
     <Box flexDirection="column" paddingX={1} height={height}>
       {/* Only the main area may shrink; a shrunk line would draw over the next. */}
       <Box flexShrink={0}>
-        <Header state={state} sound={sound} fx={fxState} width={inner} />
+        <Header
+          state={state}
+          sound={sound}
+          fx={fxState}
+          notSaved={state.notSaved}
+          width={inner}
+        />
       </Box>
       {showHelp ? (
         <Box flexDirection="column" flexGrow={1} overflow="hidden">
@@ -371,9 +356,10 @@ export default function App({
         </>
       )}
       <Box flexDirection="column" flexShrink={0}>
-        <MessageLine
-          message={message}
+        <StatusLine
+          message={state.shownMessage}
           sync={showHelp ? undefined : state.sync}
+          width={inner}
         />
         <Text dimColor wrap="truncate-end">
           {footer}
@@ -384,21 +370,20 @@ export default function App({
 }
 
 /**
-The latest message, or else how sync stands (help shows that itself).
+The latest message (a problem marked "!" in the error colour, or a notice),
+or else how sync stands (the help shows that itself).
 */
-function MessageLine({
+function StatusLine({
   message,
   sync = ' ',
+  width,
 }: {
-  readonly message: string | undefined
+  readonly message: ShownMessage | undefined
   readonly sync: string | undefined
+  readonly width: number
 }) {
   if (message !== undefined) {
-    return (
-      <Text wrap="truncate-end" color={ink('yellow')}>
-        {message}
-      </Text>
-    )
+    return <MessageLine message={message} width={width} />
   }
 
   return (

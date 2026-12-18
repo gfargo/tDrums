@@ -42,6 +42,12 @@ const askKey = (press: KeyPress): string | undefined => {
     : undefined
 }
 
+/**
+What an export says: where it went, or what went wrong (`problem`), which
+stays on screen until Esc.
+*/
+export type ExportResult = string | { readonly problem: string }
+
 export type View = 'pads' | 'steps' | 'sounds'
 export const VIEWS: readonly View[] = ['pads', 'steps', 'sounds']
 
@@ -81,7 +87,7 @@ export type ControlsOptions = {
   Write the current pattern to WAV and MIDI files; returns a message, at
   once or when the files are written.
   */
-  readonly onExport?: () => string | Promise<string>
+  readonly onExport?: () => ExportResult | Promise<ExportResult>
   /**
   Hand the terminal back to the shell (Ctrl+Z). Playback and recording stop
   first.
@@ -111,7 +117,9 @@ export class Controls {
   private state: ControlsState
   private readonly listeners = new Set<() => void>()
   private readonly machine: DrumMachine
-  private readonly onExport: (() => string | Promise<string>) | undefined
+  private readonly onExport:
+    (() => ExportResult | Promise<ExportResult>) | undefined
+
   private exporting = false
   private saidEstimated = false
   /**
@@ -226,7 +234,8 @@ export class Controls {
 
   /**
   Export, saying so while a long one is written. Another press meanwhile
-  waits for it rather than starting a second.
+  waits for it rather than starting a second. A failed export is a problem,
+  which stays until Esc or the next export that works.
   */
   private export(): void {
     const { machine, onExport } = this
@@ -235,28 +244,50 @@ export class Controls {
     }
 
     if (this.exporting) {
-      machine.showMessage('Still exporting…', 3)
+      machine.showMessage('Still exporting…')
       return
     }
 
     const result = onExport()
-    if (typeof result === 'string') {
-      machine.showMessage(result, 6)
+    if (!(result instanceof Promise)) {
+      this.exported(result)
       return
     }
 
     this.exporting = true
-    machine.showMessage('Exporting…', 600)
+    machine.showMessage('Exporting…')
+    // A notice fades: say it again while the export goes on.
+    const still = setInterval(() => {
+      machine.showMessage('Exporting…')
+    }, 3000)
+    still.unref?.()
     void result
-      .catch((error: unknown) =>
-        error instanceof Error
-          ? `Export failed: ${error.message}`
-          : 'Export failed'
-      )
-      .then((message) => {
+      .catch((error: unknown) => ({
+        problem:
+          error instanceof Error
+            ? `Export failed: ${error.message}`
+            : 'Export failed',
+      }))
+      .then((outcome) => {
+        clearInterval(still)
         this.exporting = false
-        machine.showMessage(message, 6)
+        this.exported(outcome)
       })
+  }
+
+  /**
+  Say how an export went: a notice when it worked, a problem when it
+  didn't.
+  */
+  private exported(outcome: ExportResult): void {
+    const { machine } = this
+    machine.clearMessage()
+    if (typeof outcome === 'string') {
+      machine.resolveProblem('export')
+      machine.showMessage(outcome)
+    } else {
+      machine.showProblem(outcome.problem, 'export')
+    }
   }
 
   handle(press: KeyPress): void {
@@ -612,6 +643,9 @@ export class Controls {
         if (this.state.showHelp) {
           this.set({ showHelp: false })
         } else {
+          // Hides the problems shown (the help still lists them) and
+          // silences everything.
+          machine.messages.dismiss()
           this.tracker.releaseAll()
           machine.panic()
         }
