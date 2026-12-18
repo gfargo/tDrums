@@ -60,7 +60,7 @@ export const HELP_SECTIONS: ReadonlyArray<
       ['[ ]', 'previous / next kit'],
       shared('sampleSets'),
       ['J  Shift+J', 'song: add / drop last'],
-      ['K  Shift+K', 'play song / clear it'],
+      ['K  Shift+K', 'song: play / clear (twice)'],
     ],
   ],
   [
@@ -79,7 +79,6 @@ export const HELP_SECTIONS: ReadonlyArray<
       ['M', 'mute the row'],
       shared('clear'),
       ['U  Y', 'undo / redo'],
-      // Shift+U takes back a hit too, but Backspace is the key to learn.
       ['Backspace', 'take back the last hit'],
       shared('bringBack'),
     ],

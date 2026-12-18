@@ -297,7 +297,7 @@ test('the export key says it is exporting until the files are written', async (t
   const press = (): void => {
     for (const type of ['press', 'release'] as const) {
       controls.handle({
-        char: 'o',
+        char: '9',
         name: undefined,
         shift: false,
         ctrl: false,

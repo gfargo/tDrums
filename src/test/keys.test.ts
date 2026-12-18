@@ -59,7 +59,17 @@ const setup = (initialView: View = 'pads') => {
 test("tDrums's keys differ from the shared ones only as tSoundKit lists", (t) => {
   // Other apps included, so a key that does one job here and another
   // there fails until tSoundKit lists it with a reason.
-  const unexpected = unexpectedKeyDifferences('tdrums', KEYS, APP_KEYS)
+  // The old T, O and Shift+U keys are gone from tDrums, but tSoundKit still
+  // lists them as known differences ("gone"), until it is updated.
+  const removed = new Set(['takeBackNote', 'tapTempo', 'exportMidi'])
+  const unexpected = unexpectedKeyDifferences('tdrums', KEYS, APP_KEYS).filter(
+    ({ status, difference }) =>
+      !(
+        status === 'gone' &&
+        difference.kind === 'keys' &&
+        removed.has(difference.action)
+      )
+  )
   t.deepEqual(
     unexpected,
     [],
@@ -130,18 +140,18 @@ test('every shared key the readme names is still on its action here', (t) => {
   t.deepEqual(KEYS.click?.keys, [{ char: 'b' }])
 })
 
-test('the shared tap, export, clear and help keys work beside the old ones', (t) => {
+test('the shared tap, export, clear and help keys are the same as in the other apps', (t) => {
   t.is(sharedAction(press('0')), 'tapTempo')
-  t.is(sharedAction(press('t')), 'tapTempo')
-  t.is(sharedAction(press('t', { shift: true })), 'tapTempo')
+  t.is(sharedAction(press('t')), undefined)
+  t.is(sharedAction(press('t', { shift: true })), undefined)
   t.is(sharedAction(press('9')), 'exportMidi')
-  t.is(sharedAction(press('o')), 'exportMidi')
+  t.is(sharedAction(press('o')), undefined)
   t.is(sharedAction(press('\\')), 'clear')
   t.is(sharedAction(press('\\', { shift: true })), undefined)
   t.is(sharedAction(press('/', { shift: true })), 'help')
   t.is(sharedAction(press('/')), 'help')
   t.is(sharedAction(press('b')), 'click')
-  t.is(sharedAction(press('u', { shift: true })), 'takeBackNote')
+  t.is(sharedAction(press('u', { shift: true })), undefined)
   t.is(sharedAction(press('u')), undefined)
   // Backspace takes back a hit, as in tPiano and tBand; with Shift it would
   // take back a layer there, and tDrums has none.
@@ -149,7 +159,7 @@ test('the shared tap, export, clear and help keys work beside the old ones', (t)
   t.is(sharedAction(named('backspace', { shift: true })), undefined)
   // Ctrl makes a different key; Alt is read as the key itself, as before.
   t.is(sharedAction(press('t', { ctrl: true })), undefined)
-  t.is(sharedAction(press('t', { meta: true })), 'tapTempo')
+  t.is(sharedAction(press('t', { meta: true })), undefined)
   t.is(sharedAction(press('z', { ctrl: true })), 'suspend')
   // Ctrl+Y brings back a hit; plain Y stays tDrums's own redo.
   t.is(sharedAction(press('y', { ctrl: true })), 'bringBack')
@@ -157,14 +167,18 @@ test('the shared tap, export, clear and help keys work beside the old ones', (t)
   t.is(sharedAction(press('y', { shift: true })), undefined)
 })
 
-test('0 and T both tap the tempo', (t) => {
+test('0 taps the tempo, and T no longer does', (t) => {
   const { time, machine, controls } = setup()
   controls.handle(press('0'))
   time.advance(0.5)
-  controls.handle(press('t'))
+  controls.handle(press('0'))
   t.is(machine.bank.tempo, 120)
   time.advance(0.6)
   controls.handle(press('0'))
+  t.is(machine.bank.tempo, 109)
+  // T is not a tap: the tempo stays and no tap is counted.
+  time.advance(0.1)
+  controls.handle(press('t'))
   t.is(machine.bank.tempo, 109)
 })
 
@@ -181,15 +195,17 @@ test('B turns the click on and off; 5 and 8 still pick patterns', (t) => {
   t.false(machine.getState().metronome)
 })
 
-test('9 and O both export', (t) => {
+test('9 exports, and O no longer does', (t) => {
   const { machine, controls, exports } = setup()
   controls.handle(press('9'))
-  controls.handle(press('o'))
-  t.is(exports(), 2)
+  t.is(exports(), 1)
   t.is(machine.getState().message, 'exported')
+  controls.handle(press('o'))
+  controls.handle(press('o', { shift: true }))
+  t.is(exports(), 1)
   // Shift+9 is not the export key.
   controls.handle(press('9', { shift: true }))
-  t.is(exports(), 2)
+  t.is(exports(), 1)
 })
 
 test('\\ clears the row on Steps and the pattern on Pads', (t) => {
@@ -221,9 +237,9 @@ test('Backspace and Shift+Backspace no longer clear, on any screen', (t) => {
   }
 })
 
-test('Backspace takes back the last hit like Shift+U, on every screen', (t) => {
+test('Backspace takes back the last hit on every screen, and Shift+U does not', (t) => {
   for (const view of VIEWS) {
-    for (const key of [named('backspace'), press('u', { shift: true })]) {
+    for (const key of [named('backspace')]) {
       const { time, machine, controls } = setup(view)
       controls.handle(press('\\'))
       machine.toggleRecord()
@@ -380,8 +396,8 @@ test('the help lists the shared keys from the key map', (t) => {
     labels.get('bringBack')!.label,
   ])
   t.deepEqual(rows[backspace + 1], ['Ctrl+Y', 'bring back a hit'])
-  t.true(has('0, T', 'tap the tempo'))
-  t.true(has('9, O', 'export WAV and MIDI'))
+  t.true(has('0', 'tap the tempo'))
+  t.true(has('9', 'export WAV and MIDI'))
   t.true(has('?, /', 'this help'))
   t.true(rows.some(([key]) => key === 'G  B  N'))
 })
@@ -454,4 +470,17 @@ test('the help lists the row tools', (t) => {
       `${key} is in the help`
     )
   }
+})
+
+test('Shift+U does nothing now, not even undo', (t) => {
+  const { time, machine, controls } = setup('steps')
+  controls.handle(press('\\'))
+  machine.toggleRecord()
+  time.advance(0.01)
+  machine.padDown(KICK)
+  const before = structuredClone(machine.currentPattern)
+  const { message } = machine.getState()
+  controls.handle(press('u', { shift: true }))
+  t.deepEqual(machine.currentPattern, before)
+  t.is(machine.getState().message, message)
 })

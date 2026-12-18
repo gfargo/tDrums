@@ -14,14 +14,14 @@ The keys tDrums shares with tPiano, tBand, tBass, tSynth and tSampler, from
 tSoundKit's key map, with tDrums's own changes:
 
 - Backspace takes back the last hit, as it takes back the last note in
-  tPiano and tBand, and Shift+U still does too. The Delete key reads as
+  tPiano and tBand. The Delete key reads as
   Backspace here, so it takes back a hit as well. Only the shared `\`
   clears the row (the whole pattern on the Pads screen).
 - tDrums has no layers to take back, so Shift+Backspace does nothing.
 - Ctrl+Y brings back the hits Backspace took back, newest first. Plain Y
   is still redo, which works on whole changes like U's undo.
-- T still taps the tempo, B still turns the click on and off, O still
-  exports and `/` still opens the help, beside the shared 0, 9 and ?.
+- B still turns the click on and off and `/` still opens the help, beside
+  the shared ?. Tap tempo is 0 and export is 9, as in the other apps.
 - 5 and 8 pick patterns, so the click stays on B, and there is no snap to
   a grid, for new hits or for the loop: steps are always on it.
 - ` opens the sample sets, as in the other apps that play them.
@@ -30,10 +30,7 @@ export const KEYS = keyMap({
   record: { label: 'record what you play' },
   playStop: { label: 'play / stop' },
   takeBackNote: {
-    keys: [
-      { name: 'backspace', shift: false },
-      { char: 'u', shift: true },
-    ],
+    keys: [{ name: 'backspace', shift: false }],
     label: 'take back the last hit',
   },
   takeBackLayer: undefined,
@@ -41,17 +38,11 @@ export const KEYS = keyMap({
   clear: { label: 'clear row or pattern' },
   tempoDown: { label: 'tempo down (Shift: 5)' },
   tempoUp: { label: 'tempo up (Shift: 5)' },
-  tapTempo: {
-    keys: [{ char: '0', shift: false }, { char: 't' }],
-    label: 'tap the tempo',
-  },
+  tapTempo: { label: 'tap the tempo' },
   click: { keys: [{ char: 'b' }], label: 'click on / off' },
   quantize: undefined,
   snapLoop: undefined,
-  exportMidi: {
-    keys: [{ char: '9', shift: false }, { char: 'o' }],
-    label: 'export WAV and MIDI',
-  },
+  exportMidi: { label: 'export WAV and MIDI' },
   sampleSets: { label: 'load a sample set' },
   help: {
     keys: [

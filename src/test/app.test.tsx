@@ -400,7 +400,7 @@ test('Ctrl+Z stops playing and recording, then suspends', (t) => {
   t.is(suspended, 1)
 })
 
-test('O exports through the callback', (t) => {
+test('9 exports through the callback', (t) => {
   const { machine } = makeMachine()
   let calls = 0
   const controls = new Controls({
@@ -410,7 +410,7 @@ test('O exports through the callback', (t) => {
       return 'Saved it'
     },
   })
-  controls.handle(press('o'))
+  controls.handle(press('9'))
   t.is(calls, 1)
   t.is(machine.getState().message, 'Saved it')
 })
@@ -498,7 +498,7 @@ test('the header shows the count-in, then the take bar', async (t) => {
   unmount()
 })
 
-test('Shift+U takes back a recorded hit and says which', (t) => {
+test('Backspace takes back a recorded hit and says which', (t) => {
   const time = new FakeTime()
   const machine = new DrumMachine({
     output: new RecordingOutput(time.clock),
@@ -508,13 +508,13 @@ test('Shift+U takes back a recorded hit and says which', (t) => {
   })
   const controls = new Controls({ machine })
   controls.handle(press('\\'))
-  controls.handle(press('u', { shift: true }))
+  controls.handle({ ...press(''), name: 'backspace' })
   t.regex(machine.getState().message ?? '', /No recorded hits/v)
   machine.toggleRecord()
   time.advance(0.01)
   machine.padDown(0)
   t.is(getStep(machine.currentPattern, 0, 0), 2)
-  controls.handle(press('u', { shift: true }))
+  controls.handle({ ...press(''), name: 'backspace' })
   t.is(getStep(machine.currentPattern, 0, 0), 0)
   t.is(machine.getState().message, 'Took back a Kick hit')
 })

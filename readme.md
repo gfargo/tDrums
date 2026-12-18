@@ -49,40 +49,40 @@ On an AZERTY keyboard, set `"padKeys": "azerty"` in your [settings file](#settin
 
 ![The Pads screen lighting up as a pattern plays and pads are hit on top](media/tdrums-pads.gif)
 
-| Keys                               | What they do                                                 |
-| ---------------------------------- | ------------------------------------------------------------ |
-| `Space`                            | Play or stop the pattern                                     |
-| `Enter`                            | Record what you play into the pattern, quantized to the grid |
-| `I`                                | Count-in before recording on or off                          |
-| `1`–`8` / `Shift+1`–`8`            | Switch pattern when this one ends / copy this pattern        |
-| `-` `=` (`Shift`: ±5) / `0` or `T` | Tempo down, up / tap tempo                                   |
-| `G`                                | Swing                                                        |
-| `B`                                | Metronome click                                              |
-| `N`                                | Note repeat: hold a pad while playing to roll it             |
-| `[` `]`                            | Previous / next kit                                          |
-| `` ` ``                            | Load a sample set from tSampler onto the pads                |
-| `J` / `Shift+J`                    | Add this pattern to the song / take the last one off         |
-| `K` / `Shift+K`                    | Play the song instead of one pattern, or back / clear song   |
-| `Tab` / `Shift+Tab`                | Switch between the Pads, Steps and Sounds screens            |
-| Arrows                             | Move the cursor (`Shift`: four steps at a time)              |
-| `.` / `,`                          | Switch a step on or off / cycle accent and ghost notes       |
-| `;` / `'` (`Shift`: back)          | A step's chance (100, 75, 50, 25 %) / ratchet (1 to 4 hits)  |
-| `L` / `Shift+L`                    | Longer / shorter pattern (8 to 64 steps)                     |
-| `<` / `>`                          | Shift the row a step earlier / later (Steps screen)          |
-| `\|`                               | End the row on the cursor; again for the whole pattern       |
-| `Shift+P` / `P`                    | Copy the row / paste it onto the row under the cursor        |
-| `H` / `Shift+H`                    | Spread one more / one fewer hit evenly over the row          |
-| `M` / `\`                          | Mute the row / clear the row (the whole pattern in Pads)     |
-| `U` / `Y`                          | Undo / redo (a whole recording take at a time)               |
-| `Backspace` or `Shift+U`           | Take back the last recorded hit, one hit at a time           |
-| `Ctrl+Y`                           | Bring back the hits `Backspace` took back, newest first      |
-| `O` or `9`                         | Export the pattern (the song in song mode) as WAV and MIDI   |
-| `?` (or `/`)                       | Show or hide the help (`Page Up` / `Page Down`: its pages)   |
-| `Esc`                              | Silence everything, or close the help                        |
-| `Ctrl+Z`                           | Suspend to the shell (`fg` brings it back)                   |
-| `Ctrl+C`                           | Quit (your patterns are saved)                               |
+| Keys                        | What they do                                                                       |
+| --------------------------- | ---------------------------------------------------------------------------------- |
+| `Space`                     | Play or stop the pattern                                                           |
+| `Enter`                     | Record what you play into the pattern, quantized to the grid                       |
+| `I`                         | Count-in before recording on or off                                                |
+| `1`–`8` / `Shift+1`–`8`     | Switch pattern when this one ends / copy this pattern                              |
+| `-` `=` (`Shift`: ±5) / `0` | Tempo down, up / tap tempo                                                         |
+| `G`                         | Swing                                                                              |
+| `B`                         | Metronome click                                                                    |
+| `N`                         | Note repeat: hold a pad while playing to roll it                                   |
+| `[` `]`                     | Previous / next kit                                                                |
+| `` ` ``                     | Load a sample set from tSampler onto the pads                                      |
+| `J` / `Shift+J`             | Add this pattern to the song / take the last one off                               |
+| `K` / `Shift+K`             | Play the song instead of one pattern, or back / clear song (press `Shift+K` twice) |
+| `Tab` / `Shift+Tab`         | Switch between the Pads, Steps and Sounds screens                                  |
+| Arrows                      | Move the cursor (`Shift`: four steps at a time)                                    |
+| `.` / `,`                   | Switch a step on or off / cycle accent and ghost notes                             |
+| `;` / `'` (`Shift`: back)   | A step's chance (100, 75, 50, 25 %) / ratchet (1 to 4 hits)                        |
+| `L` / `Shift+L`             | Longer / shorter pattern (8 to 64 steps)                                           |
+| `<` / `>`                   | Shift the row a step earlier / later (Steps screen)                                |
+| `\|`                        | End the row on the cursor; again for the whole pattern                             |
+| `Shift+P` / `P`             | Copy the row / paste it onto the row under the cursor                              |
+| `H` / `Shift+H`             | Spread one more / one fewer hit evenly over the row                                |
+| `M` / `\`                   | Mute the row / clear the row (the whole pattern in Pads)                           |
+| `U` / `Y`                   | Undo / redo (a whole recording take at a time)                                     |
+| `Backspace`                 | Take back the last recorded hit, one hit at a time                                 |
+| `Ctrl+Y`                    | Bring back the hits `Backspace` took back, newest first                            |
+| `9`                         | Export the pattern (the song in song mode) as WAV and MIDI                         |
+| `?` (or `/`)                | Show or hide the help (`Page Up` / `Page Down`: its pages)                         |
+| `Esc`                       | Silence everything, or close the help                                              |
+| `Ctrl+Z`                    | Suspend to the shell (`fg` brings it back)                                         |
+| `Ctrl+C`                    | Quit (your patterns are saved)                                                     |
 
-tDrums takes the keys it has in common with [tPiano](https://github.com/gfargo/tPiano), [tBand](https://github.com/gfargo/tBand), [tBass](https://github.com/gfargo/tBass), [tSynth](https://github.com/gfargo/tSynth) and [tSampler](https://github.com/gfargo/tSampler) from one key map in [tSoundKit](https://github.com/gfargo/tSoundKit). `Space`, `Enter`, `Backspace` (take back), `\` (clear), `?`, `Esc` and `Ctrl+Z` are on the same keys in all of them. `Ctrl+Y` (bring back) is too, except in tSynth, and so are `-` `=` and `0` (tap tempo), except in tSampler, which has no tempo. `9` exports here as in tPiano, tBass and tSynth; tBand saves MIDI from its Song screen instead. A few keys differ here: `Shift+U` takes back a hit too, as it always has; `T` and `O` still work beside `0` and `9`, and `/` beside `?`, as in tPiano, tBass and tSynth; and the click stays on `B`, because `5` picks pattern 5. `` ` `` opens the sample sets here as in tPiano and tBass, with the same picker.
+tDrums takes the keys it has in common with [tPiano](https://github.com/gfargo/tPiano), [tBand](https://github.com/gfargo/tBand), [tBass](https://github.com/gfargo/tBass), [tSynth](https://github.com/gfargo/tSynth) and [tSampler](https://github.com/gfargo/tSampler) from one key map in [tSoundKit](https://github.com/gfargo/tSoundKit). `Space`, `Enter`, `Backspace` (take back), `\` (clear), `?`, `Esc` and `Ctrl+Z` are on the same keys in all of them. `Ctrl+Y` (bring back) is too, except in tSynth, and so are `-` `=` and `0` (tap tempo), except in tSampler, which has no tempo. `9` exports here as in tPiano, tBass and tSynth; tBand saves MIDI from its Song screen instead. A few keys differ here: `/` works beside `?`, as in tPiano, tBass and tSynth; and the click stays on `B`, because `5` picks pattern 5. `` ` `` opens the sample sets here as in tPiano and tBass, with the same picker.
 
 ### Screens
 
@@ -119,7 +119,7 @@ Set `NO_COLOR` to draw without colors. Hits, the cursor and the chosen setting t
 
 Press `Enter` to arm recording. From a stop, tDrums counts you in with a bar of clicks first (the header shows the beats left) and starts recording on the downbeat; press `Enter` again during the count-in to call it off. `I` turns the count-in on or off, and `--count-in 2` makes it two bars. While armed, the header shows a dim `● REC`; while recording it turns red and shows which bar of the take you're on.
 
-`U` undoes a whole take at once. To fix one stray hit, press `Backspace` (or `Shift+U`): it takes back the last recorded hit, then the one before, up to the last 50 hits (`--undo` changes how many; `--undo 0` turns it off). `Ctrl+Y` brings back what `Backspace` took back, the last hit taken first, until you record a new hit. `Y` is still redo for `U`.
+`U` undoes a whole take at once. To fix one stray hit, press `Backspace`: it takes back the last recorded hit, then the one before, up to the last 50 hits (`--undo` changes how many; `--undo 0` turns it off). `Ctrl+Y` brings back what `Backspace` took back, the last hit taken first, until you record a new hit. `Y` is still redo for `U`.
 
 Press `?` at any time for the full list of keys. In a small window the list goes on over more pages: `Page Up` and `Page Down` turn them, and the arrows still move the cursor.
 
@@ -127,11 +127,11 @@ Press `?` at any time for the full list of keys. In a small window the list goes
 
 ### Songs
 
-A song is a chain of patterns played in order, such as `1 1 2 3`, then from the top. Pick a pattern with `1`–`8` and press `J` to add it to the end of the song; `Shift+J` takes the last one off and `Shift+K` clears the song (`U` undoes any of them). The song is saved with your patterns, up to 32 of them.
+A song is a chain of patterns played in order, such as `1 1 2 3`, then from the top. Pick a pattern with `1`–`8` and press `J` to add it to the end of the song; `Shift+J` takes the last one off and `Shift+K` clears the song, once you press it a second time (`U` undoes any of them). The song is saved with your patterns, up to 32 of them.
 
 Once there's a song, a strip under the pattern line shows it (beside the screen names in shorter windows). `K` turns song mode on: the header shows `song`, `Space` plays the song from the top, and the strip marks the pattern being heard while the screen follows it. Turned on while a pattern plays, the song starts when that pattern ends. If you take the pattern playing out of the song, it plays to its end unmarked and the song goes on from the top. `K` again, or picking a pattern with `1`–`8`, goes back to looping one pattern. Recording in song mode writes into whichever pattern is playing.
 
-In song mode, `O` exports the whole song as WAV and MIDI. From the command line, `tdrums export song.wav --song` does the same, `--loops` times through.
+In song mode, `9` exports the whole song as WAV and MIDI. From the command line, `tdrums export song.wav --song` does the same, `--loops` times through.
 
 ### Kits
 
@@ -264,7 +264,7 @@ tdrums export loop.wav --loop-ready # ends on the beat, ready to loop in a sampl
 
 Steps with a chance under 100 % are decided the same way on every export, so exporting a pattern twice gives the same files, and the WAV and MIDI files of one export agree; each loop of `--loops` decides afresh. Ratchets are written as their quick hits. A WAV file normally runs on past the last step until the last hits fade; with `--loop-ready` (or `"loopReady": true` in the settings file) it ends exactly where the loop does, and those last hits ring on over its start instead, as they would when the beat comes round again, so it loops without a gap or a click. Exported files are named by your local date and time, such as `tdrums-pattern-1-20261214-213005.wav`. A pad with its own sample exports with that sample; if the file is gone, the export uses the kit's sound and says so.
 
-Export writes `.wav` or `.mid` files only, and won't replace a file that's already there unless you add `--force`. `--loops` goes up to 256, and a WAV file can last at most 20 minutes, as it's built in memory; a longer export says so and writes nothing (a `.mid` file has no such limit). `O` inside tDrums writes both files next to where you started it (or in the `exportFolder` setting's folder), with a new name each time; the beat and the screen carry on while it does, and the message line says `Exporting…` until it's done.
+Export writes `.wav` or `.mid` files only, and won't replace a file that's already there unless you add `--force`. `--loops` goes up to 256, and a WAV file can last at most 20 minutes, as it's built in memory; a longer export says so and writes nothing (a `.mid` file has no such limit). `9` inside tDrums writes both files next to where you started it (or in the `exportFolder` setting's folder), with a new name each time; the beat and the screen carry on while it does, and the message line says `Exporting…` until it's done.
 
 ### Playing with tPiano, tBand and tBass
 
