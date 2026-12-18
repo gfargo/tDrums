@@ -5,6 +5,7 @@ import path from 'node:path'
 import type { spawn } from 'node:child_process'
 import test from 'ava'
 import { isOnPath } from '@gfargo/tsoundkit/players'
+import { AudioStream } from '@gfargo/tsoundkit/stream'
 import { decodeWav } from '@gfargo/tsoundkit/wav'
 import {
   FileOutput,
@@ -147,6 +148,27 @@ test('the silent output keeps time', (t) => {
 test('asking for no sound gives the silent output', async (t) => {
   const { output } = await openOutput({ prefer: 'none' })
   t.is(output.kind, 'silent')
+})
+
+test('no sound with tFx on still runs the mixer through the FxSend', async (t) => {
+  const { output, problems } = await openOutput({ prefer: 'none', fx: true })
+  t.is(output.kind, 'silent')
+  t.is(output.name, 'off')
+  t.deepEqual(problems, [])
+  const stream = output as StreamOutput
+  t.true(stream.stream instanceof AudioStream)
+  t.false(stream.closed)
+  output.load('snare', new Float32Array(10))
+  t.notThrows(() => {
+    output.play('snare', output.now() + 0.1)
+  })
+  output.close()
+  t.true(stream.closed)
+})
+
+test('no sound with tFx off is the plain silent output', async (t) => {
+  const { output } = await openOutput({ prefer: 'none', fx: false })
+  t.true(output instanceof SilentOutput)
 })
 
 test('a stream player that quits at once is reported', async (t) => {

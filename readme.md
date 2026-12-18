@@ -290,6 +290,8 @@ tdrums            # in another
 
 tDrums sends tFx a copy of what it plays while tFx is running, and your beat comes back with the reverb and echo on it. When tFx isn't running nothing changes: tDrums plays as it always did and looks for tFx again every couple of seconds. `--no-fx` turns sending off.
 
+With `--output none` tDrums plays nothing itself, but while `--fx` is on (the default) it still sends everything to tFx, so tFx is the only thing you hear. With `--no-fx` and `--output none` there is no sound at all.
+
 ## Key releases and your terminal
 
 Terminals traditionally only report that a key was pressed, never that it was let go. tDrums uses the [kitty keyboard protocol](https://sw.kovidgoyal.net/kitty/keyboard-protocol/) to get real press, repeat and release events, which note repeat needs to know how long you hold a pad.
