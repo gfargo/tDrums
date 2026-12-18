@@ -169,10 +169,7 @@ What the header says about playing, in a window `width` columns wide.
 */
 const playLabel = (machine: DrumMachine, width = 200) => {
   const parts = fitParts(
-    headerParts(machine.getState(), {
-      estimated: false,
-      soundText: 'sound: test',
-    }),
+    headerParts(machine.getState(), { sound: { player: 'test' } }),
     width
   )
   return showWait(parts, width)[1]!.text
@@ -284,10 +281,7 @@ test('the countdown takes the room the header has', (t) => {
   const { machine, time } = setup()
   time.advance(1)
   machine.play()
-  const parts = headerParts(machine.getState(), {
-    estimated: false,
-    soundText: 'sound: test',
-  })
+  const parts = headerParts(machine.getState(), { sound: { player: 'test' } })
   // Just wide enough for every part as it is when playing.
   const exact =
     parts.reduce((total, part) => total + [...part.text].length, 0) +
@@ -512,6 +506,8 @@ test('the sync status shows where messages go, and fits the narrowest window', a
   t.true(syncStatus(link).length <= MIN_COLUMNS - 2)
   t.true(syncStatus(setup({ role: 'follower' }).link).length <= MIN_COLUMNS - 2)
   app.stdin.write('?')
+  // The notes are on the help's last page.
+  app.stdin.write('\u{1B}[6~'.repeat(5))
   await new Promise((resolve) => {
     setTimeout(resolve, 20)
   })

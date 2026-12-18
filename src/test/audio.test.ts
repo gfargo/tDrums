@@ -219,3 +219,39 @@ test('the stream output chokes a ringing sound at its time', (t) => {
   t.is(left[300 + delay], 0)
   output.close()
 })
+
+test('the metronome and count-in clicks reach the player but not tFx', (t) => {
+  const time = new FakeTime()
+  const fake = fakeSink()
+  const sent: Float32Array[] = []
+  const output = createStreamOutput({
+    name: 'test',
+    sink: fake.sink,
+    clock: time.clock,
+    timers: time.timers,
+    fxSink: {
+      linked: true,
+      send(_time, audio) {
+        sent.push(audio)
+        return true
+      },
+      close() {
+        // Nothing to close.
+      },
+    },
+  })
+  output.load('click-high', new Float32Array(441).fill(0.5))
+  output.play('click-high', 0.05)
+  time.advance(0.2)
+  const loudest = (samples: Iterable<number>) =>
+    Math.max(0, ...[...samples].map((value) => Math.abs(value)))
+  t.true(loudest(pcmOf(fake.chunks)) > 0.1, 'the player hears the click')
+  t.true(sent.length > 0, 'tFx is sent the mix')
+  t.is(loudest(sent.flatMap((block) => [...block])), 0)
+  // A drum goes to both.
+  output.load('kick', new Float32Array(441).fill(0.5))
+  output.play('kick', 0.25)
+  time.advance(0.2)
+  t.true(loudest(sent.flatMap((block) => [...block])) > 0.1)
+  output.close()
+})

@@ -391,6 +391,7 @@ export const bankSaver = ({
   bank,
   loaded,
   onError,
+  onSave,
   timers,
 }: {
   readonly file: string
@@ -400,6 +401,10 @@ export const bankSaver = ({
   readonly bank: () => Bank
   readonly loaded?: LoadedBank
   readonly onError?: (error: Error) => void
+  /**
+  A save worked, so a problem from an earlier one is over.
+  */
+  readonly onSave?: () => void
   readonly timers?: SaveTimers
 }): Autosaver =>
   new Autosaver({
@@ -411,5 +416,6 @@ export const bankSaver = ({
         : undefined,
     delay: 800,
     onError,
+    ...(onSave !== undefined && { onSave }),
     timers,
   })

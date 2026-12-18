@@ -471,11 +471,36 @@ test('bank changes are reported for saving', (t) => {
   t.is(saved.at(-1)?.tempo, 111)
 })
 
-test('messages disappear after a while', (t) => {
+test('notices fade after a few seconds, and problems stay until Esc', (t) => {
   const { machine, time } = setup()
-  machine.showMessage('hello', 1)
+  machine.showMessage('hello')
   t.is(machine.getState().message, 'hello')
-  time.advance(1.1)
+  t.is(machine.getState().shownMessage?.kind, 'notice')
+  time.advance(3.9)
+  t.is(machine.getState().message, 'hello')
+  time.advance(0.2)
+  t.is(machine.getState().message, undefined)
+  machine.showProblem('No sound player', 'sound')
+  machine.showMessage('Count-in off')
+  time.advance(10)
+  // A problem stays, over any notice, until it's dismissed.
+  t.is(machine.getState().message, 'No sound player')
+  t.is(machine.getState().shownMessage?.kind, 'problem')
+  machine.messages.dismiss()
+  t.is(machine.getState().message, undefined)
+  // The help still lists it, until it comes right.
+  t.deepEqual(machine.messages.recall(), ['! No sound player'])
+  machine.resolveProblem('sound')
+  t.deepEqual(machine.messages.recall(), [])
+})
+
+test('a failed save says "not saved" until a save works', (t) => {
+  const { machine } = setup()
+  machine.setSaveProblem("Couldn't save patterns to bank.json: EACCES")
+  t.true(machine.getState().notSaved)
+  t.regex(machine.getState().message ?? '', /^Couldn't save/v)
+  machine.setSaveProblem(undefined)
+  t.false(machine.getState().notSaved)
   t.is(machine.getState().message, undefined)
 })
 
@@ -684,4 +709,63 @@ test('with an undo budget of 0 there is nothing to bring back', (t) => {
     undoHits: 0,
   })
   t.deepEqual(machine.bringBackHit(), { result: 'off' })
+})
+
+test('L stops at the longest and Shift+L at the shortest, saying the length', (t) => {
+  const { machine } = setup()
+  const lengths: number[] = []
+  for (let press = 0; press < 8; press++) {
+    machine.cycleLength(1)
+    lengths.push(machine.currentPattern.length)
+  }
+
+  t.deepEqual(lengths, [24, 32, 48, 64, 64, 64, 64, 64])
+  t.is(
+    machine.getState().message,
+    'Pattern 1 is 64 steps, the longest (Shift+L shortens)'
+  )
+  machine.cycleLength(-1)
+  t.is(machine.getState().message, 'Pattern 1: 48 steps')
+  for (let press = 0; press < 8; press++) {
+    machine.cycleLength(-1)
+  }
+
+  t.is(machine.currentPattern.length, 8)
+  t.is(
+    machine.getState().message,
+    'Pattern 1 is 8 steps, the shortest (L lengthens)'
+  )
+})
+
+test('toggles say what they did', (t) => {
+  const { machine } = setup()
+  machine.toggleMetronome()
+  t.is(machine.getState().message, 'Click on')
+  machine.toggleMetronome()
+  t.is(machine.getState().message, 'Click off')
+  machine.toggleNoteRepeat()
+  t.regex(machine.getState().message ?? '', /^Note repeat on/v)
+  machine.toggleMute(KICK)
+  t.is(machine.getState().message, 'Kick muted')
+  machine.toggleMute(KICK)
+  t.is(machine.getState().message, 'Kick plays again')
+  machine.cycleSwing()
+  t.is(machine.getState().message, 'Swing 54%')
+  machine.toggleStep(KICK, 1)
+  t.regex(machine.getState().message ?? '', /^Kick, step 2: (?:on|off)$/v)
+})
+
+test('undo and redo say what they took back', (t) => {
+  const { machine } = setup()
+  machine.setPad(KICK, { level: 0.5 })
+  machine.undo()
+  t.is(machine.getState().message, 'Undid the Kick level · Y redoes it')
+  machine.redo()
+  t.is(machine.getState().message, 'Redid the Kick level')
+  machine.addToSong()
+  machine.undo()
+  t.is(
+    machine.getState().message,
+    'Undid adding pattern 1 to the song · Y redoes it'
+  )
 })

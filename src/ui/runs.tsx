@@ -13,6 +13,7 @@ type Style = {
   readonly dimColor?: boolean
   readonly bold?: boolean
   readonly inverse?: boolean
+  readonly underline?: boolean
 }
 
 type Run = { text: string; style: Style; key: string }
@@ -23,7 +24,9 @@ const styleKey = ({
   dimColor = false,
   bold = false,
   inverse = false,
-}: Style) => `${color}|${backgroundColor}|${dimColor}|${bold}|${inverse}`
+  underline = false,
+}: Style) =>
+  `${color}|${backgroundColor}|${dimColor}|${bold}|${inverse}|${underline}`
 
 /**
 Collects text and joins each piece onto the last when it draws the same.

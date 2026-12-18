@@ -289,6 +289,7 @@ export default function Grid({
       dimColor: step !== playhead,
       bold: step === playhead,
       color: step === playhead ? ink('white') : undefined,
+      underline: noColor && step === playhead,
     })
   }
 
@@ -335,6 +336,8 @@ export default function Grid({
               color: cellColor,
               dimColor: (level === 0 && !isPlayhead) || mute || past,
               bold: !past && (level === 3 || isPlayhead),
+              // Without colours, bold alone hardly marks the playhead.
+              underline: noColor && isPlayhead,
             })
           }
         }

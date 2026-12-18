@@ -64,21 +64,21 @@ On an AZERTY keyboard, set `"padKeys": "azerty"` in your [settings file](#settin
 | `J` / `Shift+J`             | Add this pattern to the song / take the last one off                               |
 | `K` / `Shift+K`             | Play the song instead of one pattern, or back / clear song (press `Shift+K` twice) |
 | `Tab` / `Shift+Tab`         | Switch between the Pads, Steps and Sounds screens                                  |
-| Arrows                      | Move the cursor (`Shift`: four steps at a time)                                    |
-| `.` / `,`                   | Switch a step on or off / cycle accent and ghost notes                             |
+| Arrows                      | Move the cursor (`Shift`: four steps at a time); `←` `→` on Pads go to Steps       |
+| `.` / `,`                   | Switch a step on or off / cycle accent and ghost notes (on Pads: go to Steps too)  |
 | `;` / `'` (`Shift`: back)   | A step's chance (100, 75, 50, 25 %) / ratchet (1 to 4 hits)                        |
-| `L` / `Shift+L`             | Longer / shorter pattern (8 to 64 steps)                                           |
+| `L` / `Shift+L`             | Longer / shorter pattern (8 to 64 steps; stops at each end)                        |
 | `<` / `>`                   | Shift the row a step earlier / later (Steps screen)                                |
 | `\|`                        | End the row on the cursor; again for the whole pattern                             |
 | `Shift+P` / `P`             | Copy the row / paste it onto the row under the cursor                              |
 | `H` / `Shift+H`             | Spread one more / one fewer hit evenly over the row                                |
 | `M` / `\`                   | Mute the row / clear the row (the whole pattern in Pads), on a second press        |
-| `U` / `Y`                   | Undo / redo (a whole recording take at a time)                                     |
-| `Backspace`                 | Take back the last recorded hit, one hit at a time                                 |
-| `Ctrl+Y`                    | Bring back the hits `Backspace` took back, newest first                            |
+| `U` / `Y`                   | Undo / redo, saying what (a whole recording take at a time)                        |
+| `Backspace`                 | Take back the last recorded hit, one hit at a time, or bring back a clear          |
+| `Ctrl+Y`                    | Bring back the hits `Backspace` took back, newest first, or clear again            |
 | `9`                         | Export the pattern (the song in song mode) as WAV and MIDI                         |
-| `?` (or `/`)                | Show or hide the help (`Page Up` / `Page Down`: its pages)                         |
-| `Esc`                       | Silence everything, or close the help                                              |
+| `?` (or `/`)                | Show or hide the help (`↑` `↓` or `Page Up` / `Page Down`: its pages)              |
+| `Esc`                       | Silence everything and hide messages, or close the help                            |
 | `Ctrl+Z`                    | Suspend to the shell (`fg` brings it back)                                         |
 | `Ctrl+C`                    | Quit (your patterns are saved)                                                     |
 
@@ -91,11 +91,15 @@ tDrums takes the keys it has in common with [tPiano](https://github.com/gfargo/t
 
   Each step can also have a chance and a ratchet. `;` steps the chance through 100, 75, 50 and 25 %, so a step plays every time or only some of the time and the pattern varies from bar to bar. `'` steps the ratchet through 1 to 4 quick hits spread evenly through the step, for rolls without using more steps. `Shift` goes the other way, and either key switches an empty step on. The grid marks them in the step's cell: `▓½` plays half the time, `▓3` plays three quick hits, and `¼2` is both. Narrow grids have one column a step, so they show the ratchet (`3`) over the chance (`½`). Switching a step off clears both, and they're saved with the pattern.
 
-  `L` and `Shift+L` change the pattern's length, while it plays too: a pattern made shorter carries on from the same place in the bar rather than starting over, so it stays on the beat and in step with apps it plays along with.
+  The step keys (`.` `,` `;` `'`, and `<` `>` `|`) work on the step under the cursor, which only the Steps screen draws, so on the Pads screen they go to the Steps screen first and act there, as `←` `→` do.
+
+  `L` and `Shift+L` change the pattern's length, while it plays too, and stop at 64 and 8 steps rather than going round: a pattern made shorter carries on from the same place in the bar rather than starting over, so it stays on the beat and in step with apps it plays along with.
 
   Each row can also be shorter than the pattern, so a 12-step hat can run against a 16-step kick. On the Steps screen `|` ends the row under the cursor on the cursor's step: the row plays that many steps, then starts again inside the pattern, and starts over with it at the top of each loop. Steps past a row's end are dimmed and show what the row repeats there, with its empty steps left blank; editing one edits the step it repeats. `|` on the row's last step makes it run the whole pattern again. A short row keeps its length when the pattern gets longer, and is saved with the pattern.
 
   On the Steps screen `<` and `>` move the row a step earlier or later, wrapping round the end of the row, so a groove can be pushed off the beat without re-entering it. `Shift+P` copies the row and `P` pastes it onto the row under the cursor, in this pattern or another one (a short row repeats to fill a longer pattern). `H` spreads one more hit than the row has as evenly as it can over the row (a Euclidean rhythm: three hits in eight steps is `x..x..x.`), and `Shift+H` one fewer; `P` and `H` work on the chosen pad's row on any screen. Shifting moves each step's chance and ratchet with it and pasting copies them, and the row's own length, while `H` writes plain steps. `U` undoes each of them.
+
+  A clear asks first: `\` (or `Shift+K` for the song) says what it will clear, and a second press within three seconds clears it; any other key calls it off. Once cleared, `Backspace` or `U` brings it back and `Ctrl+Y` clears it again. `U` and `Y` say what they took back or did again.
 
 - **Sounds** lets you change each pad's level, pan, tune and decay. `←` `→` pick the setting and `,` `.` change it (`Shift`: four times as far). Each bar marks the setting's usual value with a tick: a level bar full up to the tick is 100%, and the dotted cells after it are room to boost to 150%. Tune fills out from a centre tick at 0, and pan shows the sound's place either side of the centre.
 
@@ -111,7 +115,9 @@ tDrums takes the keys it has in common with [tPiano](https://github.com/gfargo/t
 | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | ![Recording a loop on the Dusty kit, with the last snare hit taken back](media/tdrums-recording.svg) | ![The Sounds screen with the kick turned down and tuned down](media/tdrums-sounds.svg) |
 
-The line at the bottom always shows the keys for the screen you're on, and `?` swaps the screen for the full list. In narrow windows the header leaves out what it has no room for, whole: the sound player first, then an even swing, the key-release note and the kit; the tempo and recording always stay. The step grid draws one column per step and Sounds shows one setting at a time; under 94 columns the sample shows on its own while you pick it. tDrums needs at least 44×18; anything smaller shows a note asking for more room while the beat keeps going.
+The line at the bottom always shows the keys for the screen you're on, and `?` swaps the screen for the full list; while it's open, `↑` `↓` (or `Page Up` `Page Down`) turn its pages and the keys behind it do nothing. The header shows only what is unusual: song mode, the click, note repeat, a swing other than 50 %, the kit, `→ tFx` and its look while tDrums is linked to tFx, and anything wrong: `sound: off`, `sound: no player`, `(loose timing)`, or `not saved` while the patterns can't be saved. In narrow windows it leaves out what it has no room for, whole: the tFx link first, then the kit and the rest; the tempo, recording and any problem always stay.
+
+Above the keys, a message says what the last key did, and fades after a few seconds. Something wrong (the sound failing, a save or export failing, or anything that went wrong as tDrums started) is marked `!` and stays until `Esc`; the help lists it after that, and tDrums prints it again when it quits. The step grid draws one column per step and Sounds shows one setting at a time; under 94 columns the sample shows on its own while you pick it. tDrums needs at least 44×18; anything smaller shows a note asking for more room while the beat keeps going.
 
 Set `NO_COLOR` to draw without colors. Hits, the cursor and the chosen setting then show in reverse video instead.
 
@@ -228,27 +234,27 @@ If `XDG_CONFIG_HOME` is set, the folder is `$XDG_CONFIG_HOME/tdrums` on any plat
 }
 ```
 
-| Key            | Same as      | Value                                                                                        |
-| -------------- | ------------ | -------------------------------------------------------------------------------------------- |
-| `output`       | `--output`   | A player name, or `none`                                                                     |
-| `stream`       | `--stream`   | A command that plays raw audio from stdin                                                    |
-| `player`       | `--player`   | A command that plays a .wav file                                                             |
-| `latency`      | `--latency`  | Output latency in seconds, 0 to 2                                                            |
-| `countIn`      | `--count-in` | Bars of clicks before recording, 0 to 2                                                      |
-| `undo`         | `--undo`     | Recorded hits `Backspace` can take back, 0 to 1000                                           |
-| `view`         | `--view`     | Screen to start on: `pads`, `steps` or `sounds`                                              |
-| `padKeys`      |              | The pad keys: `qwerty`, `azerty`, or 12 keys in pad order (see [Playing](#playing))          |
-| `theme`        | `dark`       | `light` for a white or pale terminal background; `dark` keeps tDrums's usual colours         |
-| `samples`      | `--samples`  | A folder of your own WAV files                                                               |
-| `clickVolume`  |              | How loud the metronome clicks, 0 to 1 (0.5 unless set); the count-in is a little louder      |
-| `flash`        | `0.09`       | Seconds a pad stays lit after a hit, 0.02 to 0.5                                             |
-| `maxFps`       | `30`         | Most screen updates a second, 5 to 60; lower it for a slow terminal or remote link           |
-| `exportFolder` |              | Where the `9` key and `tdrums export` with no file name save (the current folder unless set) |
-| `loopReady`    | `false`      | WAV exports end exactly on the loop, so they loop cleanly (see [Exporting](#exporting))      |
-| `tempo`        |              | The tempo a new bank starts at, 30 to 300                                                    |
-| `swing`        |              | The swing a new bank starts with, 50 to 75                                                   |
-| `kit`          |              | The kit a new bank starts with: `Circuit`, `Studio`, `Dusty` or `Boom`                       |
-| `length`       |              | Steps in a new bank's empty pattern: 8, 12, 16, 24, 32, 48 or 64                             |
+| Key            | Same as      | Value                                                                                                        |
+| -------------- | ------------ | ------------------------------------------------------------------------------------------------------------ |
+| `output`       | `--output`   | A player name, or `none`                                                                                     |
+| `stream`       | `--stream`   | A command that plays raw audio from stdin                                                                    |
+| `player`       | `--player`   | A command that plays a .wav file                                                                             |
+| `latency`      | `--latency`  | Output latency in seconds, 0 to 2                                                                            |
+| `countIn`      | `--count-in` | Bars of clicks before recording, 0 to 2                                                                      |
+| `undo`         | `--undo`     | Recorded hits `Backspace` can take back, 0 to 1000                                                           |
+| `view`         | `--view`     | Screen to start on: `pads`, `steps` or `sounds`                                                              |
+| `padKeys`      |              | The pad keys: `qwerty`, `azerty`, or 12 keys in pad order (see [Playing](#playing))                          |
+| `theme`        | `auto`       | `light` for a white or pale terminal background, `dark` for tDrums's usual colours; `auto` asks the terminal |
+| `samples`      | `--samples`  | A folder of your own WAV files                                                                               |
+| `clickVolume`  |              | How loud the metronome clicks, 0 to 1 (0.5 unless set); the count-in is a little louder                      |
+| `flash`        | `0.09`       | Seconds a pad stays lit after a hit, 0.02 to 0.5                                                             |
+| `maxFps`       | `30`         | Most screen updates a second, 5 to 60; lower it for a slow terminal or remote link                           |
+| `exportFolder` |              | Where the `9` key and `tdrums export` with no file name save (the current folder unless set)                 |
+| `loopReady`    | `false`      | WAV exports end exactly on the loop, so they loop cleanly (see [Exporting](#exporting))                      |
+| `tempo`        |              | The tempo a new bank starts at, 30 to 300                                                                    |
+| `swing`        |              | The swing a new bank starts with, 50 to 75                                                                   |
+| `kit`          |              | The kit a new bank starts with: `Circuit`, `Studio`, `Dusty` or `Boom`                                       |
+| `length`       |              | Steps in a new bank's empty pattern: 8, 12, 16, 24, 32, 48 or 64                                             |
 
 Every key is optional, and a flag typed on the command line wins over the file. `tdrums --calibrate` writes `latency` for you (see [Sound](#sound)) and leaves the rest of the file as it was. tPiano and tBand read the same `output`, `stream`, `player` and `latency` keys from their own folders. In `samples` and `exportFolder`, `~` is your home folder, and a relative folder starts from the settings file's folder. `tempo`, `swing`, `kit` and `length` only set how a new bank starts (the first run, or a new file with `--bank`), and `length` only its empty pattern, as the starter patterns keep their own; a bank you already have remembers its own, and `--tempo` and `--kit` still win. If a value isn't right, or a key isn't one of these (a typo such as `count-in` for `countIn`), tDrums says so when it starts and uses its default for that one. A `samples` folder that can't be read, or has no matching files, is reported the same way as with `--samples`, and the kit plays.
 
@@ -290,7 +296,7 @@ npx @gfargo/tfx   # in one terminal
 tdrums            # in another
 ```
 
-tDrums sends tFx a copy of what it plays while tFx is running, and your beat comes back with the reverb and echo on it. When tFx isn't running nothing changes: tDrums plays as it always did and looks for tFx again every couple of seconds. `--no-fx` turns sending off.
+tDrums sends tFx a copy of what it plays while tFx is running, and your beat comes back with the reverb and echo on it. The metronome and count-in clicks stay out of it: you hear them dry. The header shows `→ tFx` and the look while the link is up. When tFx isn't running nothing changes: tDrums plays as it always did and looks for tFx again every couple of seconds. `--no-fx` turns sending off.
 
 With `--output none` tDrums plays nothing itself, but while `--fx` is on (the default) it still sends everything to tFx, so tFx is the only thing you hear. With `--no-fx` and `--output none` there is no sound at all.
 

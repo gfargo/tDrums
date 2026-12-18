@@ -14,11 +14,13 @@ import {
   chainSeconds,
   chainToWav,
   chainToWavInSlices,
+  emptyChainProblem,
   MAX_LOOPS,
   MAX_WAV_SECONDS,
   renderChain,
   renderChainInSlices,
   repeatPattern,
+  savedText,
   songChain,
   wavLengthProblem,
 } from '../export.js'
@@ -320,4 +322,32 @@ test('the export key says it is exporting until the files are written', async (t
   written = Promise.withResolvers<string>()
   press()
   t.is(calls, 2)
+})
+
+test('an empty pattern or song is not exported as silence', (t) => {
+  const bank = createBank()
+  t.is(emptyChainProblem(bank, repeatPattern(0)), undefined)
+  t.is(
+    emptyChainProblem(bank, repeatPattern(7)),
+    "Pattern 8 is empty: there's nothing to export"
+  )
+  const blank = { ...bank, patterns: bank.patterns.with(6, bank.patterns[7]!) }
+  t.regex(
+    emptyChainProblem(blank, [7, 7, 6]) ?? '',
+    /song's patterns are all empty/v
+  )
+  t.is(emptyChainProblem(bank, [7, 0]), undefined)
+})
+
+test('the export message keeps the folder, however narrow the window', (t) => {
+  const wav =
+    '/home/sam/Music/drum exports/tdrums-pattern-1-20261218-120000.wav'
+  t.is(
+    savedText(wav, 120, '/home/sam'),
+    'Saved ~/Music/drum exports/tdrums-pattern-1-20261218-120000.wav and .mid'
+  )
+  const narrow = savedText(wav, 60, '/home/sam')
+  t.true(narrow.startsWith('Saved ~/M'), narrow)
+  t.true(narrow.endsWith('.wav and .mid'), narrow)
+  t.true(narrow.length <= 58, narrow)
 })

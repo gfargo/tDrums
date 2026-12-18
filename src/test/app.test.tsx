@@ -5,7 +5,7 @@ import type { KeyPress } from '@gfargo/tsoundkit/keys'
 import { createBank } from '../bank.js'
 import { PADS } from '../drums/pads.js'
 import { DrumMachine } from '../machine.js'
-import { getStep } from '../sequencer/pattern.js'
+import { getStep, isEmpty } from '../sequencer/pattern.js'
 import App, { MIN_COLUMNS, MIN_ROWS, padsLayout } from '../ui/app.js'
 import Grid, { beatLabel, gridWidth, pageMarks, pageText } from '../ui/grid.js'
 import Pads, { padLabel, padRowText } from '../ui/pads.js'
@@ -21,6 +21,23 @@ const delay = async (ms: number) =>
   new Promise((resolve) => {
     setTimeout(resolve, ms)
   })
+
+/**
+Wait until `check` holds, or two seconds have gone: a busy test run can be
+slow to draw.
+*/
+const until = async (check: () => boolean | undefined): Promise<boolean> => {
+  for (let waited = 0; waited < 2000; waited += 20) {
+    if (check()) {
+      return true
+    }
+
+    // eslint-disable-next-line no-await-in-loop -- polling
+    await delay(20)
+  }
+
+  return check() ?? false
+}
 
 const makeMachine = () => {
   const time = new FakeTime()
@@ -126,7 +143,9 @@ test('legacy terminals still play pads', async (t) => {
   stdin.write('x')
   await delay(20)
   t.deepEqual(output.ids(), ['snare'])
-  t.true(lastFrame()?.includes('releases estimated'))
+  // Said once, as a notice, not kept in the header.
+  t.true(lastFrame()?.includes('Key releases are estimated here'))
+  t.false(lastFrame()?.split('\n', 1)[0]!.includes('estimated'))
   unmount()
 })
 
@@ -141,18 +160,23 @@ test('Tab switches screens and help opens with ?', async (t) => {
   t.true(lastFrame()?.includes('decay'))
   stdin.write('?')
   await delay(20)
-  t.true(lastFrame()?.includes('bring back a hit'))
-  t.true(lastFrame()?.includes('Key releases:'))
+  t.true(lastFrame()?.includes('redo what Backspace undid'))
   stdin.write('\u{1B}')
   await delay(60)
-  t.false(lastFrame()?.includes('bring back a hit'))
+  t.false(lastFrame()?.includes('redo what Backspace undid'))
   unmount()
 })
 
 const helpRowsShown = (frame: string) => {
   const lines = frame.split('\n')
+  // Long keys wrap within their column: the line has at least their start.
   return HELP_SECTIONS.flatMap(([, keys]) => keys).filter(([key, what]) =>
-    lines.some((line) => line.includes(`${key}  `) && line.includes(what))
+    lines.some(
+      (line) =>
+        (line.includes(`${key}  `) ||
+          line.includes(`${key.split(' ', 1)[0]!} `)) &&
+        line.includes(what)
+    )
   )
 }
 
@@ -178,14 +202,30 @@ const resize = (
   rows: number
 ): void => {
   Object.defineProperties(stdout, {
-    columns: { value: columns },
-    rows: { value: rows },
+    columns: { value: columns, configurable: true },
+    rows: { value: rows, configurable: true },
   })
   stdout.emit('resize')
 }
 
 const pageDown = '\u{1B}[6~'
 const pageUp = '\u{1B}[5~'
+
+/**
+The help's page line, "2/3", as a page and a count; one page has none.
+*/
+const helpPageOf = (frame: string): { page: number; pages: number } => {
+  const match = frame
+    .split('\n')
+    .map((line) => /^ *(?<page>\d+)\/(?<pages>\d+) *$/v.exec(line))
+    .find((each) => each !== null)
+  return match
+    ? {
+        page: Number(match.groups!['page']),
+        pages: Number(match.groups!['pages']),
+      }
+    : { page: 1, pages: 1 }
+}
 
 for (const [columns, rows] of [
   [100, 30],
@@ -201,9 +241,7 @@ for (const [columns, rows] of [
     await delay(20)
     const shown = new Set<string>()
     let frame = lastFrame() ?? ''
-    const pages = Number(
-      /page 1 of (?<pages>\d+)/v.exec(frame)?.groups?.['pages'] ?? 1
-    )
+    const { pages } = helpPageOf(frame)
     for (let page = 1; ; page++) {
       t.true(frame.split('\n').length <= rows, `page ${page} fits`)
       for (const [key] of helpRowsShown(frame)) {
@@ -214,86 +252,78 @@ for (const [columns, rows] of [
         break
       }
 
-      t.regex(frame, /PgUp PgDn turn pages {2}\? or Esc closes help/v)
+      t.true(frame.includes('PgUp PgDn turn pages  ? or Esc closes help'))
       const before = frame
       stdin.write(pageDown)
       // eslint-disable-next-line no-await-in-loop -- one page at a time
       await delay(20)
       frame = lastFrame() ?? ''
       t.not(frame, before)
-      // At the smallest sizes a middle page's line is cut to its keys and
-      // count, as `PgUp PgDn · 2/4`.
-      t.true(
-        frame.includes(`page ${page + 1} of ${pages}`) ||
-          frame.includes(`PgUp PgDn · ${page + 1}/${pages}`)
-      )
+      t.is(helpPageOf(frame).page, page + 1)
     }
 
     t.is(shown.size, HELP_SECTIONS.flatMap(([, keys]) => keys).length)
+    // The key-release note is on the last page.
+    t.true(frame.includes('Key releases:'))
     if (pages === 1) {
       t.false(frame.includes('PgUp PgDn'))
     } else {
       // Past the last page it stays there; Page Up goes back.
       stdin.write(pageDown)
       await delay(20)
-      t.true(lastFrame()?.includes(`page ${pages} of ${pages}`))
+      t.is(helpPageOf(lastFrame() ?? '').page, pages)
       stdin.write(pageUp)
       await delay(20)
-      t.regex(
-        lastFrame() ?? '',
-        new RegExp(
-          `page ${pages - 1} of ${pages}|PgUp PgDn · ${pages - 1}/${pages}`,
-          'v'
-        )
-      )
+      t.is(helpPageOf(lastFrame() ?? '').page, pages - 1)
     }
 
     unmount()
   })
 }
 
-test('the arrows move the cursor, not the help pages', async (t) => {
-  const { stdin, stdout, lastFrame, machine, unmount } = renderApp()
+test('the arrows turn the help pages, and keys behind the help do nothing', async (t) => {
+  const { stdin, stdout, lastFrame, machine, output, unmount } = renderApp()
   resize(stdout, 60, 20)
   await delay(20)
   stdin.write('\t')
   await delay(20)
   stdin.write('?')
   await delay(20)
-  t.true(lastFrame()?.includes('page 1 of'))
+  t.is(helpPageOf(lastFrame() ?? '').page, 1)
   stdin.write('\u{1B}[B')
   await delay(20)
-  t.true(lastFrame()?.includes('page 1 of'))
-  // The cursor went down a row: the step lands there.
-  const before = getStep(machine.currentPattern, 1, 0)
+  t.is(helpPageOf(lastFrame() ?? '').page, 2)
+  stdin.write('\u{1B}[A')
+  await delay(20)
+  t.is(helpPageOf(lastFrame() ?? '').page, 1)
+  // A step key, a pad and Space don't act behind the help.
+  const before = machine.currentPattern
+  stdin.write('.')
+  stdin.write('z')
+  stdin.write(' ')
+  await delay(20)
+  t.is(machine.currentPattern, before)
+  t.deepEqual(output.ids(), [])
+  t.false(machine.getState().playing)
+  // Esc closes it, and the keys act again.
+  stdin.write('\u{1B}')
+  await delay(60)
+  t.false(lastFrame()?.includes('closes help'))
   stdin.write('.')
   await delay(20)
-  t.not(getStep(machine.currentPattern, 1, 0), before)
+  t.not(machine.currentPattern, before)
   unmount()
 })
 
-test('the help names Page Up and Down, the keys that turn it', async (t) => {
+test('a one-page help leaves the arrows alone', async (t) => {
   const { stdin, stdout, lastFrame, unmount } = renderApp()
-  resize(stdout, MIN_COLUMNS, MIN_ROWS)
+  resize(stdout, 160, 60)
   await delay(20)
   stdin.write('?')
   await delay(20)
-  const first = lastFrame() ?? ''
-  const pages = Number(
-    /PgDn more below \(page 1 of (?<pages>\d+)\)/v.exec(first)?.groups?.[
-      'pages'
-    ]
-  )
-  t.true(pages > 1)
-  for (let page = 1; page < pages; page++) {
-    stdin.write(pageDown)
-    // eslint-disable-next-line no-await-in-loop -- one page at a time
-    await delay(20)
-  }
-
-  t.true(lastFrame()?.includes(`PgUp more above (page ${pages} of ${pages})`))
-  // ↑ ↓ move the cursor here, so the help never offers them for its pages.
-  t.false(first.includes('↓ more below'))
+  t.is(helpPageOf(lastFrame() ?? '').pages, 1)
+  t.true(lastFrame()?.includes('? or Esc closes help'))
+  t.false(lastFrame()?.includes('PgUp'))
   unmount()
 })
 
@@ -368,8 +398,8 @@ test('space plays, enter records, undo keys work', (t) => {
   t.true(machine.getState().recording)
   controls.handle(named('return'))
   controls.handle(named('space'))
-  controls.handle(press('\\'))
-  controls.handle(press('\\'))
+  controls.handle(press('\\', { type: 'press' }))
+  controls.handle(press('\\', { type: 'press' }))
   t.true(
     machine.currentPattern.tracks.every((row) =>
       row.every((level) => level === 0)
@@ -422,7 +452,8 @@ test('pad names shorten to fit, and say when the pad is muted', (t) => {
   t.is(padLabel('cowbell', 6, true), 'Bell M')
   t.is(padLabel('cowbell', 5, true), 'CB M')
   t.is(padLabel('highTom', 5, false), 'HiTom')
-  t.is(padLabel('kick', 3, true), 'KK')
+  // A kick is a bass drum, BD, as on drum machines.
+  t.is(padLabel('kick', 3, true), 'BD')
 })
 
 test('the grid draws one column per step when narrow', (t) => {
@@ -446,39 +477,26 @@ test('the grid draws one column per step when narrow', (t) => {
   narrow.unmount()
 })
 
-test('the start-up notice goes at the first key or after a while', async (t) => {
+test('a start-up problem stays until Esc, marked, and the help lists it', async (t) => {
   const { machine } = makeMachine()
-  const first = render(
-    <App
-      machine={machine}
-      outputName="test"
-      outputKind="silent"
-      notice="Sound: pacat failed"
-    />
+  machine.showProblem('Sound: pacat failed')
+  const app = render(
+    <App machine={machine} outputName="test" outputKind="silent" />
   )
-  await delay(20)
-  t.true(first.lastFrame()?.includes('Sound: pacat failed'))
-  first.stdin.write('?')
-  await delay(20)
-  first.stdin.write('?')
-  await delay(20)
-  t.false(first.lastFrame()?.includes('Sound: pacat failed'))
-  first.unmount()
-
-  const second = render(
-    <App
-      machine={machine}
-      outputName="test"
-      outputKind="silent"
-      notice="Sound: pacat failed"
-      noticeSeconds={0.05}
-    />
-  )
-  await delay(20)
-  t.true(second.lastFrame()?.includes('Sound: pacat failed'))
-  await delay(120)
-  t.false(second.lastFrame()?.includes('Sound: pacat failed'))
-  second.unmount()
+  const shown = () => app.lastFrame()?.includes('! Sound: pacat failed')
+  t.true(await until(shown))
+  // Note keys and other keys leave it.
+  app.stdin.write('z')
+  app.stdin.write('b')
+  t.true(await until(() => machine.getState().metronome))
+  t.true(shown())
+  app.stdin.write('\u{1B}')
+  t.true(await until(() => !app.lastFrame()?.includes('Sound: pacat')))
+  // The help's notes list it again, on its last page.
+  app.stdin.write('?')
+  app.stdin.write('\u{1B}[6~'.repeat(5))
+  t.true(await until(shown))
+  app.unmount()
 })
 
 test('the header shows the count-in, then the take bar', async (t) => {
@@ -508,10 +526,11 @@ test('Backspace takes back a recorded hit and says which', (t) => {
     countIn: 0,
   })
   const controls = new Controls({ machine })
-  controls.handle(press('\\'))
-  controls.handle(press('\\'))
   controls.handle({ ...press(''), name: 'backspace' })
   t.regex(machine.getState().message ?? '', /No recorded hits/v)
+  controls.handle(press('\\', { type: 'press' }))
+  controls.handle(press('\\', { type: 'press' }))
+  t.true(isEmpty(machine.currentPattern))
   machine.toggleRecord()
   time.advance(0.01)
   machine.padDown(0)
@@ -540,11 +559,12 @@ test('Backspace takes back the last recorded hit on screen and leaves the row', 
   t.deepEqual(machine.currentPattern.tracks, before)
   // \ still clears the whole pattern on the Pads screen.
   stdin.write('\\')
-  await delay(20)
+  await delay(200)
   t.true((lastFrame() ?? '').includes('Press \\ again to clear pattern 1'))
+  // Without key events, a second press waits a moment to be sure it isn't
+  // the key held down.
   stdin.write('\\')
-  await delay(20)
-  t.true((lastFrame() ?? '').includes('Cleared pattern 1'))
+  t.true(await until(() => (lastFrame() ?? '').includes('Cleared pattern 1')))
   t.true(
     machine.currentPattern.tracks.every((row) =>
       row.every((level) => level === 0)
@@ -740,9 +760,13 @@ test('the row tools redraw the Steps grid and say what they did', async (t) => {
   await delay(20)
   t.true(lastFrame()?.includes('Copied the Kick row (P pastes it)'))
   stdin.write('\\')
-  await delay(20)
+  await delay(200)
   stdin.write('\\')
-  await delay(20)
+  t.true(
+    await until(() =>
+      machine.currentPattern.tracks[KICK]!.every((level) => level === 0)
+    )
+  )
   stdin.write('h')
   await delay(20)
   stdin.write('h')
@@ -754,4 +778,48 @@ test('the row tools redraw the Steps grid and say what they did', async (t) => {
   await delay(20)
   t.is(kickLine(), before)
   unmount()
+})
+
+test('a window too small says so, and only Esc, Ctrl+Z and Ctrl+C act', async (t) => {
+  const { stdin, stdout, lastFrame, machine, output, unmount } = renderApp()
+  resize(stdout, 40, 16)
+  t.true(await until(() => lastFrame()?.includes('needs a bigger window')))
+  // Nothing plays, so it doesn't say the beat keeps playing.
+  t.false(lastFrame()?.includes('keeps playing'))
+  stdin.write(' ')
+  stdin.write('z')
+  await delay(100)
+  t.false(machine.getState().playing)
+  t.deepEqual(output.ids(), [])
+  machine.play()
+  t.true(await until(() => lastFrame()?.includes('The beat keeps playing.')))
+  // Esc still silences.
+  stdin.write('\u{1B}')
+  t.true(await until(() => output.stopped > 0))
+  unmount()
+})
+
+test('step keys on the Pads screen go to the Steps screen and act there', (t) => {
+  for (const [key, change] of [
+    ['.', {}],
+    [',', {}],
+    [';', {}],
+    ["'", {}],
+    ['.', { shift: true }],
+  ] as const) {
+    const { machine } = makeMachine()
+    const controls = new Controls({ machine })
+    const before = machine.currentPattern
+    controls.handle(press(key, change))
+    const name: string = key
+    t.is(controls.getState().view, 'steps', name)
+    t.not(machine.currentPattern, before, name)
+  }
+
+  // The pads still play, and other keys leave the screen alone.
+  const { machine } = makeMachine()
+  const controls = new Controls({ machine })
+  controls.handle(press('z'))
+  controls.handle(press('m'))
+  t.is(controls.getState().view, 'pads')
 })

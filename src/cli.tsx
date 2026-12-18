@@ -4,6 +4,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { render } from 'ink'
 import { KITTY_KEYBOARD } from '@gfargo/tsoundkit/keys'
+import { runUntilExit } from '@gfargo/tsoundkit/terminal'
 import { commandProblem } from '@gfargo/tsoundkit/players'
 import {
   DEFAULT_UNDO_STEPS,
@@ -16,7 +17,8 @@ import { slicesDirectory } from '@gfargo/tsoundkit/slices'
 import { joinSync } from '@gfargo/tsoundkit/sync'
 import meow from 'meow'
 import React from 'react'
-import { openOutput } from './audio/output.js'
+import { detectTheme } from '@gfargo/tsoundkit/theme'
+import { openOutput, StreamOutput } from './audio/output.js'
 import { Calibration } from './calibrate.js'
 import {
   bankSaver,
@@ -37,6 +39,7 @@ import {
 } from './drums/slice-sets.js'
 import { kitSounds, type SoundSet } from './drums/sounds.js'
 import {
+  emptyChainProblem,
   exportFormat,
   freeExportBase,
   chainToMidi,
@@ -44,6 +47,7 @@ import {
   chainToWavInSlices,
   MAX_LOOPS,
   repeatPattern,
+  savedText,
   songChain,
   wavLengthProblem,
   type Chain,
@@ -67,7 +71,8 @@ import {
 import { SYNC_APP, type BeatLink } from './sync.js'
 import Calibrate from './ui/calibrate.js'
 import App from './ui/app.js'
-import { setTheme, type Theme } from './ui/theme.js'
+import type { ExportResult } from './ui/controls.js'
+import { setTheme, type ThemeSetting } from './ui/theme.js'
 import { HELP_SECTIONS } from './ui/help.js'
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- the help shows literal {file} and {rate} placeholders */
@@ -135,7 +140,9 @@ const cli = meow(
 
   Colors
     Set NO_COLOR to draw without colors. Hits, the cursor and the chosen
-    setting then show in reverse video instead.
+    setting then show in reverse video instead. tDrums asks the terminal
+    whether its background is light or dark; "theme" in the settings file
+    (auto, dark or light) decides instead.
 ${HELP_SECTIONS.map(
   ([title, keys]) =>
     `\n  Keys: ${title.toLowerCase()}\n${keys
@@ -185,10 +192,6 @@ const loopReady = cli.flags.loopReady ?? settings.loopReady ?? false
 const chosenPadKeys = padKeysFor(settings.padKeys)
 if (chosenPadKeys !== undefined) {
   setPadKeys(chosenPadKeys)
-}
-
-if (settings.theme !== undefined) {
-  setTheme(settings.theme as Theme)
 }
 
 const bankFile = path.resolve(cli.flags.bank ?? defaultBankPath())
@@ -356,6 +359,12 @@ if (cli.input[0] === 'export') {
   }
 
   const what = exportChain(bank, cli.flags.song)
+  // Silence isn't worth a file.
+  const silent = emptyChainProblem(bank, what.chain)
+  if (silent !== undefined) {
+    fail(`${silent}.`)
+  }
+
   // With no file named, the export goes in the exportFolder setting (made if
   // missing), as the 9 key does; a path typed here is taken from the folder
   // you're in.
@@ -484,6 +493,14 @@ const calibrate = async (): Promise<number | undefined> => {
   return latency
 }
 
+// The light or dark colours: the theme setting, or else the terminal's
+// background, asked before Ink takes the terminal.
+setTheme(
+  await detectTheme({
+    setting: (settings.theme as ThemeSetting | undefined) ?? 'auto',
+  })
+)
+
 if (cli.flags.calibrate) {
   // Ink asks the terminal about key-release support as it starts; raw mode
   // first keeps the answer off the screen.
@@ -533,8 +550,9 @@ if (output.kind !== 'stream' && problems.length > 0) {
 let latestBank = bank
 const saveProblem = (error: Error) =>
   `Couldn't save patterns to ${bankFile}: ${error.message}`
-// Replaced once the machine exists, to show the problem on screen.
-let showSaveProblem = (_message: string): void => undefined
+// Replaced once the machine exists, to show the problem on screen until a
+// save works.
+let showSaveProblem = (_message: string | undefined): void => undefined
 // Saves a moment after a change, and on quit.
 const saver = bankSaver({
   file: bankFile,
@@ -542,6 +560,9 @@ const saver = bankSaver({
   loaded,
   onError(error) {
     showSaveProblem(saveProblem(error))
+  },
+  onSave() {
+    showSaveProblem(undefined)
   },
 })
 
@@ -571,20 +592,30 @@ if (machine.sampleNotice !== undefined) {
   notices.push(machine.sampleNotice)
 }
 
+// What went wrong as tDrums started stays on the message line until Esc,
+// and the help lists it after that.
+for (const notice of notices) {
+  machine.showProblem(notice)
+}
+
 output.onProblem = (message) => {
-  machine.showMessage(message, 30)
+  machine.showProblem(message, 'sound')
 }
 
 output.onPlayerChange = (name, message) => {
   machine.setOutputName(name)
-  if (name !== undefined) {
-    // A failure comes through onProblem as well.
-    machine.showMessage(message, 6)
+  if (name === undefined) {
+    return
   }
+
+  // Sound goes on through another player. A failure comes through
+  // onProblem as well.
+  machine.resolveProblem('sound')
+  machine.showMessage(message)
 }
 
 showSaveProblem = (message) => {
-  machine.showMessage(message, 30)
+  machine.setSaveProblem(message)
 }
 
 // Where the export key saves: the exportFolder setting, or the folder tDrums
@@ -595,13 +626,19 @@ const exportFolder = settings.exportFolder ?? process.cwd()
 The export key: the WAV a second of audio at a time, so the screen and the
 beat carry on while it's written, then the MIDI.
 */
-const onExport = async (): Promise<string> => {
+const onExport = async (): Promise<ExportResult> => {
   const current = machine.bank
   // In song mode, the song.
   const what = exportChain(current, machine.songPlaying)
+  // Silence isn't worth a file: say so rather than "Saved".
+  const empty = emptyChainProblem(current, what.chain)
+  if (empty !== undefined) {
+    return empty
+  }
+
   const tooLong = wavLengthProblem(current, what.chain)
   if (tooLong !== undefined) {
-    return `${tooLong}; nothing was saved`
+    return { problem: `${tooLong}; nothing was saved` }
   }
 
   // Two presses in the same second get their own files.
@@ -634,9 +671,12 @@ const onExport = async (): Promise<string> => {
         name: what.name,
       }
     )
-    return `Saved ${base}.wav and .mid in ${exportFolder}`
+    return savedText(
+      path.resolve(exportFolder, `${base}.wav`),
+      process.stdout.columns
+    )
   } catch (error) {
-    return `Export failed: ${(error as Error).message}`
+    return { problem: `Export failed: ${(error as Error).message}` }
   }
 }
 
@@ -653,7 +693,7 @@ const app = render(
     outputName={output.name}
     outputKind={output.kind}
     initialView={initialView}
-    notice={notices.length > 0 ? notices.join('\n') : undefined}
+    fx={output instanceof StreamOutput ? output.send : undefined}
     sampleFolder={process.cwd()}
     onExport={onExport}
   />,
@@ -675,34 +715,31 @@ if (!samples) {
 
 const shutDown = (): boolean => {
   kitLoader.close()
+  // Problems still standing, as from start-up, are said again once the
+  // screen is gone, so they can be read and fixed. The save is said below.
+  const standing = machine.messages.problems
+    .filter((problem) => problem.id !== 'save')
+    .map((problem) => problem.text)
   machine.dispose()
   output.close()
   saver.close()
   const { problem } = saver
-  if (problem === undefined) {
-    return true
-  }
-
   try {
-    console.error(saveProblem(problem))
+    for (const line of standing) {
+      console.error(line)
+    }
+
+    if (problem !== undefined) {
+      console.error(saveProblem(problem))
+    }
   } catch {
     // The terminal may already be gone.
   }
 
-  return false
+  return problem === undefined
 }
 
-// Closing the terminal window or a kill sends these. Ink restores the terminal
-// on its own; save the patterns before the process ends.
-for (const [signal, code] of [
-  ['SIGHUP', 129],
-  ['SIGTERM', 143],
-] as const) {
-  process.once(signal, () => {
-    app.unmount()
-    process.exit(shutDown() ? code : 1)
-  })
-}
-
-await app.waitUntilExit()
-process.exit(shutDown() ? 0 : 1)
+// However tDrums ends (a quit, a closed window, a kill, Ctrl+C sent from
+// outside, or an error drawing the screen), Ink puts the terminal back and
+// the patterns are saved before the process exits.
+await runUntilExit(app, shutDown)

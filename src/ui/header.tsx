@@ -1,28 +1,26 @@
 import React from 'react'
-import { Text } from '@gfargo/tsoundkit/ink'
+import type { HubState } from '@gfargo/tsoundkit/fx-link'
+import {
+  fitHeader,
+  fxPart,
+  headerParts as keepParts,
+  headerWidth,
+  soundPart,
+  unlessDefault,
+  type HeaderPart as SharedHeaderPart,
+  type SoundState,
+} from '@gfargo/tsoundkit/header'
+import { HeaderLine } from '@gfargo/tsoundkit/ink'
 import { barWait, type BarWait } from '@gfargo/tsoundkit/sync'
 import type { MachineState } from '../machine.js'
 import { ink } from './theme.js'
 
 /**
-One part of the header: its text, how it's drawn, and how soon it goes
-when the window is too narrow for all of them (higher goes first; parts
-with no `drop` always stay).
+One part of the header, as tSoundKit draws it (higher `drop` goes first;
+parts with none, and problems, always stay), and for the playing part, the
+wait for the other apps' next bar.
 */
-export type HeaderPart = {
-  readonly text: string
-  /**
-  The start of the text drawn bold, such as the tempo's number.
-  */
-  readonly strong?: string
-  /**
-  A shorter text for when even the parts that stay don't fit.
-  */
-  readonly short?: string
-  readonly drop?: number
-  readonly bold?: boolean
-  readonly dim?: boolean
-  readonly color?: string
+export type HeaderPart = SharedHeaderPart & {
   /**
   While play waits for the other apps' next bar: the part says so instead,
   counting down the beats.
@@ -30,26 +28,34 @@ export type HeaderPart = {
   readonly wait?: BarWait
 }
 
-/**
-The space between parts of the header.
-*/
-const GAP = '  '
+export type HeaderOptions = {
+  /**
+  How sound comes out: only a problem with it shows.
+  */
+  readonly sound: SoundState
+  /**
+  What tFx says about tDrums's strip while it's linked.
+  */
+  readonly fx?: HubState
+  /**
+  The last save of the patterns failed, and none has worked since.
+  */
+  readonly notSaved?: boolean
+}
 
 /**
 The header's parts, in order, for this state: the app, whether it plays,
-the tempo and recording always; then what is on (song, click, repeat), the
-swing, the kit, the key-release note and the sound player, which go in
-about the reverse order when the window is narrow.
+the tempo and recording always; then only what is unusual: song mode, the
+click, note repeat, a swing other than 50%, then the kit, the link to tFx,
+which goes first, and any problem (no sound, the patterns not saved), which
+never goes (DECISION 3).
 */
 export const headerParts = (
   state: MachineState,
-  {
-    estimated,
-    soundText,
-  }: { readonly estimated: boolean; readonly soundText: string }
+  { sound, fx, notSaved = false }: HeaderOptions
 ): HeaderPart[] => {
   const { bank } = state
-  const parts: Array<HeaderPart | false> = [
+  return keepParts([
     { text: 'tDrums', bold: true, color: ink('redBright') },
     state.playing
       ? {
@@ -65,14 +71,12 @@ export const headerParts = (
     state.songMode && { text: 'song', bold: true, color: ink('cyan'), drop: 1 },
     state.metronome && { text: 'click', color: ink('yellow'), drop: 3 },
     state.noteRepeat && { text: 'repeat', color: ink('magenta'), drop: 4 },
-    bank.swing === 50
-      ? { text: 'swing 50%', dim: true, drop: 8 }
-      : { text: `swing ${bank.swing}%`, drop: 2 },
+    unlessDefault(bank.swing, 50, { text: `swing ${bank.swing}%`, drop: 2 }),
     { text: `kit ${state.kitName}`, drop: 5 },
-    estimated && { text: 'releases estimated', dim: true, drop: 7 },
-    { text: soundText, dim: true, drop: 9 },
-  ]
-  return parts.filter((part) => part !== false)
+    fxPart(fx),
+    notSaved && { text: 'not saved', short: 'unsaved', problem: true },
+    soundPart(sound),
+  ])
 }
 
 /**
@@ -108,41 +112,15 @@ const recordParts = (state: MachineState): HeaderPart[] => {
   ]
 }
 
-const lineWidth = (parts: readonly HeaderPart[]) =>
-  parts.reduce((total, part) => total + [...part.text].length, 0) +
-  GAP.length * Math.max(0, parts.length - 1)
-
 /**
-The parts that fit in `width` columns: the ones that go first are left out,
-whole, until the rest fit, so nothing is cut off mid-word. If even the
-parts that stay don't fit, those with a shorter text use it. Exported for
+The parts that fit in `width` columns, as tSoundKit's `fitHeader` leaves
+them: whole, the ones that go first left out, problems kept. Exported for
 tests.
 */
 export const fitParts = (
   parts: readonly HeaderPart[],
   width: number
-): HeaderPart[] => {
-  let shown = [...parts]
-  while (lineWidth(shown) > width) {
-    // The part that goes first, the last one on a tie.
-    let worst: HeaderPart | undefined
-    for (const part of shown) {
-      if (part.drop !== undefined && part.drop >= (worst?.drop ?? 0)) {
-        worst = part
-      }
-    }
-
-    if (worst === undefined) {
-      return shown.map((part) =>
-        part.short === undefined ? part : { ...part, text: part.short }
-      )
-    }
-
-    shown = shown.filter((part) => part !== worst)
-  }
-
-  return shown
-}
+): HeaderPart[] => fitHeader(parts, width)
 
 /**
 While play waits for the other apps' next bar, the playing part says so in
@@ -154,7 +132,7 @@ export const showWait = (
   parts: readonly HeaderPart[],
   width: number
 ): HeaderPart[] => {
-  const spare = Math.max(0, width - lineWidth(parts))
+  const spare = Math.max(0, width - headerWidth(parts))
   return parts.map((part) => {
     if (part.wait === undefined) {
       return part
@@ -165,52 +143,15 @@ export const showWait = (
   })
 }
 
-export type HeaderProps = {
+export type HeaderProps = HeaderOptions & {
   readonly state: MachineState
-  /**
-  Key releases are estimated in this terminal.
-  */
-  readonly estimated: boolean
-  readonly soundText: string
   readonly width: number
 }
 
 /**
 The line at the top: as many of the header's parts as fit, each whole.
 */
-export default function Header({
-  state,
-  estimated,
-  soundText,
-  width,
-}: HeaderProps) {
-  const parts = showWait(
-    fitParts(headerParts(state, { estimated, soundText }), width),
-    width
-  )
-  return (
-    <Text wrap="truncate-end">
-      {parts.map((part, index) => {
-        const rest =
-          part.strong !== undefined && part.text.startsWith(part.strong)
-            ? part.text.slice(part.strong.length)
-            : undefined
-        return (
-          <Text key={index}>
-            {index > 0 ? GAP : ''}
-            {rest === undefined ? (
-              <Text bold={part.bold} dimColor={part.dim} color={part.color}>
-                {part.text}
-              </Text>
-            ) : (
-              <Text dimColor={part.dim} color={part.color}>
-                <Text bold>{part.strong}</Text>
-                {rest}
-              </Text>
-            )}
-          </Text>
-        )
-      })}
-    </Text>
-  )
+export default function Header({ state, width, ...options }: HeaderProps) {
+  const parts = showWait(fitParts(headerParts(state, options), width), width)
+  return <HeaderLine parts={parts} width={width} />
 }

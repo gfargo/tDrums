@@ -1,14 +1,11 @@
-import { useInput } from 'ink'
-import React, { useState } from 'react'
+import React from 'react'
 import type { InputMode } from '@gfargo/tsoundkit/key-tracker'
 import type { KeyMap } from '@gfargo/tsoundkit/keymap'
 import {
   HelpScreen,
-  helpPageStep,
   KEY_RELEASE_TEXT,
   layoutHelp,
   type HelpLayout,
-  type HelpPageKeys,
 } from '@gfargo/tsoundkit/ink'
 import { padKeyRows } from '../drums/pads.js'
 import { keysFor, labelFor } from './keys.js'
@@ -79,7 +76,7 @@ export const HELP_SECTIONS: ReadonlyArray<
       ['M', 'mute the row'],
       ['\\', 'clear (press twice)'],
       ['U  Y', 'undo / redo'],
-      ['Backspace', 'take back the last hit'],
+      ['Backspace', 'take back a hit or clear'],
       shared('bringBack'),
     ],
   ],
@@ -97,12 +94,6 @@ export const HELP_SECTIONS: ReadonlyArray<
   ],
 ]
 
-/**
-The keys the help's page line names, back then on: the ones that turn its
-pages, not the ↑ ↓ it would name by default, which move the cursor here.
-*/
-export const HELP_PAGE_KEYS: HelpPageKeys = ['PgUp', 'PgDn']
-
 export type HelpProps = {
   readonly width: number
   readonly height: number
@@ -114,50 +105,43 @@ export type HelpProps = {
   How the link to the other apps stands, with `--sync`.
   */
   readonly syncText?: string
+  /**
+  Problems still standing, such as those from start-up, so they can be
+  read again after they were dismissed.
+  */
+  readonly problems?: readonly string[]
+  /**
+  The page shown: the keys turn it (see `Controls`), so nothing behind the
+  help acts on them.
+  */
+  readonly page?: number
 }
 
-const helpNotes = (syncText: string | undefined): string[] =>
-  syncText === undefined ? [] : [`${syncText}; tempo changes reach every app`]
+const helpNotes = ({ syncText, problems = [] }: HelpProps): string[] => [
+  ...problems,
+  ...(syncText === undefined
+    ? []
+    : [`${syncText}; tempo changes reach every app`]),
+]
 
 /**
 How the help is laid out in this much room: its columns and pages. The app
 uses it to say when there are more pages.
 */
-export const helpLayout = ({
-  width,
-  height,
-  mode,
-  syncText,
-}: HelpProps): HelpLayout =>
+export const helpLayout = (props: HelpProps): HelpLayout =>
   layoutHelp(currentSections(), {
-    width,
-    height,
-    notes: [...helpNotes(syncText), KEY_RELEASE_TEXT[mode]],
+    width: props.width,
+    height: props.height,
+    notes: [...helpNotes(props), KEY_RELEASE_TEXT[props.mode]],
   })
 
 /**
 Every key, in as many columns as fit, on as many pages as the height needs.
-The arrows move the cursor even while the help is open, so only Page Up and
-Page Down turn its pages.
+↑ ↓ Page Up and Page Down turn the pages while it is open (see
+`Controls`), and the notes come on the last page.
 */
 export default function Help(props: HelpProps) {
-  const { width, height, mode, syncText } = props
-  const pages = helpLayout(props).pages.length
-  const [page, setPage] = useState(0)
-  useInput(
-    (_input, key) => {
-      // ↑ ↓ stay with the cursor.
-      const step = key.pageUp || key.pageDown ? helpPageStep(key) : 0
-      if (step !== 0) {
-        // The window may have grown since, leaving fewer pages.
-        setPage((previous) =>
-          Math.max(0, Math.min(pages - 1, Math.min(previous, pages - 1) + step))
-        )
-      }
-    },
-    { isActive: pages > 1 }
-  )
-
+  const { width, height, mode, page = 0 } = props
   return (
     <HelpScreen
       sections={currentSections()}
@@ -165,9 +149,8 @@ export default function Help(props: HelpProps) {
       height={height}
       keyColor={ink('redBright')}
       keyRelease={mode}
-      notes={helpNotes(syncText)}
+      notes={helpNotes(props)}
       page={page}
-      pageKeys={HELP_PAGE_KEYS}
     />
   )
 }

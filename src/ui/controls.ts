@@ -3,6 +3,8 @@ import process from 'node:process'
 import type { Key } from 'ink'
 import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
 import type { SharedAction } from '@gfargo/tsoundkit/keymap'
+import { helpOwnsKey, helpPageStep, turnHelpPage } from '@gfargo/tsoundkit/ink'
+import { ConfirmTwice } from '@gfargo/tsoundkit/confirm'
 import { normalizeKey, type KeyPress } from '@gfargo/tsoundkit/keys'
 import {
   SetPicker,
@@ -41,6 +43,12 @@ const askKey = (press: KeyPress): string | undefined => {
     : undefined
 }
 
+/**
+What an export says: where it went, or what went wrong (`problem`), which
+stays on screen until Esc.
+*/
+export type ExportResult = string | { readonly problem: string }
+
 export type View = 'pads' | 'steps' | 'sounds'
 export const VIEWS: readonly View[] = ['pads', 'steps', 'sounds']
 
@@ -51,6 +59,10 @@ export type ControlsState = {
   readonly cursor: Cursor
   readonly parameter: SoundParameter
   readonly showHelp: boolean
+  /**
+  The help's page on screen, from 0, while it is open.
+  */
+  readonly helpPage: number
   readonly mode: InputMode
   /**
   The WAV files in the sample folder, read when the sample setting is
@@ -76,7 +88,7 @@ export type ControlsOptions = {
   Write the current pattern to WAV and MIDI files; returns a message, at
   once or when the files are written.
   */
-  readonly onExport?: () => string | Promise<string>
+  readonly onExport?: () => ExportResult | Promise<ExportResult>
   /**
   Hand the terminal back to the shell (Ctrl+Z). Playback and recording stop
   first.
@@ -93,6 +105,12 @@ export type ControlsOptions = {
   readonly slicesFolder?: string
 }
 
+/**
+Keys that edit the step under the cursor, or end its row: . , ; ' and,
+with Shift, < > and |.
+*/
+const STEP_KEYS = new Set(['.', ',', ';', "'", '\\'])
+
 // Held keys that should keep going.
 const REPEATING_NAMES = new Set(['up', 'down', 'left', 'right'])
 const REPEATING_CHARS = new Set(['-', '=', ',', '.'])
@@ -106,14 +124,16 @@ export class Controls {
   private state: ControlsState
   private readonly listeners = new Set<() => void>()
   private readonly machine: DrumMachine
-  private readonly onExport: (() => string | Promise<string>) | undefined
+  private readonly onExport:
+    (() => ExportResult | Promise<ExportResult>) | undefined
+
   private exporting = false
   /**
-  A change that waits for its key to be pressed again (\ to clear, Shift+K
-  to clear the song): `key` names the press it waits for, `message` is the
-  line asking for it.
+  A clear that waits for its key to be pressed again (\ to clear, Shift+K
+  to clear the song): it lapses after 3 s or at any other key, and holding
+  the key never confirms it.
   */
-  private ask: { key: string; message: string } | undefined
+  private readonly confirmer: ConfirmTwice
   private readonly onSuspend: (() => void) | undefined
   private readonly sampleFolder: string
   private readonly tracker: KeyTracker
@@ -132,11 +152,20 @@ export class Controls {
     this.onExport = onExport
     this.onSuspend = onSuspend
     this.sampleFolder = sampleFolder
+    this.confirmer = new ConfirmTwice({
+      onCancel({ message }) {
+        // Take the question down, unless something else was said since.
+        if (machine.getState().message === message) {
+          machine.clearMessage()
+        }
+      },
+    })
     this.state = {
       view: initialView,
       cursor: { track: 0, step: 0 },
       parameter: 'level',
       showHelp: false,
+      helpPage: 0,
       mode: 'unknown',
       samples: [],
       unusable: new Set(),
@@ -189,15 +218,38 @@ export class Controls {
   }
 
   /**
-  Feed one key from Ink's `useInput`.
+  How many pages the help has at the window's size now. The app sets it as
+  it draws, so ↑ ↓ Page Up and Page Down know whether they turn pages.
+  */
+  private helpPages = 1
+
+  setHelpPages(pages: number): void {
+    this.helpPages = pages
+  }
+
+  /**
+  Feed one key from Ink's `useInput`. While the help is open and has more
+  than one page, ↑ ↓ Page Up and Page Down turn its pages.
   */
   handleInput(input: string, key: Key): void {
+    if (this.state.showHelp && helpOwnsKey(key, this.helpPages)) {
+      const step = helpPageStep(key)
+      if (step !== 0) {
+        this.set({
+          helpPage: turnHelpPage(this.state.helpPage, step, this.helpPages),
+        })
+      }
+
+      return
+    }
+
     this.handle(normalizeKey(input, key))
   }
 
   /**
   Export, saying so while a long one is written. Another press meanwhile
-  waits for it rather than starting a second.
+  waits for it rather than starting a second. A failed export is a problem,
+  which stays until Esc or the next export that works.
   */
   private export(): void {
     const { machine, onExport } = this
@@ -206,28 +258,50 @@ export class Controls {
     }
 
     if (this.exporting) {
-      machine.showMessage('Still exporting…', 3)
+      machine.showMessage('Still exporting…')
       return
     }
 
     const result = onExport()
-    if (typeof result === 'string') {
-      machine.showMessage(result, 6)
+    if (!(result instanceof Promise)) {
+      this.exported(result)
       return
     }
 
     this.exporting = true
-    machine.showMessage('Exporting…', 600)
+    machine.showMessage('Exporting…')
+    // A notice fades: say it again while the export goes on.
+    const still = setInterval(() => {
+      machine.showMessage('Exporting…')
+    }, 3000)
+    still.unref?.()
     void result
-      .catch((error: unknown) =>
-        error instanceof Error
-          ? `Export failed: ${error.message}`
-          : 'Export failed'
-      )
-      .then((message) => {
+      .catch((error: unknown) => ({
+        problem:
+          error instanceof Error
+            ? `Export failed: ${error.message}`
+            : 'Export failed',
+      }))
+      .then((outcome) => {
+        clearInterval(still)
         this.exporting = false
-        machine.showMessage(message, 6)
+        this.exported(outcome)
       })
+  }
+
+  /**
+  Say how an export went: a notice when it worked, a problem when it
+  didn't.
+  */
+  private exported(outcome: ExportResult): void {
+    const { machine } = this
+    machine.clearMessage()
+    if (typeof outcome === 'string') {
+      machine.resolveProblem('export')
+      machine.showMessage(outcome)
+    } else {
+      machine.showProblem(outcome.problem, 'export')
+    }
   }
 
   handle(press: KeyPress): void {
@@ -236,16 +310,14 @@ export class Controls {
       return
     }
 
-    if (
-      this.ask !== undefined &&
-      press.type !== 'release' &&
-      press.type !== 'repeat' &&
-      askKey(press) !== this.ask.key
-    ) {
-      this.cancelAsk()
-    }
+    // Every key first: any other key calls off a question.
+    this.confirmer.key(askKey(press), press.type)
 
     const track = press.ctrl || press.meta ? undefined : trackForKey(press.char)
+    if (this.state.showHelp && !this.actsBehindHelp(press, track)) {
+      return
+    }
+
     if (track !== undefined) {
       if (press.type !== 'release') {
         this.accents.set(press.char, press.shift)
@@ -281,7 +353,22 @@ export class Controls {
     this.command(press)
   }
 
+  /**
+  While the help is open, the keys behind it don't act (DECISION 5): only
+  its own (? / and Esc close it), Ctrl+Z, and the release of a pad held
+  when it opened, so no pad is left sounding.
+  */
+  private actsBehindHelp(press: KeyPress, track: number | undefined): boolean {
+    if (track !== undefined) {
+      return press.type === 'release'
+    }
+
+    const action = sharedAction(press)
+    return action === 'help' || action === 'silence' || action === 'suspend'
+  }
+
   dispose(): void {
+    this.confirmer.dispose()
     this.picker.close()
     this.tracker.dispose()
     this.listeners.clear()
@@ -302,8 +389,17 @@ export class Controls {
   }
 
   private syncMode(): void {
-    if (this.tracker.mode !== this.state.mode) {
-      this.set({ mode: this.tracker.mode })
+    if (this.tracker.mode === this.state.mode) {
+      return
+    }
+
+    this.set({ mode: this.tracker.mode })
+    // Said once, not kept in the header: the help says it as well.
+    if (this.tracker.mode === 'estimated') {
+      this.machine.messages.notice(
+        'Key releases are estimated here; see ? help',
+        { once: 'releases' }
+      )
     }
   }
 
@@ -515,7 +611,7 @@ export class Controls {
       }
 
       case 'clear': {
-        this.clear()
+        this.clear(press)
         break
       }
 
@@ -546,7 +642,7 @@ export class Controls {
       }
 
       case 'help': {
-        this.set({ showHelp: !this.state.showHelp })
+        this.set({ showHelp: !this.state.showHelp, helpPage: 0 })
         break
       }
 
@@ -554,6 +650,9 @@ export class Controls {
         if (this.state.showHelp) {
           this.set({ showHelp: false })
         } else {
+          // Hides the problems shown (the help still lists them) and
+          // silences everything.
+          machine.messages.dismiss()
           this.tracker.releaseAll()
           machine.panic()
         }
@@ -586,84 +685,79 @@ export class Controls {
 
   /**
   Backslash: clear the row on the cursor, or the whole pattern on the Pads
-  screen.
+  screen, on the second press. Backspace or U brings it back.
   */
-  private clear(): void {
+  private clear(press: KeyPress): void {
     const { machine } = this
     if (this.state.view === 'pads') {
       const slot = machine.bank.current + 1
       if (isEmpty(machine.currentPattern)) {
-        this.ask = undefined
+        this.confirmer.cancel()
         machine.showMessage(`Pattern ${slot} is empty already`)
         return
       }
 
-      this.confirm(
+      this.ask(
         'clear',
         String.raw`Press \ again to clear pattern ${slot}`,
         () => {
           machine.clearPattern()
-          machine.showMessage(`Cleared pattern ${slot} (u to undo)`)
-        }
+        },
+        press
       )
     } else {
       const { track } = this.cursor
       const { name } = PADS[track]!
       if (hitCount(machine.currentPattern, track) === 0) {
-        this.ask = undefined
+        this.confirmer.cancel()
         machine.showMessage(`${name} is empty already`)
         return
       }
 
-      this.confirm('clear', String.raw`Press \ again to clear ${name}`, () => {
-        machine.clearTrack(track)
-        machine.showMessage(`Cleared ${name} (u to undo)`)
-      })
+      this.ask(
+        'clear',
+        String.raw`Press \ again to clear the ${name} row`,
+        () => {
+          machine.clearTrack(track)
+        },
+        press
+      )
     }
   }
 
   /**
-  Do `change` if this is the second press of `key` while its question still
-  shows, else ask for it.
+  Ask `message`, or do `change` on the second press while it stands.
   */
-  private confirm(key: string, message: string, change: () => void): void {
-    const { machine } = this
-    if (
-      this.ask?.key === key &&
-      this.ask.message === message &&
-      machine.getState().message === message
-    ) {
-      this.ask = undefined
-      change()
-      return
+  private ask(
+    key: string,
+    message: string,
+    change: () => void,
+    press: KeyPress
+  ): void {
+    if (this.confirmer.ask(key, message, change, press.type) === 'asked') {
+      this.machine.showMessage(message)
     }
-
-    this.ask = { key, message }
-    machine.showMessage(message)
   }
 
   /**
   Shift+K clears the song on its second press, as \ does a pattern.
   */
-  private clearSong(): void {
+  private clearSong(press: KeyPress): void {
     const { machine } = this
     if (machine.bank.song.length === 0) {
-      this.ask = undefined
+      this.confirmer.cancel()
       machine.clearSong()
       return
     }
 
-    this.confirm('clearSong', 'Press Shift+K again to clear the song', () => {
-      machine.clearSong()
-    })
-  }
-
-  private cancelAsk(): void {
-    if (this.machine.getState().message === this.ask?.message) {
-      this.machine.clearMessage()
-    }
-
-    this.ask = undefined
+    this.ask(
+      'clearSong',
+      'Press Shift+K again to clear the song',
+      () => {
+        machine.clearSong()
+      },
+      press
+    )
   }
 
   private namedCommand(press: KeyPress): void {
@@ -752,14 +846,28 @@ export class Controls {
   private undoHit(): void {
     const { machine } = this
     const taken = machine.undoHit()
-    if (taken.result === 'undone') {
-      machine.showMessage(`Took back a ${PADS[taken.track]!.name} hit`)
-    } else if (taken.result === 'off') {
-      machine.undo()
-    } else {
-      machine.showMessage(
-        'No recorded hits to take back (U undoes the last change)'
-      )
+    switch (taken.result) {
+      case 'undone': {
+        machine.showMessage(`Took back a ${PADS[taken.track]!.name} hit`)
+        break
+      }
+
+      case 'off': {
+        machine.undo()
+        break
+      }
+
+      case 'nothing': {
+        machine.showMessage(
+          'No recorded hits to take back (U undoes the last change)'
+        )
+        break
+      }
+
+      // The machine said what came back.
+      case 'uncleared': {
+        break
+      }
     }
   }
 
@@ -770,12 +878,26 @@ export class Controls {
   private bringBackHit(): void {
     const { machine } = this
     const brought = machine.bringBackHit()
-    if (brought.result === 'brought') {
-      machine.showMessage(`Brought back a ${PADS[brought.track]!.name} hit`)
-    } else if (brought.result === 'off') {
-      machine.redo()
-    } else {
-      machine.showMessage('Nothing to bring back')
+    switch (brought.result) {
+      case 'brought': {
+        machine.showMessage(`Brought back a ${PADS[brought.track]!.name} hit`)
+        break
+      }
+
+      case 'off': {
+        machine.redo()
+        break
+      }
+
+      case 'nothing': {
+        machine.showMessage('Nothing to bring back')
+        break
+      }
+
+      // The machine said what it cleared again.
+      case 'cleared': {
+        break
+      }
     }
   }
 
@@ -793,10 +915,16 @@ export class Controls {
       return
     }
 
+    // The step keys act on the cursor, which the Pads screen doesn't draw:
+    // they go to the Steps screen first, and act there (DECISION 13).
+    if (this.state.view === 'pads' && STEP_KEYS.has(char)) {
+      this.set({ view: 'steps' })
+    }
+
     const { view } = this.state
     const { cursor } = this
     const askToClearSong = (): void => {
-      this.clearSong()
+      this.clearSong(press)
     }
 
     const actions: Record<string, () => void> = {
@@ -856,14 +984,8 @@ export class Controls {
       },
       '\\'() {
         // Shift+\ (|) ends the row on the cursor; plain \ clears.
-        if (!press.shift) {
-          return
-        }
-
-        if (view === 'steps') {
+        if (view === 'steps' && press.shift) {
           machine.setRowEnd(cursor.track, cursor.step)
-        } else {
-          machine.showMessage('| ends a row on the Steps screen')
         }
       },
       '['() {

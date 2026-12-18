@@ -8,7 +8,7 @@ import test from 'ava'
 import { commandProblem } from '@gfargo/tsoundkit/players'
 import { latencyProblem } from '@gfargo/tsoundkit/settings'
 import { undoBudgetProblem } from '@gfargo/tsoundkit/undo'
-import { createBank, defaultBankPath, saveBank } from '../bank.js'
+import { createBank, defaultBankPath } from '../bank.js'
 import { countInReason, flagProblem } from '../options.js'
 import { isEmpty } from '../sequencer/pattern.js'
 import {
@@ -223,46 +223,37 @@ test('length sets the empty pattern of a new bank, and only that', (t) => {
   )
 })
 
-test('length only changes a bank that is new', (t) => {
+test('exporting an empty pattern is refused, not written as silence', (t) => {
   const bin = path.join(
     path.dirname(fileURLToPath(import.meta.url)),
     '..',
     'bin.js'
   )
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-length-'))
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-empty-'))
   t.teardown(() => {
     fs.rmSync(folder, { recursive: true, force: true })
   })
-  const existing = path.join(folder, 'existing.json')
-  saveBank(existing, createBank())
-  // The size of a WAV of the empty pattern, slot 8, which grows with its
-  // length.
-  const exported = (bank: string, settings?: string) => {
-    const home = fs.mkdtempSync(path.join(folder, 'home-'))
-    if (settings !== undefined) {
-      fs.mkdirSync(path.join(home, 'tdrums'))
-      fs.writeFileSync(path.join(home, 'tdrums', 'settings.json'), settings)
+  const file = path.join(folder, 'out.wav')
+  const result = spawnSync(
+    process.execPath,
+    [
+      bin,
+      'export',
+      file,
+      '--pattern',
+      '8',
+      '--bank',
+      path.join(folder, 'bank.json'),
+    ],
+    {
+      encoding: 'utf8',
+      // eslint-disable-next-line @typescript-eslint/naming-convention
+      env: { ...process.env, XDG_CONFIG_HOME: folder },
     }
-
-    const file = path.join(home, 'out.wav')
-    const result = spawnSync(
-      process.execPath,
-      [bin, 'export', file, '--pattern', '8', '--bank', bank],
-      {
-        encoding: 'utf8',
-        // eslint-disable-next-line @typescript-eslint/naming-convention
-        env: { ...process.env, XDG_CONFIG_HOME: home },
-      }
-    )
-    t.is(result.status, 0, result.stderr)
-    t.is(result.stderr, '')
-    return fs.statSync(file).size
-  }
-
-  const length = JSON.stringify({ length: 32 })
-  const usual = exported(path.join(folder, 'plain.json'))
-  t.true(exported(path.join(folder, 'new.json'), length) > usual)
-  t.is(exported(existing, length), usual)
+  )
+  t.is(result.status, 1)
+  t.is(result.stderr.trim(), "Pattern 8 is empty: there's nothing to export.")
+  t.false(fs.existsSync(file))
 })
 
 test('a length that is not one of the pattern lengths is skipped', (t) => {

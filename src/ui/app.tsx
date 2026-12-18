@@ -1,13 +1,20 @@
 import { useApp, useInput, useWindowSize } from 'ink'
-import React, {
-  useEffect,
-  useMemo,
-  useState,
-  useSyncExternalStore,
-} from 'react'
+import React, { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { splitKeys } from '@gfargo/tsoundkit/keys'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
-import { Box, Text } from '@gfargo/tsoundkit/ink'
+import {
+  Box,
+  helpFooterText,
+  MessageLine,
+  Text,
+  useFxState,
+} from '@gfargo/tsoundkit/ink'
+import type { ShownMessage } from '@gfargo/tsoundkit/messages'
+import {
+  isTooSmall,
+  TooSmallScreen,
+  tooSmallAllows,
+} from '@gfargo/tsoundkit/too-small'
 import { sampleChoices } from '../drums/pad-samples.js'
 import { PADS, padKeyRows } from '../drums/pads.js'
 import type { DrumMachine, MachineState } from '../machine.js'
@@ -18,7 +25,7 @@ import {
   STEPS_PER_BEAT,
   type Pattern,
 } from '../sequencer/pattern.js'
-import { Controls, VIEWS, type View } from './controls.js'
+import { Controls, VIEWS, type ExportResult, type View } from './controls.js'
 import Grid, { gridWidth, PageStrip, pageText } from './grid.js'
 import Header from './header.js'
 import Help, { helpLayout } from './help.js'
@@ -28,6 +35,11 @@ import Sounds, { NUMBERS_WIDTH, SOUNDS_WIDTH } from './sounds.js'
 import { ink } from './theme.js'
 
 export type { View } from './controls.js'
+
+/**
+What the header needs from the send to tFx: tSoundKit's FxSend.
+*/
+export type FxStateSource = Parameters<typeof useFxState>[0]
 
 const VIEW_LABEL: Record<View, string> = {
   pads: 'Pads',
@@ -40,6 +52,7 @@ The smallest window the layout fits in.
 */
 export const MIN_COLUMNS = 44
 export const MIN_ROWS = 18
+const MINIMUM = { columns: MIN_COLUMNS, rows: MIN_ROWS }
 
 export type AppProps = {
   readonly machine: DrumMachine
@@ -50,12 +63,11 @@ export type AppProps = {
   Write the current pattern to WAV and MIDI files; returns a message, at
   once or when the files are written.
   */
-  readonly onExport?: () => string | Promise<string>
-  readonly notice?: string
+  readonly onExport?: () => ExportResult | Promise<ExportResult>
   /**
-  How long the start-up notice stays, in seconds. Any key clears it sooner.
+  The send to tFx, for the header's "→ tFx" while it's linked.
   */
-  readonly noticeSeconds?: number
+  readonly fx?: FxStateSource
   /**
   Where pads' samples are picked from. Defaults to the working folder.
   */
@@ -73,8 +85,7 @@ export default function App({
   outputKind,
   initialView = 'pads',
   onExport,
-  notice,
-  noticeSeconds = 10,
+  fx,
   sampleFolder,
   slicesFolder,
 }: AppProps) {
@@ -102,9 +113,19 @@ export default function App({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [machine]
   )
-  const { view, cursor, parameter, showHelp, mode, samples, unusable, sets } =
-    useSyncExternalStore(controls.subscribe, controls.getState)
+  const {
+    view,
+    cursor,
+    parameter,
+    showHelp,
+    helpPage,
+    mode,
+    samples,
+    unusable,
+    sets,
+  } = useSyncExternalStore(controls.subscribe, controls.getState)
   const { columns, rows } = useWindowSize()
+  const fxState = useFxState(fx)
 
   useEffect(
     () => () => {
@@ -113,47 +134,51 @@ export default function App({
     [controls]
   )
 
-  // The start-up notice (which player, what went wrong) is for the first
-  // moments only: it goes after a while or at the first key.
-  const [showNotice, setShowNotice] = useState(notice !== undefined)
-  useEffect(() => {
-    if (!showNotice) {
-      return
-    }
-
-    const timer = setTimeout(() => {
-      setShowNotice(false)
-    }, noticeSeconds * 1000)
-    return () => {
-      clearTimeout(timer)
-    }
-  }, [showNotice, noticeSeconds])
-
+  const width = columns > 0 ? columns : 80
+  const height = rows > 0 ? rows : 24
+  const tooSmall = isTooSmall({ columns, rows }, MINIMUM)
   useInput((input, key) => {
-    setShowNotice(false)
     for (const [character, characterKey] of splitKeys(input, key)) {
+      // Only quitting, suspending, Esc and releases act on a screen too
+      // small to show what the rest would do.
+      if (tooSmall && !tooSmallAllows(character, characterKey)) {
+        continue
+      }
+
       controls.handleInput(character, characterKey)
     }
   })
 
-  const width = columns > 0 ? columns : 80
-  const height = rows > 0 ? rows : 24
-  if (width < MIN_COLUMNS || height < MIN_ROWS) {
+  // Inside the padding on each side.
+  const inner = width - 2
+  const help = {
+    width: inner,
+    height: height - 3,
+    mode,
+    syncText: state.sync,
+    // Problems still standing, shown or dismissed, can be read again here.
+    problems: machine.messages.recall(),
+  }
+  const helpPages = helpLayout(help).pages.length
+  // The keys that turn the help's pages need to know how many there are.
+  useEffect(() => {
+    controls.setHelpPages(helpPages)
+  }, [controls, helpPages])
+
+  if (tooSmall) {
     return (
-      <Box flexDirection="column">
-        <Text bold>tDrums needs a bigger window</Text>
-        <Text>
-          It's {width}×{height}; make it at least {MIN_COLUMNS}×{MIN_ROWS}.
-        </Text>
-        <Text dimColor>The beat keeps playing. Ctrl+C quits.</Text>
-      </Box>
+      <TooSmallScreen
+        app="tDrums"
+        columns={width}
+        rows={height}
+        minimum={MINIMUM}
+        keepsGoing={state.playing ? 'The beat keeps playing.' : undefined}
+      />
     )
   }
 
   const { bank } = state
   const pattern = bank.patterns[bank.current]!
-  // Inside the padding on each side.
-  const inner = width - 2
   const stepsPerPage = gridWidth(32, false) <= inner ? 32 : 16
   const narrowGrid = gridWidth(stepsPerPage, false) > inner
   const cursorStep = Math.min(cursor.step, pattern.length - 1)
@@ -183,11 +208,12 @@ export default function App({
       : undefined
 
   const playerName = state.outputName ?? outputName
-  let soundText = `sound: ${playerName}`
-  if (outputKind === 'silent') {
-    soundText = 'sound: off (see --help)'
-  } else if (outputKind === 'file') {
-    soundText = `sound: ${playerName} (loose timing)`
+  // Only a problem with the sound shows in the header.
+  const sound = {
+    player: playerName,
+    off: outputKind === 'silent',
+    noPlayer: playerName === 'stopped',
+    looseTiming: outputKind === 'file',
   }
 
   let main: React.ReactNode
@@ -250,7 +276,6 @@ export default function App({
           selected={cursor.track}
           parameter={parameter}
           active={state.active}
-          kitName={state.kitName}
           missing={state.missingSamples}
           choices={sampleChoices(
             samples,
@@ -269,17 +294,10 @@ export default function App({
 
   const song = songStrip(state, compact ? inner - VIEWS_WIDTH - 3 : inner)
 
-  const message = state.message ?? (showNotice ? notice : undefined)
-  const help = {
-    width: inner,
-    height: height - 3,
-    mode,
-    syncText: state.sync,
-  }
   const footer = footerText({
     keys: sets ? (sets.sets.length > 0 ? 'sets' : 'noSets') : view,
     inner,
-    helpPages: showHelp ? helpLayout(help).pages.length : undefined,
+    helpPages: showHelp ? helpPages : undefined,
   })
 
   return (
@@ -288,14 +306,16 @@ export default function App({
       <Box flexShrink={0}>
         <Header
           state={state}
-          estimated={mode === 'estimated'}
-          soundText={soundText}
+          sound={sound}
+          fx={fxState}
+          notSaved={state.notSaved}
           width={inner}
         />
       </Box>
       {showHelp ? (
         <Box flexDirection="column" flexGrow={1} overflow="hidden">
-          <Help {...help} />
+          {/* The window may have shrunk since the page was turned. */}
+          <Help {...help} page={Math.min(helpPage, helpPages - 1)} />
         </Box>
       ) : (
         <>
@@ -335,9 +355,10 @@ export default function App({
         </>
       )}
       <Box flexDirection="column" flexShrink={0}>
-        <MessageLine
-          message={message}
+        <StatusLine
+          message={state.shownMessage}
           sync={showHelp ? undefined : state.sync}
+          width={inner}
         />
         <Text dimColor wrap="truncate-end">
           {footer}
@@ -348,21 +369,20 @@ export default function App({
 }
 
 /**
-The latest message, or else how sync stands (help shows that itself).
+The latest message (a problem marked "!" in the error colour, or a notice),
+or else how sync stands (the help shows that itself).
 */
-function MessageLine({
+function StatusLine({
   message,
   sync = ' ',
+  width,
 }: {
-  readonly message: string | undefined
+  readonly message: ShownMessage | undefined
   readonly sync: string | undefined
+  readonly width: number
 }) {
   if (message !== undefined) {
-    return (
-      <Text wrap="truncate-end" color={ink('yellow')}>
-        {message}
-      </Text>
-    )
+    return <MessageLine message={message} width={width} />
   }
 
   return (
@@ -379,15 +399,15 @@ with sets in it or none yet.
 type FooterKeys = View | 'sets' | 'noSets'
 
 const FOOTER: Record<FooterKeys, string> = {
-  pads: 'QWER ASDF ZXCV pads  Space play  Enter rec  Tab view  ? help',
-  steps: '↑↓←→ move  . step  , accent  M mute  Tab view  ? help',
-  sounds: '↑↓ pad  ←→ setting  , . change  M mute  ` sets  Tab view  ? help',
+  pads: 'QWER ASDF ZXCV pads  Space play  Enter rec  Tab screen  ? help',
+  steps: '↑↓←→ move  . step  , accent  M mute  Tab screen  ? help',
+  sounds: '↑↓ pad  ←→ setting  , . change  M mute  ` sets  Tab screen  ? help',
   sets: '↑↓ pick and hear a set  Enter load it  Esc cancel  QWER ASDF ZXCV pads',
   noSets: 'Esc cancel  QWER ASDF ZXCV pads',
 }
 
 const NARROW_FOOTER: Record<FooterKeys, string> = {
-  pads: 'Space play  Enter rec  Tab view  ? help',
+  pads: 'Space play  Enter rec  Tab screen  ? help',
   steps: '. step  , accent  M mute  Tab  ? help',
   sounds: '←→ setting  , . change  ` sets  ? help',
   sets: '↑↓ hear  Enter load  Esc cancel',
@@ -410,9 +430,7 @@ export const footerText = ({
   readonly helpPages: number | undefined
 }): string => {
   if (helpPages !== undefined) {
-    return helpPages > 1
-      ? 'PgUp PgDn turn pages  ? or Esc closes help'
-      : '? or Esc closes help'
+    return helpFooterText(helpPages)
   }
 
   // The pad keys as they are now, which a padKeys setting can move.
