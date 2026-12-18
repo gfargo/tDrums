@@ -430,7 +430,7 @@ export const footerText = ({
   readonly helpPages: number | undefined
 }): string => {
   if (helpPages !== undefined) {
-    return helpFooterText(helpPages)
+    return helpFooterText(helpPages, inner)
   }
 
   // The pad keys as they are now, which a padKeys setting can move.
