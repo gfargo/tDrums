@@ -113,6 +113,7 @@ export class Controls {
   private readonly machine: DrumMachine
   private readonly onExport: (() => string | Promise<string>) | undefined
   private exporting = false
+  private saidEstimated = false
   /**
   A change that waits for its key to be pressed again (\ to clear, Shift+K
   to clear the song): `key` names the press it waits for, `message` is the
@@ -348,9 +349,20 @@ export class Controls {
   }
 
   private syncMode(): void {
-    if (this.tracker.mode !== this.state.mode) {
-      this.set({ mode: this.tracker.mode })
+    if (this.tracker.mode === this.state.mode) {
+      return
     }
+
+    this.set({ mode: this.tracker.mode })
+    // Said once, not kept in the header: the help says it as well.
+    if (this.tracker.mode !== 'estimated' || this.saidEstimated) {
+      return
+    }
+
+    this.saidEstimated = true
+    this.machine.showMessage(
+      'Key releases are estimated in this terminal; ? help says more'
+    )
   }
 
   private moveCursor(tracks: number, steps: number): void {

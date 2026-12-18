@@ -169,10 +169,7 @@ What the header says about playing, in a window `width` columns wide.
 */
 const playLabel = (machine: DrumMachine, width = 200) => {
   const parts = fitParts(
-    headerParts(machine.getState(), {
-      estimated: false,
-      soundText: 'sound: test',
-    }),
+    headerParts(machine.getState(), { sound: { player: 'test' } }),
     width
   )
   return showWait(parts, width)[1]!.text
@@ -284,10 +281,7 @@ test('the countdown takes the room the header has', (t) => {
   const { machine, time } = setup()
   time.advance(1)
   machine.play()
-  const parts = headerParts(machine.getState(), {
-    estimated: false,
-    soundText: 'sound: test',
-  })
+  const parts = headerParts(machine.getState(), { sound: { player: 'test' } })
   // Just wide enough for every part as it is when playing.
   const exact =
     parts.reduce((total, part) => total + [...part.text].length, 0) +

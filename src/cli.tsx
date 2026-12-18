@@ -17,7 +17,8 @@ import { slicesDirectory } from '@gfargo/tsoundkit/slices'
 import { joinSync } from '@gfargo/tsoundkit/sync'
 import meow from 'meow'
 import React from 'react'
-import { openOutput } from './audio/output.js'
+import { detectTheme } from '@gfargo/tsoundkit/theme'
+import { openOutput, StreamOutput } from './audio/output.js'
 import { Calibration } from './calibrate.js'
 import {
   bankSaver,
@@ -68,7 +69,6 @@ import {
 import { SYNC_APP, type BeatLink } from './sync.js'
 import Calibrate from './ui/calibrate.js'
 import App from './ui/app.js'
-import { detectTheme } from '@gfargo/tsoundkit/theme'
 import { setTheme, type ThemeSetting } from './ui/theme.js'
 import { HELP_SECTIONS } from './ui/help.js'
 
@@ -662,6 +662,7 @@ const app = render(
     outputKind={output.kind}
     initialView={initialView}
     notice={notices.length > 0 ? notices.join('\n') : undefined}
+    fx={output instanceof StreamOutput ? output.send : undefined}
     sampleFolder={process.cwd()}
     onExport={onExport}
   />,

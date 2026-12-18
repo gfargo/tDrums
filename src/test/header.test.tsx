@@ -43,45 +43,64 @@ const headerLine = (frame = '') => frame.split('\n', 1)[0]!.trim()
 
 const texts = (parts: readonly HeaderPart[]) => parts.map((part) => part.text)
 
-test('the header keeps every part when there is room', (t) => {
+const sound = { player: 'pacat' }
+
+test('the header shows only what is unusual', (t) => {
   const { machine } = makeMachine()
-  const parts = headerParts(machine.getState(), {
-    estimated: true,
-    soundText: 'sound: pacat',
-  })
-  t.deepEqual(texts(fitParts(parts, 200)), [
+  const shown = () => {
+    const parts = headerParts(machine.getState(), { sound })
+    return texts(fitParts(parts, 200))
+  }
+
+  // A working player, a swing of 50% and no tFx: none of them show.
+  t.deepEqual(shown(), ['tDrums', '■ stopped', '100 BPM', 'kit Circuit'])
+  machine.cycleSwing()
+  t.deepEqual(shown(), [
     'tDrums',
     '■ stopped',
     '100 BPM',
-    'swing 50%',
+    'swing 54%',
     'kit Circuit',
-    'releases estimated',
-    'sound: pacat',
   ])
 })
 
-test('a narrow header leaves parts out whole, the sound player first', (t) => {
+test('sound problems and a failed save are never left out', (t) => {
+  const { machine } = makeMachine()
+  for (const [state, expected] of [
+    [{ off: true }, 'sound: off'],
+    [{ player: 'stopped', noPlayer: true }, 'sound: no player'],
+    [{ player: 'afplay', looseTiming: true }, 'sound: afplay (loose timing)'],
+  ] as const) {
+    const text: string = expected
+    const parts = headerParts(machine.getState(), { sound: state })
+    t.true(texts(fitParts(parts, 200)).includes(text), text)
+    // The kit goes first; the problem stays, in its short form at the last.
+    t.false(texts(fitParts(parts, 40)).includes('kit Circuit'), text)
+    t.true(
+      fitParts(parts, 30).some((part) => part.problem === true),
+      text
+    )
+  }
+
+  const unsaved = headerParts(machine.getState(), { sound, notSaved: true })
+  t.true(texts(fitParts(unsaved, 30)).some((text) => text.includes('saved')))
+})
+
+test('the link to tFx shows while linked, and goes first', (t) => {
   const { machine } = makeMachine()
   const parts = headerParts(machine.getState(), {
-    estimated: true,
-    soundText: 'sound: pacat',
+    sound,
+    fx: { type: 'state', strip: 'tdrums', look: 'Dub', delay: 0 },
   })
-  t.deepEqual(texts(fitParts(parts, 78)), [
-    'tDrums',
-    '■ stopped',
-    '100 BPM',
-    'swing 50%',
-    'kit Circuit',
-    'releases estimated',
-  ])
-  // Then the even swing, then the key-release note.
-  t.deepEqual(texts(fitParts(parts, 58)), [
+  t.true(texts(fitParts(parts, 200)).includes('→ tFx Dub'))
+  t.deepEqual(texts(fitParts(parts, 46)), [
     'tDrums',
     '■ stopped',
     '100 BPM',
     'kit Circuit',
+    '→ tFx',
   ])
-  t.deepEqual(texts(fitParts(parts, 30)), ['tDrums', '■ stopped', '100 BPM'])
+  t.false(texts(fitParts(parts, 45)).some((text) => text.includes('tFx')))
 })
 
 test('what is on outlasts the kit, and the play state shortens last', (t) => {
@@ -90,10 +109,7 @@ test('what is on outlasts the kit, and the play state shortens last', (t) => {
   machine.toggleSong()
   machine.toggleMetronome()
   machine.toggleRecord()
-  const parts = headerParts(machine.getState(), {
-    estimated: false,
-    soundText: 'sound: pacat',
-  })
+  const parts = headerParts(machine.getState(), { sound })
   t.deepEqual(texts(fitParts(parts, 60)), [
     'tDrums',
     '▶ playing',

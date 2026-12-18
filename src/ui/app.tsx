@@ -7,7 +7,7 @@ import React, {
 } from 'react'
 import { splitKeys } from '@gfargo/tsoundkit/keys'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
-import { Box, helpFooterText, Text } from '@gfargo/tsoundkit/ink'
+import { Box, helpFooterText, Text, useFxState } from '@gfargo/tsoundkit/ink'
 import {
   isTooSmall,
   TooSmallScreen,
@@ -34,6 +34,11 @@ import { ink } from './theme.js'
 
 export type { View } from './controls.js'
 
+/**
+What the header needs from the send to tFx: tSoundKit's FxSend.
+*/
+export type FxStateSource = Parameters<typeof useFxState>[0]
+
 const VIEW_LABEL: Record<View, string> = {
   pads: 'Pads',
   steps: 'Steps',
@@ -59,6 +64,10 @@ export type AppProps = {
   readonly onExport?: () => string | Promise<string>
   readonly notice?: string
   /**
+  The send to tFx, for the header's "→ tFx" while it's linked.
+  */
+  readonly fx?: FxStateSource
+  /**
   How long the start-up notice stays, in seconds. Any key clears it sooner.
   */
   readonly noticeSeconds?: number
@@ -80,6 +89,7 @@ export default function App({
   initialView = 'pads',
   onExport,
   notice,
+  fx,
   noticeSeconds = 10,
   sampleFolder,
   slicesFolder,
@@ -120,6 +130,7 @@ export default function App({
     sets,
   } = useSyncExternalStore(controls.subscribe, controls.getState)
   const { columns, rows } = useWindowSize()
+  const fxState = useFxState(fx)
 
   useEffect(
     () => () => {
@@ -217,11 +228,12 @@ export default function App({
       : undefined
 
   const playerName = state.outputName ?? outputName
-  let soundText = `sound: ${playerName}`
-  if (outputKind === 'silent') {
-    soundText = 'sound: off (see --help)'
-  } else if (outputKind === 'file') {
-    soundText = `sound: ${playerName} (loose timing)`
+  // Only a problem with the sound shows in the header.
+  const sound = {
+    player: playerName,
+    off: outputKind === 'silent',
+    noPlayer: playerName === 'stopped',
+    looseTiming: outputKind === 'file',
   }
 
   let main: React.ReactNode
@@ -314,12 +326,7 @@ export default function App({
     <Box flexDirection="column" paddingX={1} height={height}>
       {/* Only the main area may shrink; a shrunk line would draw over the next. */}
       <Box flexShrink={0}>
-        <Header
-          state={state}
-          estimated={mode === 'estimated'}
-          soundText={soundText}
-          width={inner}
-        />
+        <Header state={state} sound={sound} fx={fxState} width={inner} />
       </Box>
       {showHelp ? (
         <Box flexDirection="column" flexGrow={1} overflow="hidden">

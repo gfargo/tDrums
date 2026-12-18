@@ -126,7 +126,9 @@ test('legacy terminals still play pads', async (t) => {
   stdin.write('x')
   await delay(20)
   t.deepEqual(output.ids(), ['snare'])
-  t.true(lastFrame()?.includes('releases estimated'))
+  // Said once, as a notice, not kept in the header.
+  t.true(lastFrame()?.includes('Key releases are estimated in this terminal'))
+  t.false(lastFrame()?.split('\n', 1)[0]!.includes('estimated'))
   unmount()
 })
 
@@ -478,7 +480,7 @@ test('the start-up notice goes at the first key or after a while', async (t) => 
 
   const second = render(
     <App
-      machine={machine}
+      machine={makeMachine().machine}
       outputName="test"
       outputKind="silent"
       notice="Sound: pacat failed"

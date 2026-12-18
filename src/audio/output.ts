@@ -108,7 +108,7 @@ export class StreamOutput implements AudioOutput {
     /**
     The send to tFx the stream plays through, closed with the stream.
     */
-    private readonly send?: FxSend,
+    readonly send?: FxSend,
     /**
     `silent` for a stream with no player: it keeps time and still feeds tFx.
     */

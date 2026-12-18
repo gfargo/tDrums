@@ -1,6 +1,5 @@
-import type { PadFamily } from '../drums/pads.js'
-
 import { ink, paper } from '@gfargo/tsoundkit/theme'
+import type { PadFamily } from '../drums/pads.js'
 
 /**
 The colours come from tSoundKit's shared theme, so every app draws a light
