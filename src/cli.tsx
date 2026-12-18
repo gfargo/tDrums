@@ -98,6 +98,7 @@ const cli = meow(
                      with --sync in another terminal
     --calibrate      Measure the output latency first: tap along to a few
                      bars of clicks, and the result is saved as the latency
+    --no-fx          Don't send to tFx (sends only while tFx is running)
     --loops          With export: how many times to play the pattern or song,
                      1-${MAX_LOOPS} (default 1)
     --song           With export: write the song instead of the current pattern
@@ -500,6 +501,7 @@ const [{ output, problems }, link] = await Promise.all([
     streamCommand: options.stream,
     fileCommand: options.player,
     latency: options.latency,
+    fx: cli.flags.fx,
   }),
   joinOthers(),
   // The start kit is made on the worker while the output settles.

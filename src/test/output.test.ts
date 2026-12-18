@@ -11,6 +11,7 @@ import {
   openOutput,
   removeStaleWavFolders,
   SilentOutput,
+  type StreamOutput,
 } from '../audio/output.js'
 import { FakeTime } from './helpers.js'
 
@@ -161,6 +162,14 @@ test('a stream player that keeps running is used', async (t) => {
   t.is(output.name, 'sleep')
   t.deepEqual(problems, [])
   output.close()
+})
+
+test('a stream sent to tFx plays and closes the same, with tFx not running', async (t) => {
+  const { output } = await openOutput({ streamCommand: 'sleep 5', fx: true })
+  t.is(output.kind, 'stream')
+  t.is(output.name, 'sleep')
+  output.close()
+  t.true((output as StreamOutput).closed)
 })
 
 test('a missing player falls back to no sound', async (t) => {

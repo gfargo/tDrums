@@ -197,6 +197,7 @@ Sets are kept in `~/.config/tsoundkit/slices` on Linux, `~/Library/Application S
 --undo           Recorded hits Backspace can take back, 0-1000 (default 50)
 --sync           Play in time with tPiano, tDrums, tBand or tBass running with --sync in another terminal
 --calibrate      Measure the output latency first, by tapping along to a click, and save it
+--no-fx          Don't send to tFx (sends only while tFx is running)
 --loops          With export: how many times to play the pattern or song, 1-256 (default 1)
 --song           With export: write the song instead of the current pattern
 --force          With export: replace the file if it already exists
@@ -277,6 +278,17 @@ tpiano --sync     # in another
 The first app you start leads and the others follow its tempo. Pressing `Space` waits for the next bar of the shared beat, so your pattern (and any count-in before a recording) starts on a bar line with the others. Until then the header counts down the beats, such as "starts on the next bar, in 3 beats" (shorter in a narrow window), where it would say "▶ playing". A tempo change in any app, from `-`, `=` or tap tempo, reaches all of them, and tDrums keeps every bar on the shared beat while it plays. When the leading app quits, another takes over at the same tempo.
 
 The line at the bottom shows how it stands, such as `Sync: leading (tdrums, tpiano)` or `Sync: following tband`, whenever there's no other message. If tDrums can't reach the other apps, it says so and plays on its own. The apps link on the same computer, for the same user.
+
+### Playing through tFx
+
+[tFx](https://github.com/gfargo/tFx) is one reverb and echo for all the apps. Run it in another terminal and tDrums' sound goes through it:
+
+```bash
+npx @gfargo/tfx   # in one terminal
+tdrums            # in another
+```
+
+tDrums sends tFx a copy of what it plays while tFx is running, and your beat comes back with the reverb and echo on it. When tFx isn't running nothing changes: tDrums plays as it always did and looks for tFx again every couple of seconds. `--no-fx` turns sending off.
 
 ## Key releases and your terminal
 

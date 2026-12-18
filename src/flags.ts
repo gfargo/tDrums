@@ -24,6 +24,7 @@ export const FLAGS = {
   loopReady: { type: 'boolean' },
   sync: { type: 'boolean', default: false },
   calibrate: { type: 'boolean', default: false },
+  fx: { type: 'boolean', default: true },
 } as const
 
 /**

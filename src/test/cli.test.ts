@@ -110,6 +110,17 @@ test('--help names every app --sync plays with, tBass too', (t) => {
   }
 })
 
+test('--help names --no-fx and says tFx must be running', (t) => {
+  const help = spawnSync(process.execPath, [bin, '--help'], {
+    encoding: 'utf8',
+  })
+  t.is(help.status, 0)
+  t.regex(
+    help.stdout,
+    /--no-fx +Don't send to tFx \(sends only while tFx is running\)/v
+  )
+})
+
 const withoutTerminal = (words: string[]) =>
   launchProblem({
     ...LAUNCH,
@@ -125,6 +136,8 @@ test('yes/no flags before export never take it as their value', (t) => {
     ['--calibrate', 'export'],
     ['--force', 'export'],
     ['--no-sync', 'export'],
+    ['--no-fx', 'export'],
+    ['--fx', 'export'],
     ['--no-force', 'export', 'beat.wav'],
     ['--song', 'true', 'export'],
     ['--kit', 'Circuit', '--song', 'export'],

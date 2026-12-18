@@ -23,6 +23,7 @@ import {
   type Clock,
   type Timers,
 } from '@gfargo/tsoundkit/stream'
+import { FxSend } from '@gfargo/tsoundkit/fx-link'
 import { encodeWav } from '@gfargo/tsoundkit/wav'
 import { CHANNELS, Mixer, type PlayOptions } from './mixer.js'
 
@@ -104,7 +105,11 @@ export class StreamOutput implements AudioOutput {
     /**
     The stream's lead, in seconds.
     */
-    readonly lead: number = LEAD
+    readonly lead: number = LEAD,
+    /**
+    The send to tFx the stream plays through, closed with the stream.
+    */
+    private readonly send?: FxSend
   ) {}
 
   get name(): string {
@@ -187,6 +192,7 @@ export class StreamOutput implements AudioOutput {
   */
   close(): void {
     this.stream.close()
+    this.send?.close()
   }
 
   /**
@@ -544,6 +550,10 @@ export type OpenOutputOptions = {
   Override the estimated output latency, in seconds.
   */
   latency?: number
+  /**
+  Also send the sound to tFx while it's running (the live output only).
+  */
+  fx?: boolean
   platform?: NodeJS.Platform
 }
 
@@ -590,7 +600,11 @@ export const openOutput = async (
     )
   }
 
-  const opened = await openStreamOutput(streamCandidates, options.latency)
+  const opened = await openStreamOutput(
+    streamCandidates,
+    options.latency,
+    options.fx === true
+  )
   if (custom && opened.unavailable.length > 0) {
     problems.push(`Couldn't find ${custom.command}`)
   }
@@ -649,7 +663,8 @@ going through the others if it stops later.
 */
 const openStreamOutput = async (
   players: readonly StreamPlayer[],
-  latency: number | undefined
+  latency: number | undefined,
+  fx: boolean
 ): Promise<{
   output: StreamOutput | undefined
   /**
@@ -666,12 +681,21 @@ const openStreamOutput = async (
   }
 
   const mixer = new Mixer(SAMPLE_RATE)
+  // Hands tFx a copy of the sound while it's running; the sound itself comes
+  // out untouched.
+  const send = fx
+    ? new FxSend(mixer, {
+        app: 'tdrums',
+        sampleRate: SAMPLE_RATE,
+        channels: CHANNELS,
+      })
+    : undefined
   // Switches only happen once the stream is playing, by when the output
   // exists to hear of them.
   let playerChanged: StreamOutput['playerChanged'] = () => undefined
   const opened = await openStream({
     appName: 'tDrums',
-    renderer: mixer,
+    renderer: send ?? mixer,
     sampleRate: SAMPLE_RATE,
     channels: CHANNELS,
     lead: LEAD,
@@ -685,10 +709,16 @@ const openStreamOutput = async (
   })
   const { problems, unavailable } = opened
   if (!opened.stream) {
+    send?.close()
     return { output: undefined, problems, unavailable }
   }
 
-  const output = new StreamOutput(mixer, opened.stream)
+  const { stream } = opened
+  if (send) {
+    send.heardFrame = () => stream.heardFrame()
+  }
+
+  const output = new StreamOutput(mixer, stream, LEAD, send)
   playerChanged = (name, message) => {
     output.playerChanged(name, message)
   }
