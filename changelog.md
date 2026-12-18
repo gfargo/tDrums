@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.19.0](https://github.com/gfargo/tDrums/compare/v0.18.3...v0.19.0) (2026-12-18)
+
+
+### 🌟 New Features
+
+* send to tFx while it's running ([#107](https://github.com/gfargo/tDrums/issues/107)) ([0b77043](https://github.com/gfargo/tDrums/commit/0b770430d045a6703d493a2ccfe74d01e449a174))
+
+
+### ✅ Tests
+
+* check tDrums's keys against tSoundKit's list across apps ([c0e9fc1](https://github.com/gfargo/tDrums/commit/c0e9fc1e8eef8d8df3145172277c9f730ad1218a))
+* check tDrums's keys against tSoundKit's list across apps ([0b0a06e](https://github.com/gfargo/tDrums/commit/0b0a06ed897d45eb4f0b9234220b897c0a0ddede))
+
 ## [0.18.3](https://github.com/gfargo/tDrums/compare/v0.18.2...v0.18.3) (2026-12-17)
 
 
