@@ -1,4 +1,3 @@
-import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import {
@@ -52,7 +51,7 @@ export const SETTINGS_SCHEMA = {
   clickVolume: 'number',
   flash: 'number',
   maxFps: 'number',
-  exportFolder: 'string',
+  exportFolder: ALL_SHARED_SETTINGS.exportFolder,
   loopReady: 'boolean',
   tempo: 'number',
   swing: 'number',
@@ -188,7 +187,6 @@ export const SETTING_CHECKS: SettingChecks<typeof SETTINGS_SCHEMA> = {
       ? undefined
       : `must be a number of seconds from ${MIN_FLASH_SECONDS} to ${MAX_FLASH_SECONDS}`,
   maxFps: rangeCheck(MIN_FPS, MAX_FPS, { wholeNumber: true }),
-  exportFolder: folderReason,
   tempo: tempoReason,
   swing: rangeCheck(50, 75),
   kit: kitReason,
@@ -199,11 +197,6 @@ export const SETTING_CHECKS: SettingChecks<typeof SETTINGS_SCHEMA> = {
 }
 
 /**
-The settings that name a folder, read the same way as `samples`.
-*/
-const FOLDER_SETTINGS = ['samples', 'exportFolder'] as const
-
-/**
 The setting a name that isn't one was probably meant to be, such as
 `countIn` for `count-in` or `CountIn`, or undefined.
 */
@@ -212,19 +205,6 @@ const meantSetting = (name: string): string | undefined => {
   return Object.keys(SETTINGS_SCHEMA).find(
     (setting) => setting.toLowerCase() === plain
   )
-}
-
-/**
-A folder named in the settings file, as a full path: `~` is the home
-folder, and a relative path starts from the settings file's own folder, so
-it means the same wherever tDrums is started.
-*/
-const settingFolder = (value: string, file: string): string => {
-  const fromHome =
-    value === '~' || value.startsWith('~/') || value.startsWith('~\\')
-  return fromHome
-    ? path.join(os.homedir(), value.slice(1))
-    : path.resolve(path.dirname(file), value)
 }
 
 /**
@@ -239,6 +219,7 @@ export const readSettings = (
   const { values, raw, problems } = loadSettings(file, SETTINGS_SCHEMA, {
     checks: SETTING_CHECKS,
     app: 'tDrums',
+    folders: ['samples'],
   })
   for (const name of Object.keys(raw)) {
     if (Object.hasOwn(SETTINGS_SCHEMA, name)) {
@@ -253,13 +234,7 @@ export const readSettings = (
     )
   }
 
-  const folders = Object.fromEntries(
-    FOLDER_SETTINGS.flatMap((name) => {
-      const folder = values[name]
-      return folder === undefined ? [] : [[name, settingFolder(folder, file)]]
-    })
-  )
-  return { settings: { ...values, ...folders }, problems }
+  return { settings: values, problems }
 }
 
 /**

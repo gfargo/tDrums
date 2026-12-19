@@ -5,7 +5,6 @@ import {
   encodeMidi,
   type MidiNote,
 } from '@gfargo/tsoundkit/midi'
-import { shortPath } from '@gfargo/tsoundkit/text'
 import { encodeWav, Pcm16Encoder } from '@gfargo/tsoundkit/wav'
 import type { Bank } from './bank.js'
 import { CHANNELS, Mixer } from './audio/mixer.js'
@@ -35,17 +34,6 @@ The song, `loops` times through.
 */
 export const songChain = (bank: Bank, loops = 1): Chain =>
   Array.from({ length: loops }, () => bank.song).flat()
-
-/**
-What the export key says it saved, to fit a window `columns` wide: the
-folder kept, the home folder as ~, and the middle of a long path cut, so
-the end of the message isn't where the folder goes missing.
-*/
-export const savedText = (wav: string, columns = 80, home?: string): string => {
-  // The padding, then "Saved " and " and .mid".
-  const room = Math.max(20, columns - 2 - 15)
-  return `Saved ${shortPath(wav, room, home === undefined ? {} : { home })} and .mid`
-}
 
 /**
 Why a chain can't be exported because it would be silence: every pattern
@@ -490,27 +478,4 @@ export const exportFormat = (file: string): ExportFormat | undefined => {
   }
 
   return extension === 'wav' || extension === 'mid' ? extension : undefined
-}
-
-/**
-The first of `base`, `base-2`, `base-3`, ... for which none of
-`base.<extension>` exists yet, so two exports never write over each other.
-*/
-export const freeExportBase = (
-  base: string,
-  extensions: readonly string[],
-  exists: (file: string) => boolean
-): string => {
-  const free = (candidate: string) =>
-    extensions.every((extension) => !exists(`${candidate}.${extension}`))
-  if (free(base)) {
-    return base
-  }
-
-  let count = 2
-  while (!free(`${base}-${count}`)) {
-    count++
-  }
-
-  return `${base}-${count}`
 }

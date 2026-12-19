@@ -20,7 +20,6 @@ import {
   renderChain,
   renderChainInSlices,
   repeatPattern,
-  savedText,
   songChain,
   wavLengthProblem,
 } from '../export.js'
@@ -337,17 +336,4 @@ test('an empty pattern or song is not exported as silence', (t) => {
     /song's patterns are all empty/v
   )
   t.is(emptyChainProblem(bank, [7, 0]), undefined)
-})
-
-test('the export message keeps the folder, however narrow the window', (t) => {
-  const wav =
-    '/home/sam/Music/drum exports/tdrums-pattern-1-20261218-120000.wav'
-  t.is(
-    savedText(wav, 120, '/home/sam'),
-    'Saved ~/Music/drum exports/tdrums-pattern-1-20261218-120000.wav and .mid'
-  )
-  const narrow = savedText(wav, 60, '/home/sam')
-  t.true(narrow.startsWith('Saved ~/M'), narrow)
-  t.true(narrow.endsWith('.wav and .mid'), narrow)
-  t.true(narrow.length <= 58, narrow)
 })
