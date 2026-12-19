@@ -258,7 +258,7 @@ If `XDG_CONFIG_HOME` is set, the folder is `$XDG_CONFIG_HOME/tdrums` on any plat
 | `kit`          |              | The kit a new bank starts with: `Circuit`, `Studio`, `Dusty` or `Boom`                                                                                                                |
 | `length`       |              | Steps in a new bank's empty pattern: 8, 12, 16, 24, 32, 48 or 64                                                                                                                      |
 
-Every key is optional, and a flag typed on the command line wins over the file. `tdrums --calibrate` writes `latency` for you (see [Sound](#sound)) and leaves the rest of the file as it was. tPiano and tBand read the same `output`, `stream`, `player`, `latency`, `playerBuffer` and `keys` settings from their own folders. In `samples` and `exportFolder`, `~` is your home folder, and a relative folder starts from the settings file's folder. `tempo`, `swing`, `kit` and `length` only set how a new bank starts (the first run, or a new file with `--bank`), and `length` only its empty pattern, as the starter patterns keep their own; a bank you already have remembers its own, and `--tempo` and `--kit` still win. If a value isn't right, or a key isn't one of these (a typo such as `count-in` for `countIn`), tDrums says so when it starts and uses its default for that one. A `samples` folder that can't be read, or has no matching files, is reported the same way as with `--samples`, and the kit plays.
+Every key is optional, and a flag typed on the command line wins over the file. `tdrums --calibrate` writes `latency` for you (see [Sound](#sound)) and leaves the rest of the file as it was. tPiano and tBand read the same `output`, `stream`, `player`, `latency`, `playerBuffer` and `keys` settings from their own folders. In `samples` and `exportFolder`, `~` is your home folder, and a relative folder starts from the settings file's folder (for `exportFolder` too, so it means the same wherever you start tDrums). `tempo`, `swing`, `kit` and `length` only set how a new bank starts (the first run, or a new file with `--bank`), and `length` only its empty pattern, as the starter patterns keep their own; a bank you already have remembers its own, and `--tempo` and `--kit` still win. If a value isn't right, or a key isn't one of these (a typo such as `count-in` for `countIn`), tDrums says so when it starts and uses its default for that one. A `samples` folder that can't be read, or has no matching files, is reported the same way as with `--samples`, and the kit plays.
 
 #### Moving the keys
 
@@ -272,6 +272,7 @@ The actions are `playStop`, `record`, `takeBackNote` (`Backspace`), `bringBack`,
 
 - `quit` and `suspend` stay on `Ctrl+C` and `Ctrl+Z`, and no other action can take those keys.
 - F1 to F12, Home, End, Insert, Page Up and Page Down. A terminal can't tell the first four apart, and the last two turn the help's pages.
+- `tempoDown` and `tempoUp` can't be on a key that needs `Shift`, as `Shift` with those keys changes the tempo by 5.
 - A key that another action or a pad already uses. tDrums says which, when it starts, and the action keeps its own key.
 - Actions tDrums doesn't have (`takeBackLayer`, `quantize`, `snapLoop`) and names that aren't actions.
 
@@ -291,7 +292,7 @@ Steps with a chance under 100 % are decided the same way on every export, so exp
 
 `tdrums export` with no file name writes a `.wav` named for the pattern and the time into the `exportFolder` setting's folder (made if it isn't there), or the folder you're in when the setting isn't set; a file name you type always wins, and a relative one starts from the folder you're in.
 
-Export writes `.wav` or `.mid` files only, and won't replace a file that's already there unless you add `--force`. `--loops` goes up to 256, and a WAV file can last at most 20 minutes, as it's built in memory; a longer export says so and writes nothing (a `.mid` file has no such limit). `9` inside tDrums writes both files next to where you started it (or in the `exportFolder` setting's folder), with a new name each time; the beat and the screen carry on while it does, and the message line says `Exporting…` until it's done.
+Export writes `.wav` or `.mid` files only, and won't replace a file that's already there unless you add `--force`. `--loops` goes up to 256, and a WAV file can last at most 20 minutes, as it's built in memory; a longer export says so and writes nothing (a `.mid` file has no such limit). `9` inside tDrums writes both files next to where you started it (or in the `exportFolder` setting's folder), with a new name each time; the beat and the screen carry on while it does, and the message line shows the progress (`Writing beat.wav… 40%`) until it's done. A file is written whole or not at all, so a crash never leaves half a WAV.
 
 ### Playing with tPiano, tBand and tBass
 
@@ -304,7 +305,7 @@ tpiano --sync     # in another
 
 The first app you start leads and the others follow its tempo. Pressing `Space` waits for the next bar of the shared beat, so your pattern (and any count-in before a recording) starts on a bar line with the others. Until then the header counts down the beats, such as "starts on the next bar, in 3 beats" (shorter in a narrow window), where it would say "▶ playing". A tempo change in any app, from `-`, `=` or tap tempo, reaches all of them, and tDrums keeps every bar on the shared beat while it plays. When the leading app quits, another takes over at the same tempo.
 
-The line at the bottom shows how it stands, such as `Sync: leading (tdrums, tpiano)` or `Sync: following tband`, whenever there's no other message. If tDrums can't reach the other apps, it says so and plays on its own. The apps link on the same computer, for the same user.
+The line at the bottom shows how it stands, such as `sync: leading (tpiano, tband)` or `sync: following tband` (shorter when the window is narrow, and `sync: out of time` when tDrums can't keep to the others' tempo), whenever there's no other message. If tDrums can't reach the other apps, it says so and plays on its own. The apps link on the same computer, for the same user.
 
 ### Playing through tFx
 
