@@ -301,7 +301,7 @@ const refusedText = (file: string): string => {
     app: 'tDrums',
     other: '--bank',
   })
-  const [first = text] = text.split(' tDrums started fresh')
+  const [first = text] = text.split(' tDrums started fresh', 1)
   return `${first} ${file} is left as it was.`
 }
 
