@@ -8,6 +8,7 @@ import test from 'ava'
 import { commandProblem } from '@gfargo/tsoundkit/players'
 import { latencyProblem } from '@gfargo/tsoundkit/settings'
 import { undoBudgetProblem } from '@gfargo/tsoundkit/undo'
+import { temporaryFolder } from '@gfargo/tsoundkit/testing'
 import { createBank, defaultBankPath } from '../bank.js'
 import { countInReason, flagProblem } from '../options.js'
 import { isEmpty } from '../sequencer/pattern.js'
@@ -22,7 +23,7 @@ import {
 } from '../settings.js'
 
 const withFile = (contents: string | undefined) => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-settings-'))
+  const folder = temporaryFolder('tdrums-settings-')
   const file = path.join(folder, 'settings.json')
   if (contents !== undefined) {
     fs.writeFileSync(file, contents)
@@ -229,10 +230,7 @@ test('exporting an empty pattern is refused, not written as silence', (t) => {
     '..',
     'bin.js'
   )
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-empty-'))
-  t.teardown(() => {
-    fs.rmSync(folder, { recursive: true, force: true })
-  })
+  const folder = temporaryFolder('tdrums-empty-', t)
   const file = path.join(folder, 'out.wav')
   const result = spawnSync(
     process.execPath,

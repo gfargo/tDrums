@@ -8,13 +8,14 @@ import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
 import { encodeWav } from '@gfargo/tsoundkit/wav'
+import { FakeTime, delay, temporaryFolder } from '@gfargo/tsoundkit/testing'
 import { createBank } from '../bank.js'
 import { KITS } from '../drums/kits.js'
 import { loadSampleDirectory } from '../drums/sounds.js'
 import { DrumMachine } from '../machine.js'
 import { loadStartSamples, sampleFolder } from '../settings.js'
 import App from '../ui/app.js'
-import { FakeTime, RecordingOutput } from './helpers.js'
+import { RecordingOutput } from './helpers.js'
 
 const bin = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -22,20 +23,12 @@ const bin = path.join(
   'bin.js'
 )
 
-const delay = async (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
-
 /**
 A config folder with tDrums's settings file in it, and two sample folders
 beside it whose kicks sound different.
 */
 const setUp = (t: { teardown: (callback: () => void) => void }) => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-samples-setting-'))
-  t.teardown(() => {
-    fs.rmSync(home, { recursive: true, force: true })
-  })
+  const home = temporaryFolder('tdrums-samples-setting-', t)
   const config = path.join(home, 'tdrums')
   fs.mkdirSync(config)
   const kickIn = (folder: string, level: number) => {

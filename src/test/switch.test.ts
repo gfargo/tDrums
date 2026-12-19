@@ -1,7 +1,7 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
+import { delay, temporaryFolder } from '@gfargo/tsoundkit/testing'
 import { openOutput, type AudioOutput } from '../audio/output.js'
 
 // Finding another player when one stops is tSoundKit's job, and tested there.
@@ -14,7 +14,7 @@ because the stream writes in step with the clock: on a busy machine the
 player lives longer instead of quitting before it counts as started.
 */
 const quitsOnce = (then: string) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-switch-'))
+  const directory = temporaryFolder('tdrums-switch-')
   const mark = path.join(directory, 'ran')
   const file = path.join(directory, 'player.sh')
   fs.writeFileSync(
@@ -74,9 +74,7 @@ test('when no player starts again, sound stops and the app gets a problem', asyn
   t.deepEqual(problems, [message])
   // The clock keeps going, so patterns still run.
   const before = output.now()
-  await new Promise((resolve) => {
-    setTimeout(resolve, 100)
-  })
+  await delay(100)
   t.true(output.now() > before + 0.05)
   output.close()
 })

@@ -1,13 +1,18 @@
 import { Buffer } from 'node:buffer'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
-import type { KeyPress } from '@gfargo/tsoundkit/keys'
 import { encodeWav } from '@gfargo/tsoundkit/wav'
 import { cellWidth } from '@gfargo/tsoundkit/text'
+import {
+  FakeTime,
+  delay,
+  keyPress,
+  namedKey,
+  temporaryFolder,
+} from '@gfargo/tsoundkit/testing'
 import { createBank, loadBank, parseBank, saveBank } from '../bank.js'
 import { renderPattern } from '../export.js'
 import { KITS } from '../drums/kits.js'
@@ -30,24 +35,16 @@ import { DrumMachine } from '../machine.js'
 import App from '../ui/app.js'
 import { Controls } from '../ui/controls.js'
 import Sounds, { choiceStrip, parameterText, shortName } from '../ui/sounds.js'
-import { FakeTime, RecordingOutput } from './helpers.js'
+import { RecordingOutput } from './helpers.js'
 
 const KICK = PADS.findIndex((pad) => pad.id === 'kick')
-
-const delay = async (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
 
 /**
 A folder with a few short WAV files of different lengths, so each one can
 be told apart by its length.
 */
 const sampleFolder = (t: { teardown: (callback: () => void) => void }) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-samples-'))
-  t.teardown(() => {
-    fs.rmSync(directory, { recursive: true, force: true })
-  })
+  const directory = temporaryFolder('tdrums-samples-', t)
   const write = (name: string, frames: number, rate = 22_050) => {
     const data = new Float32Array(frames).fill(0.5)
     fs.writeFileSync(path.join(directory, name), encodeWav(data, rate, 1))
@@ -56,19 +53,6 @@ const sampleFolder = (t: { teardown: (callback: () => void) => void }) => {
 
   return { directory, write }
 }
-
-const press = (char: string, change: Partial<KeyPress> = {}): KeyPress => ({
-  char,
-  name: undefined,
-  shift: false,
-  ctrl: false,
-  meta: false,
-  type: undefined,
-  ...change,
-})
-
-const named = (name: KeyPress['name'], change: Partial<KeyPress> = {}) =>
-  press('', { name, ...change })
 
 const makeMachine = (bank = createBank()) => {
   const time = new FakeTime()
@@ -349,33 +333,33 @@ test(', and . step a pad through the folder and back to the kit', (t) => {
     sampleFolder: directory,
   })
   for (let index = 0; index < 4; index++) {
-    controls.handle(named('right'))
+    controls.handle(namedKey('right'))
   }
 
   t.is(controls.getState().parameter, 'sample')
   t.is(controls.getState().samples.length, 4)
-  controls.handle(press('.'))
+  controls.handle(keyPress('.'))
   t.is(machine.bank.pads.kick.sample, a)
   // Each pick is heard.
   t.is(output.ids().at(-1), 'kick')
-  controls.handle(press('.'))
+  controls.handle(keyPress('.'))
   t.is(machine.bank.pads.kick.sample, b)
   // The broken file is passed over.
-  controls.handle(press('.'))
+  controls.handle(keyPress('.'))
   t.is(machine.bank.pads.kick.sample, c)
-  controls.handle(press('.'))
+  controls.handle(keyPress('.'))
   t.is(machine.bank.pads.kick.sample, c)
-  controls.handle(press(',', { shift: true }))
+  controls.handle(keyPress(',', { shift: true }))
   t.is(machine.bank.pads.kick.sample, undefined)
-  controls.handle(press('.', { shift: true }))
+  controls.handle(keyPress('.', { shift: true }))
   t.is(machine.bank.pads.kick.sample, c)
   // Other pads keep their own sound.
-  controls.handle(named('down'))
-  controls.handle(press(','))
+  controls.handle(namedKey('down'))
+  controls.handle(keyPress(','))
   t.is(machine.bank.pads.snare.sample, undefined)
   t.is(machine.bank.pads.kick.sample, c)
   // Round to the first setting again.
-  controls.handle(named('right'))
+  controls.handle(namedKey('right'))
   t.is(controls.getState().parameter, 'level')
 })
 
@@ -393,12 +377,12 @@ test('a file the picker passes over is marked, and the message says why', (t) =>
     sampleFolder: directory,
   })
   for (let index = 0; index < 4; index++) {
-    controls.handle(named('right'))
+    controls.handle(namedKey('right'))
   }
 
-  controls.handle(press('.'))
+  controls.handle(keyPress('.'))
   t.false(controls.getState().unusable.has(broken))
-  controls.handle(press('.'))
+  controls.handle(keyPress('.'))
   t.is(machine.bank.pads.kick.sample, c)
   t.true(controls.getState().unusable.has(broken))
   t.is(
@@ -406,12 +390,12 @@ test('a file the picker passes over is marked, and the message says why', (t) =>
     'Kick: c.wav (skipped broken.wav: not a WAV file)'
   )
   // Nothing usable further on: the pad stays, and the reason shows.
-  controls.handle(press('.'))
+  controls.handle(keyPress('.'))
   t.is(machine.bank.pads.kick.sample, c)
   t.is(machine.getState().message, "Can't use zz.wav: not a WAV file")
   // Once fixed, it's picked and no longer marked.
   fs.copyFileSync(c, broken)
-  controls.handle(press(','))
+  controls.handle(keyPress(','))
   t.is(machine.bank.pads.kick.sample, broken)
   t.false(controls.getState().unusable.has(broken))
   t.deepEqual(

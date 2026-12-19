@@ -1,9 +1,9 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
+import { FakeTime, delay, temporaryFolder } from '@gfargo/tsoundkit/testing'
 import { createBank } from '../bank.js'
 import { DrumMachine } from '../machine.js'
 import { readSettings } from '../settings.js'
@@ -16,21 +16,16 @@ import {
   paper,
   setTheme,
 } from '../ui/theme.js'
-import { FakeTime, RecordingOutput } from './helpers.js'
+import { RecordingOutput } from './helpers.js'
 
 const read = (theme: string) => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-theme-'))
+  const folder = temporaryFolder('tdrums-theme-')
   const file = path.join(folder, 'settings.json')
   fs.writeFileSync(file, JSON.stringify({ theme }))
   const result = readSettings(file)
   fs.rmSync(folder, { recursive: true, force: true })
   return result
 }
-
-const delay = async (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
 
 test('the theme setting takes auto, dark or light and turns down anything else', (t) => {
   t.is(read('light').settings.theme, 'light')

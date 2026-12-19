@@ -1,98 +1,47 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import test from 'ava'
-import { render } from 'ink-testing-library'
+import {
+  CalibrateScreen,
+  LatencyCheck,
+  type CalibrationOutcome,
+} from '@gfargo/tsoundkit/calibrate'
+import { clickSounds } from '@gfargo/tsoundkit/click'
 import React from 'react'
 import {
-  Calibration,
-  CALIBRATION_TEMPO,
-  COUNTED_CLICKS,
-  LEAD_IN_CLICKS,
-} from '../calibrate.js'
+  FakeTime,
+  RecordingSink,
+  shows,
+  temporaryFolder,
+} from '@gfargo/tsoundkit/testing'
+import { renderSized } from '@gfargo/tsoundkit/testing/ink'
 import { createStreamOutput } from '../audio/output.js'
-import Calibrate from '../ui/calibrate.js'
-import { FakeTime, fakeSink, RecordingOutput } from './helpers.js'
+import { calibrationClock, calibrationWording } from '../calibrate.js'
+import { SYNTH_RATE } from '../drums/synth.js'
+import { RecordingOutput } from './helpers.js'
 
-const BEAT = 60 / CALIBRATION_TEMPO
+// The check itself, its screen and its keys are tSoundKit's
+// (`@gfargo/tsoundkit/calibrate`) and tested there; this is tDrums's clock.
 
-const delay = async (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
-
-const setup = (latency = 0, mixDelay = 0) => {
+test('the check plays the shared click, the first of each bar high', (t) => {
   const time = new FakeTime()
-  const output = new RecordingOutput(time.clock, latency, { mixDelay })
-  const saved: number[] = []
-  const calibration = new Calibration({
-    output,
-    timers: time.timers,
-    save(measured) {
-      saved.push(measured)
-      return 'Saved as the latency in settings.json'
-    },
-  })
-  return { time, output, calibration, saved }
-}
-
-/**
-Tap along to every counted click, `lag` seconds after each was scheduled.
-*/
-const tapAlong = (
-  { time, output, calibration }: ReturnType<typeof setup>,
-  lag: number,
-  taps = COUNTED_CLICKS
-) => {
-  const clicks = output.played.map((hit) => hit.time)
-  for (const click of clicks.slice(LEAD_IN_CLICKS, LEAD_IN_CLICKS + taps)) {
-    time.advance(click + lag - time.time)
-    calibration.tap()
-  }
-
-  time.advance(clicks.at(-1)! + 2 * BEAT - time.time)
-}
-
-test('the check plays a few bars of clicks, the first of each bar high', (t) => {
-  const { output, calibration } = setup()
-  calibration.start()
-  t.is(output.played.length, LEAD_IN_CLICKS + COUNTED_CLICKS)
+  const output = new RecordingOutput(time.clock)
+  const check = new LatencyCheck(calibrationClock(output))
+  const shared = clickSounds(SYNTH_RATE)
+  t.deepEqual(output.sounds.get('click-high'), shared.high)
+  t.deepEqual(output.sounds.get('click-low'), shared.low)
+  t.is(output.played.length, check.clicks.length)
   t.is(output.played[0]!.id, 'click-high')
   t.is(output.played[1]!.id, 'click-low')
   t.is(output.played[4]!.id, 'click-high')
-  const gaps = output.played
-    .slice(1)
-    .map((hit, index) => hit.time - output.played[index]!.time)
-  t.true(gaps.every((gap) => Math.abs(gap - BEAT) < 1e-9))
-  // Short: four bars, about eleven seconds.
-  t.true(output.played.at(-1)!.time - output.played[0]!.time < 11)
 })
 
-test('taps a steady 70 ms behind the clicks measure 70 ms', (t) => {
-  const context = setup()
-  const { calibration } = context
-  calibration.start()
-  t.is(calibration.getState().phase, 'listen')
-  tapAlong(context, 0.07)
-  const { phase, result, taps } = calibration.getState()
-  t.is(phase, 'done')
-  t.is(taps, COUNTED_CLICKS)
-  t.true(result?.ok)
-  t.is(result?.ok ? result.latency : undefined, 0.07)
-})
-
-test('the time clicks spend in the limiter is taken off what is saved', (t) => {
-  const context = setup(0, 0.0016)
-  context.calibration.start()
-  tapAlong(context, 0.07)
-  const { result } = context.calibration.getState()
-  t.is(result?.ok ? result.latency : undefined, 0.068)
-  t.deepEqual(context.saved, [0.068])
-})
-
-test("a saved check is the player's own delay, whatever the stream's lead", (t) => {
+test("a measurement is the player's own delay, whatever the stream's lead", (t) => {
   for (const lead of [0.04, 0.15]) {
     const time = new FakeTime()
     const output = createStreamOutput({
       name: 'test',
-      sink: fakeSink().sink,
+      sink: new RecordingSink(),
       clock: time.clock,
       timers: time.timers,
       lead,
@@ -105,127 +54,94 @@ test("a saved check is the player's own delay, whatever the stream's lead", (t) 
       play(id, at, options)
     }
 
-    const saved: number[] = []
-    const calibration = new Calibration({
-      output,
-      timers: time.timers,
-      save(measured) {
-        saved.push(measured)
-        return ''
-      },
-    })
-    calibration.start()
+    const check = new LatencyCheck(calibrationClock(output))
     // Tap as each click is heard: after the limiter and the player's 50 ms.
-    for (const click of clicks.slice(LEAD_IN_CLICKS)) {
+    for (const click of clicks.slice(check.leadIn)) {
       time.advance(click + output.mixDelay + 0.05 - output.now())
-      calibration.tap()
+      check.tap()
     }
 
-    time.advance(2 * BEAT)
-    t.deepEqual(saved, [0.05], `lead ${lead}`)
+    time.advance(2)
+    const result = check.result()
+    t.is(result.ok ? result.latency : undefined, 0.05, `lead ${lead}`)
     output.close()
   }
 })
 
-test('too few taps say so instead of giving a number', (t) => {
-  const context = setup()
-  context.calibration.start()
-  tapAlong(context, 0.05, 3)
-  const { result } = context.calibration.getState()
-  t.false(result?.ok)
-  t.regex(result?.ok === false ? result.problem : '', /Only 3 taps/v)
-})
+const savedLatency = (outcome: CalibrationOutcome) =>
+  outcome.quit ? undefined : outcome.latency
 
-test('taps during the lead-in are not counted', (t) => {
-  const { time, calibration } = setup()
-  calibration.start()
-  time.advance(1)
-  calibration.tap()
-  t.is(calibration.getState().taps, 0)
-  t.is(calibration.getState().phase, 'listen')
-  time.advance(LEAD_IN_CLICKS * BEAT)
-  t.is(calibration.getState().phase, 'tap')
-})
-
-test('the screen shows the result and saves it', async (t) => {
-  const context = setup()
-  const { saved } = context
-  const done: Array<number | undefined> = []
-  const screen = render(
-    <Calibrate
-      calibration={context.calibration}
-      onDone={(latency) => {
-        done.push(latency)
+const screenFor = (file: string, options: { streaming: boolean }) => {
+  const time = new FakeTime()
+  const output = new RecordingOutput(time.clock)
+  const outcomes: CalibrationOutcome[] = []
+  const check = options.streaming
+    ? () => new LatencyCheck(calibrationClock(output), { startIn: 0.1 })
+    : undefined
+  const app = renderSized(
+    <CalibrateScreen
+      {...calibrationWording}
+      file={file}
+      start={check}
+      cancel={() => undefined}
+      problems={options.streaming ? undefined : ['No streaming player found']}
+      onFinish={(outcome) => {
+        outcomes.push(outcome)
       }}
-      onQuit={() => undefined}
-    />
+    />,
+    80,
+    24
   )
-  await delay(50)
-  t.regex(screen.lastFrame() ?? '', /Listen to the first 4 clicks/v)
-  tapAlong(context, 0.08)
-  await delay(50)
-  const frame = screen.lastFrame() ?? ''
-  t.regex(frame, /Measured 80 ms from 12 taps/v)
-  t.regex(frame, /Saved as the latency in settings\.json/v)
-  t.deepEqual(saved, [0.08])
-  screen.stdin.write('\r')
-  await delay(50)
-  t.deepEqual(done, [0.08])
-  screen.unmount()
+  return { app, outcomes, time, output }
+}
+
+test('with no streaming player the check says so, and Esc leaves without saving', async (t) => {
+  const folder = temporaryFolder('tdrums-calibrate-', t)
+  const file = path.join(folder, 'settings.json')
+  const { app, outcomes } = screenFor(file, { streaming: false })
+  t.true(await shows(app.frame, /needs a streaming player such as SoX/v))
+  t.regex(app.frame(), /tDrums/v)
+  t.regex(app.frame(), /No streaming player found/v)
+  await app.press('\u{1B}')
+  t.is(outcomes.length, 1)
+  t.false(outcomes[0]!.quit)
+  t.is(savedLatency(outcomes[0]!), undefined)
+  t.false(fs.existsSync(file))
+  app.unmount()
 })
 
-test('a failed check saves nothing and can be tried again', async (t) => {
-  const context = setup()
-  const { saved } = context
-  const screen = render(
-    <Calibrate
-      calibration={context.calibration}
-      onDone={() => undefined}
-      onQuit={() => undefined}
-    />
-  )
-  await delay(50)
-  // Space taps, but only twice.
-  const clicks = context.output.played.map((hit) => hit.time)
-  for (const click of clicks.slice(LEAD_IN_CLICKS, LEAD_IN_CLICKS + 2)) {
-    context.time.advance(click + 0.05 - context.time.time)
-    screen.stdin.write(' ')
+test('the check saves on Enter only, and Esc skips', async (t) => {
+  for (const [key, saved] of [
+    ['\r', true],
+    ['\u{1B}', false],
+  ] as const) {
+    const folder = temporaryFolder('tdrums-calibrate-', t)
+    const file = path.join(folder, 'settings.json')
+    const { app, outcomes, time, output } = screenFor(file, { streaming: true })
     // eslint-disable-next-line no-await-in-loop
-    await delay(20)
-  }
+    await app.press()
+    const clicks = output.played.map((hit) => hit.time)
+    // Tap a steady 70 ms behind each click that counts, with Space.
+    for (const click of clicks.slice(4)) {
+      time.advance(click + 0.07 - time.time)
+      // eslint-disable-next-line no-await-in-loop
+      await app.press(' ')
+    }
 
-  context.time.advance(clicks.at(-1)! + 2 * BEAT - context.time.time)
-  await delay(50)
-  const frame = screen.lastFrame() ?? ''
-  t.regex(frame, /Only 2 taps landed near a click/v)
-  t.regex(frame, /Nothing was saved/v)
-  t.deepEqual(saved, [])
-  screen.stdin.write('r')
-  await delay(50)
-  t.is(context.calibration.getState().phase, 'listen')
-  t.regex(screen.lastFrame() ?? '', /Listen to the first 4 clicks/v)
-  screen.unmount()
-})
-
-test('two taps in one read count as two', async (t) => {
-  const context = setup()
-  const screen = render(
-    <Calibrate
-      calibration={context.calibration}
-      onDone={() => undefined}
-      onQuit={() => undefined}
-    />
-  )
-  await delay(50)
-  const clicks = context.output.played.map((hit) => hit.time)
-  for (const click of clicks.slice(LEAD_IN_CLICKS, LEAD_IN_CLICKS + 6)) {
-    context.time.advance(click + 0.05 - context.time.time)
-    // A pad key and Space, typed together.
-    screen.stdin.write('z ')
+    time.advance(3)
     // eslint-disable-next-line no-await-in-loop
-    await delay(20)
-  }
+    t.true(await shows(app.frame, /Your sound plays 70 ms late/v))
+    t.false(fs.existsSync(file), 'nothing is saved before Enter')
+    // eslint-disable-next-line no-await-in-loop
+    await app.press(key)
+    t.is(outcomes.length, 1)
+    t.is(savedLatency(outcomes[0]!), saved ? 0.07 : undefined)
+    t.is(fs.existsSync(file), saved)
+    const written = saved
+      ? (JSON.parse(fs.readFileSync(file, 'utf8')) as { latency?: number })
+      : {}
+    t.is(written.latency, saved ? 0.07 : undefined)
 
-  t.is(context.calibration.getState().taps, 12)
-  screen.unmount()
+    app.unmount()
+  }
 })

@@ -1,7 +1,12 @@
 import test from 'ava'
+import {
+  FakeTime,
+  RecordingSink,
+  peakOf,
+  sine,
+} from '@gfargo/tsoundkit/testing'
 import { CHANNELS, Mixer } from '../audio/mixer.js'
 import { createStreamOutput } from '../audio/output.js'
-import { FakeTime, fakeSink, pcmOf } from './helpers.js'
 
 const ones = (length: number) => new Float32Array(length).fill(1)
 
@@ -62,24 +67,21 @@ test("voices already over by a new sound's start leave room for it", (t) => {
 
 test('closing while a sound rings fades it to silence instead of cutting it', (t) => {
   const time = new FakeTime()
-  const fake = fakeSink()
+  const fake = new RecordingSink()
   const output = createStreamOutput({
     name: 'test',
-    sink: fake.sink,
+    sink: fake,
     clock: time.clock,
     timers: time.timers,
   })
-  const tone = Float32Array.from(
-    { length: 44_100 },
-    (_, index) => 0.5 * Math.sin((2 * Math.PI * 440 * index) / 44_100)
-  )
+  const tone = sine(440, 1, 44_100)
   output.load('tone', tone)
   output.play('tone', 0)
   time.advance(0.2)
   output.close()
-  t.true(fake.ends.finished, 'the player is left to play the fade')
-  t.false(fake.ends.closed)
-  const left = pcmOf(fake.chunks).filter((_, index) => index % 2 === 0)
+  t.true(fake.finished, 'the player is left to play the fade')
+  t.false(fake.closed)
+  const { left } = fake
   const tail = left.slice(-1300)
   let jump = 0
   for (let index = 1; index < tail.length; index++) {
@@ -94,10 +96,10 @@ test('closing while a sound rings fades it to silence instead of cutting it', (t
 
 test('loud hits stay under full scale without being clipped', (t) => {
   const time = new FakeTime()
-  const fake = fakeSink()
+  const fake = new RecordingSink()
   const output = createStreamOutput({
     name: 'test',
-    sink: fake.sink,
+    sink: fake,
     clock: time.clock,
     timers: time.timers,
   })
@@ -108,7 +110,7 @@ test('loud hits stay under full scale without being clipped', (t) => {
   }
 
   time.advance(0.3)
-  const peak = Math.max(...pcmOf(fake.chunks).map((value) => Math.abs(value)))
+  const peak = peakOf(fake.samples)
   t.true(peak <= 0.9, String(peak))
   // The limiter also keeps the wave between samples under its ceiling, and
   // the hard edges of these blocks overshoot there, so the samples sit a
@@ -119,10 +121,10 @@ test('loud hits stay under full scale without being clipped', (t) => {
 
 test('a pad hit at any moment between pumps sounds one lead later', (t) => {
   const time = new FakeTime()
-  const fake = fakeSink()
+  const fake = new RecordingSink()
   const output = createStreamOutput({
     name: 'test',
-    sink: fake.sink,
+    sink: fake,
     clock: time.clock,
     timers: time.timers,
     sampleRate: 1000,
@@ -134,10 +136,10 @@ test('a pad hit at any moment between pumps sounds one lead later', (t) => {
   for (let hit = 0; hit < 12; hit++) {
     time.advance((hit % 5) * 0.001)
     const hitAt = output.now()
-    const from = fake.frames()
+    const from = fake.frames
     output.play('beep', hitAt)
     time.advance(0.08)
-    const left = pcmOf(fake.chunks).filter((_, index) => index % 2 === 0)
+    const { left } = fake
     const start = left.findIndex((value, index) => index >= from && value !== 0)
     delays.push(start / 1000 - hitAt)
   }
@@ -163,10 +165,10 @@ test('cancelling drops sounds yet to start and lets ringing ones ring', (t) => {
 
 test('the stream output mixes scheduled sounds at the right frame', (t) => {
   const time = new FakeTime()
-  const fake = fakeSink()
+  const fake = new RecordingSink()
   const output = createStreamOutput({
     name: 'test',
-    sink: fake.sink,
+    sink: fake,
     clock: time.clock,
     timers: time.timers,
     sampleRate: 1000,
@@ -175,7 +177,7 @@ test('the stream output mixes scheduled sounds at the right frame', (t) => {
   output.load('beep', ones(10))
   output.play('beep', 0.1)
   time.advance(0.2)
-  const all = new Uint8Array(fake.frames() * 4)
+  const all = new Uint8Array(fake.frames * 4)
   let offset = 0
   for (const chunk of fake.chunks) {
     all.set(chunk, offset)
@@ -184,7 +186,7 @@ test('the stream output mixes scheduled sounds at the right frame', (t) => {
 
   const view = new DataView(all.buffer)
   let firstLoud: number | undefined
-  for (let frame = 0; frame < fake.frames(); frame++) {
+  for (let frame = 0; frame < fake.frames; frame++) {
     if (view.getInt16(frame * 4, true) !== 0) {
       firstLoud = frame
       break
@@ -198,10 +200,10 @@ test('the stream output mixes scheduled sounds at the right frame', (t) => {
 
 test('the stream output chokes a ringing sound at its time', (t) => {
   const time = new FakeTime()
-  const fake = fakeSink()
+  const fake = new RecordingSink()
   const output = createStreamOutput({
     name: 'test',
-    sink: fake.sink,
+    sink: fake,
     clock: time.clock,
     timers: time.timers,
     sampleRate: 1000,
@@ -211,7 +213,7 @@ test('the stream output chokes a ringing sound at its time', (t) => {
   output.play('openHat', 0.1, { chokeGroup: 'hat' })
   output.choke('hat', 0.2)
   time.advance(0.4)
-  const left = pcmOf(fake.chunks).filter((_, index) => index % 2 === 0)
+  const { left } = fake
   const delay = output.limiterDelay
   t.not(left[150 + delay], 0)
   // Gone a few milliseconds after the choke, where it would still ring.
@@ -222,11 +224,11 @@ test('the stream output chokes a ringing sound at its time', (t) => {
 
 test('the metronome and count-in clicks reach the player but not tFx', (t) => {
   const time = new FakeTime()
-  const fake = fakeSink()
+  const fake = new RecordingSink()
   const sent: Float32Array[] = []
   const output = createStreamOutput({
     name: 'test',
-    sink: fake.sink,
+    sink: fake,
     clock: time.clock,
     timers: time.timers,
     fxSink: {
@@ -245,7 +247,7 @@ test('the metronome and count-in clicks reach the player but not tFx', (t) => {
   time.advance(0.2)
   const loudest = (samples: Iterable<number>) =>
     Math.max(0, ...[...samples].map((value) => Math.abs(value)))
-  t.true(loudest(pcmOf(fake.chunks)) > 0.1, 'the player hears the click')
+  t.true(loudest(fake.samples) > 0.1, 'the player hears the click')
   t.true(sent.length > 0, 'tFx is sent the mix')
   t.is(loudest(sent.flatMap((block) => [...block])), 0)
   // A drum goes to both.

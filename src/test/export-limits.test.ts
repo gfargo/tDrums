@@ -1,5 +1,4 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import { spawnSync } from 'node:child_process'
@@ -7,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import test from 'ava'
 import { encodeWav } from '@gfargo/tsoundkit/wav'
 import { MAX_WAV_SECONDS, wavLengthProblem } from '@gfargo/tsoundkit/wav-export'
+import { FakeTime, nextTurn, temporaryFolder } from '@gfargo/tsoundkit/testing'
 import { createBank, saveBank } from '../bank.js'
 import { findKit, KITS } from '../drums/kits.js'
 import { PADS } from '../drums/pads.js'
@@ -30,7 +30,7 @@ import {
   type Pattern,
 } from '../sequencer/pattern.js'
 import { Controls } from '../ui/controls.js'
-import { FakeTime, RecordingOutput } from './helpers.js'
+import { RecordingOutput } from './helpers.js'
 
 const bin = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -42,7 +42,7 @@ const bin = path.join(
 Run `tdrums` on a bank of its own, in a folder of its own.
 */
 const runExport = (file: string, flags: string[], tempo = 100) => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-export-'))
+  const folder = temporaryFolder('tdrums-export-')
   const bank = path.join(folder, 'bank.json')
   saveBank(bank, { ...createBank(), tempo })
   const result = spawnSync(
@@ -312,9 +312,7 @@ test('the export key says it is exporting until the files are written', async (t
   t.is(calls, 1)
   t.is(machine.getState().message, 'Still exporting…')
   written.resolve('Saved it')
-  await new Promise((resolve) => {
-    setImmediate(resolve)
-  })
+  await nextTurn()
   t.is(machine.getState().message, 'Saved it')
   written = Promise.withResolvers<string>()
   press()

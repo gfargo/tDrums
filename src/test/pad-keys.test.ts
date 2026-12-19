@@ -1,7 +1,7 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
+import { temporaryFolder } from '@gfargo/tsoundkit/testing'
 import {
   PAD_LAYOUTS,
   padIndex,
@@ -15,7 +15,7 @@ import { helpLayout } from '../ui/help.js'
 import { padKeysReason } from '../ui/keys.js'
 
 const read = (padKeys: string) => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-pad-keys-'))
+  const folder = temporaryFolder('tdrums-pad-keys-')
   const file = path.join(folder, 'settings.json')
   fs.writeFileSync(file, JSON.stringify({ padKeys }))
   const result = readSettings(file)

@@ -1,10 +1,9 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
-import type { KeyPress } from '@gfargo/tsoundkit/keys'
+import { FakeTime, keyPress, temporaryFolder } from '@gfargo/tsoundkit/testing'
 import { createBank, loadBank, saveBank, type Bank } from '../bank.js'
 import { PADS } from '../drums/pads.js'
 import { kitSounds } from '../drums/sounds.js'
@@ -41,21 +40,11 @@ import { Controls } from '../ui/controls.js'
 import Grid, { stepGlyph } from '../ui/grid.js'
 import { helpSections } from '../ui/help.js'
 import { padRowText } from '../ui/pads.js'
-import { FakeTime, RecordingOutput } from './helpers.js'
+import { RecordingOutput } from './helpers.js'
 import { readMidi } from './midi-reader.js'
 
 const KICK = PADS.findIndex((pad) => pad.id === 'kick')
 const HAT = PADS.findIndex((pad) => pad.id === 'closedHat')
-
-const press = (char: string, change: Partial<KeyPress> = {}): KeyPress => ({
-  char,
-  name: undefined,
-  shift: false,
-  ctrl: false,
-  meta: false,
-  type: undefined,
-  ...change,
-})
 
 const withPattern = (bank: Bank, pattern = bank.patterns[0]!): Bank => ({
   ...bank,
@@ -179,27 +168,27 @@ test('P and Shift+P copy chances and ratchets, < and > move them', (t) => {
     countIn: 0,
   })
   const controls = new Controls({ machine, initialView: 'steps' })
-  controls.handle(press(';'))
-  controls.handle(press("'"))
-  controls.handle(press('p', { shift: true }))
-  controls.handle(press('', { name: 'down' }))
+  controls.handle(keyPress(';'))
+  controls.handle(keyPress("'"))
+  controls.handle(keyPress('p', { shift: true }))
+  controls.handle(keyPress('', { name: 'down' }))
   const { track } = controls.getState().cursor
   t.not(track, KICK)
-  controls.handle(press('p'))
+  controls.handle(keyPress('p'))
   t.is(getChance(machine.currentPattern, track, 0), 75)
   t.is(getRatchet(machine.currentPattern, track, 0), 2)
   const level = getStep(machine.currentPattern, track, 0)
   t.is(level, getStep(machine.currentPattern, KICK, 0))
-  controls.handle(press('.', { shift: true }))
+  controls.handle(keyPress('.', { shift: true }))
   t.is(getStep(machine.currentPattern, track, 1), level)
   t.is(getChance(machine.currentPattern, track, 1), 75)
   t.is(getRatchet(machine.currentPattern, track, 1), 2)
   t.is(getChance(machine.currentPattern, track, 0), 100)
-  controls.handle(press('h'))
+  controls.handle(keyPress('h'))
   t.is(getChance(machine.currentPattern, track, 0), 100)
   t.is(getRatchet(machine.currentPattern, track, 1), 1)
-  controls.handle(press('u'))
-  controls.handle(press('u'))
+  controls.handle(keyPress('u'))
+  controls.handle(keyPress('u'))
   t.is(getChance(machine.currentPattern, track, 0), 75)
   machine.dispose()
 })
@@ -227,7 +216,7 @@ test('banks saved before chances still load, and chances save and load', (t) => 
   t.is(getChance(repaired, 0, 2), 100)
   t.is(getRatchet(repaired, 0, 2), 1)
 
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-test-'))
+  const directory = temporaryFolder('tdrums-test-')
   const file = path.join(directory, 'bank.json')
   let pattern = createBank().patterns[0]!
   pattern = setRatchet(setChance(pattern, KICK, 0, 75), KICK, 0, 3)
@@ -369,25 +358,25 @@ test("the ; and ' keys set chance and ratchet, say so, and undo", (t) => {
     countIn: 0,
   })
   const controls = new Controls({ machine, initialView: 'steps' })
-  controls.handle(press(';'))
+  controls.handle(keyPress(';'))
   t.is(getChance(machine.currentPattern, KICK, 0), 75)
   t.is(machine.getState().message, 'Kick, step 1: plays 75% of the time')
-  controls.handle(press(';', { shift: true }))
+  controls.handle(keyPress(';', { shift: true }))
   t.is(machine.getState().message, 'Kick, step 1: plays every time')
-  controls.handle(press("'"))
-  controls.handle(press("'"))
+  controls.handle(keyPress("'"))
+  controls.handle(keyPress("'"))
   t.is(getRatchet(machine.currentPattern, KICK, 0), 3)
   t.is(machine.getState().message, 'Kick, step 1: 3 hits')
-  controls.handle(press("'", { shift: true }))
+  controls.handle(keyPress("'", { shift: true }))
   t.is(getRatchet(machine.currentPattern, KICK, 0), 2)
   for (let undo = 0; undo < 3; undo++) {
-    controls.handle(press('u'))
+    controls.handle(keyPress('u'))
   }
 
   t.is(getRatchet(machine.currentPattern, KICK, 0), 1)
   // Not on the Sounds screen.
-  controls.handle(press('\t', { name: 'tab', char: '' }))
-  controls.handle(press(';'))
+  controls.handle(keyPress('\t', { name: 'tab', char: '' }))
+  controls.handle(keyPress(';'))
   t.is(getChance(machine.currentPattern, KICK, 0), 100)
   const rows = helpSections().flatMap(([, keys]) => keys)
   t.true(rows.some(([key]) => key === "; '  Shift"))

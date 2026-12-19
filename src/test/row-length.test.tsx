@@ -1,10 +1,14 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
-import type { KeyPress } from '@gfargo/tsoundkit/keys'
+import {
+  FakeTime,
+  keyPress,
+  namedKey,
+  temporaryFolder,
+} from '@gfargo/tsoundkit/testing'
 import { createBank, loadBank, saveBank, type Bank } from '../bank.js'
 import { PADS } from '../drums/pads.js'
 import { exportedHits, patternToMidi } from '../export.js'
@@ -36,24 +40,11 @@ import Grid, { rowText, stepGlyph } from '../ui/grid.js'
 import { helpSections } from '../ui/help.js'
 import { APP_KEYS } from '../ui/keys.js'
 import { padRowText } from '../ui/pads.js'
-import { FakeTime, RecordingOutput } from './helpers.js'
+import { RecordingOutput } from './helpers.js'
 import { readMidi } from './midi-reader.js'
 
 const KICK = PADS.findIndex((pad) => pad.id === 'kick')
 const HAT = PADS.findIndex((pad) => pad.id === 'closedHat')
-
-const press = (char: string, change: Partial<KeyPress> = {}): KeyPress => ({
-  char,
-  name: undefined,
-  shift: false,
-  ctrl: false,
-  meta: false,
-  type: undefined,
-  ...change,
-})
-
-const named = (name: KeyPress['name'], change: Partial<KeyPress> = {}) =>
-  press('', { name, ...change })
 
 const withPattern = (bank: Bank, pattern = bank.patterns[0]!): Bank => ({
   ...bank,
@@ -140,11 +131,11 @@ test('L after Shift+L gives a short row back as it was', (t) => {
     countIn: 0,
   })
   const controls = new Controls({ machine })
-  controls.handle(press('l', { shift: true }))
-  controls.handle(press('l', { shift: true }))
+  controls.handle(keyPress('l', { shift: true }))
+  controls.handle(keyPress('l', { shift: true }))
   t.is(machine.currentPattern.length, 8)
-  controls.handle(press('l'))
-  controls.handle(press('l'))
+  controls.handle(keyPress('l'))
+  controls.handle(keyPress('l'))
   t.is(machine.currentPattern.length, 16)
   const before = withPattern(createBank(), pattern)
   const after = withPattern(createBank(), machine.currentPattern)
@@ -251,7 +242,7 @@ test('banks saved before row lengths load with whole rows, and lengths save and 
   ])
   t.is(rowLength(repaired, 3), 8)
 
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-test-'))
+  const directory = temporaryFolder('tdrums-test-')
   const file = path.join(directory, 'bank.json')
   const pattern = setRowLength(createBank().patterns[0]!, HAT, 12)
   const bank = withPattern(createBank(), pattern)
@@ -281,7 +272,7 @@ test('| ends the row on the cursor, and again goes back to the whole pattern', (
     countIn: 0,
   })
   const controls = new Controls({ machine, initialView: 'pads' })
-  const bar = press('\\', { shift: true })
+  const bar = keyPress('\\', { shift: true })
   // On the Pads screen it goes to the Steps screen first, where the cursor
   // shows, and ends the row there: on its first step.
   controls.handle(bar)
@@ -290,12 +281,12 @@ test('| ends the row on the cursor, and again goes back to the whole pattern', (
   machine.undo()
   t.is(machine.currentPattern.rowLength, undefined)
   for (let move = 0; move < HAT; move++) {
-    controls.handle(named('down'))
+    controls.handle(namedKey('down'))
   }
 
   t.is(controls.getState().cursor.track, HAT)
   for (let move = 0; move < 11; move++) {
-    controls.handle(named('right'))
+    controls.handle(namedKey('right'))
   }
 
   controls.handle(bar)
@@ -304,28 +295,28 @@ test('| ends the row on the cursor, and again goes back to the whole pattern', (
   // Editing past the end changes the step the row repeats there; the
   // hidden step stays as it was.
   t.is(getStep(machine.currentPattern, HAT, 0), 2)
-  controls.handle(named('right'))
-  controls.handle(press('.'))
+  controls.handle(namedKey('right'))
+  controls.handle(keyPress('.'))
   t.is(getStep(machine.currentPattern, HAT, 0), 0)
   t.is(getStep(machine.currentPattern, HAT, 12), 2)
-  controls.handle(press('u'))
-  controls.handle(named('left'))
+  controls.handle(keyPress('u'))
+  controls.handle(namedKey('left'))
   // Again on the row's last step: the whole pattern.
   controls.handle(bar)
   t.is(machine.currentPattern.rowLength, undefined)
   t.is(machine.getState().message, 'Hat row: the whole pattern (16 steps)')
-  controls.handle(press('u'))
+  controls.handle(keyPress('u'))
   t.is(rowLength(machine.currentPattern, HAT), 12)
   // Plain \ still clears the row, and the row keeps its length.
-  controls.handle(press('\\', { type: 'press' }))
-  controls.handle(press('\\', { type: 'press' }))
+  controls.handle(keyPress('\\', { type: 'press' }))
+  controls.handle(keyPress('\\', { type: 'press' }))
   t.is(getStep(machine.currentPattern, HAT, 0), 0)
   t.is(rowLength(machine.currentPattern, HAT), 12)
 
   // Copying a short row and pasting it brings its length.
-  controls.handle(press('p', { shift: true }))
-  controls.handle(named('up'))
-  controls.handle(press('p'))
+  controls.handle(keyPress('p', { shift: true }))
+  controls.handle(namedKey('up'))
+  controls.handle(keyPress('p'))
   t.is(rowLength(machine.currentPattern, HAT - 1), 12)
 
   // The key is in the help and on no other key.

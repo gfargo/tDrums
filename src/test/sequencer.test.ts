@@ -1,7 +1,7 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
+import { FakeTime, temporaryFolder } from '@gfargo/tsoundkit/testing'
 import {
   createBank,
   defaultBankPath,
@@ -35,7 +35,6 @@ import {
   toggleStep,
 } from '../sequencer/pattern.js'
 import { clampSwing, clampTempo, Transport } from '../sequencer/transport.js'
-import { FakeTime } from './helpers.js'
 import { readMidi, type ReadNote } from './midi-reader.js'
 
 test('pattern steps toggle and cycle through accent and ghost', (t) => {
@@ -297,7 +296,7 @@ test('a new bank has demo patterns and repairs bad saves', (t) => {
 })
 
 test('banks are saved and loaded', (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-test-'))
+  const directory = temporaryFolder('tdrums-test-')
   const file = path.join(directory, 'nested', 'bank.json')
   t.true(loadBank(file).isNew)
   const bank = { ...createBank(), tempo: 133 }

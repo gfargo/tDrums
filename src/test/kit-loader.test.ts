@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events'
 import test from 'ava'
+import { delay } from '@gfargo/tsoundkit/testing'
 import {
   createWorkerKitLoader,
   type KitLoader,
@@ -56,9 +57,7 @@ test.serial(
     const next = await two
     t.is(next.name, second.name)
 
-    await new Promise((resolve) => {
-      setTimeout(resolve, 20)
-    })
+    await delay(20)
     t.is(
       cachedKitSounds(warmed.name),
       undefined,

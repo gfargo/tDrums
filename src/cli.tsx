@@ -2,7 +2,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
-import { render } from 'ink'
 import { applyKeysSetting } from '@gfargo/tsoundkit/keymap'
 import { runUntilExit } from '@gfargo/tsoundkit/terminal'
 import {
@@ -24,7 +23,7 @@ import {
   undoBudgetProblem,
 } from '@gfargo/tsoundkit/undo'
 import { listSampleSets, noSetsText } from '@gfargo/tsoundkit/sample-sets'
-import { latencyProblem, updateSettings } from '@gfargo/tsoundkit/settings'
+import { latencyProblem } from '@gfargo/tsoundkit/settings'
 import { slicesDirectory } from '@gfargo/tsoundkit/slices'
 import {
   keyReleaseHelpText,
@@ -39,9 +38,10 @@ import { checkTerminal, readFlags } from '@gfargo/tsoundkit/cli'
 import meow from 'meow'
 import React from 'react'
 import { applyTheme } from '@gfargo/tsoundkit/theme'
-import { rawModeEarly, renderApp } from '@gfargo/tsoundkit/start'
+import { calibrateLatency, calibrationNotes } from '@gfargo/tsoundkit/calibrate'
+import { renderApp } from '@gfargo/tsoundkit/start'
 import { openOutput, StreamOutput } from './audio/output.js'
-import { Calibration } from './calibrate.js'
+import { calibrationClock, calibrationWording } from './calibrate.js'
 import {
   bankSaver,
   defaultBankPath,
@@ -92,7 +92,6 @@ import {
   withNewBankSettings,
 } from './settings.js'
 import { SYNC_APP, type BeatLink } from './sync.js'
-import Calibrate from './ui/calibrate.js'
 import App from './ui/app.js'
 import type { ExportResult } from './ui/controls.js'
 import { helpSections } from './ui/help.js'
@@ -127,7 +126,8 @@ const cli = readFlags(
     --sync           Play in time with ${syncPartnersText('tDrums')} running
                      with --sync in another terminal
     --calibrate      Measure the output latency first: tap along to a few
-                     bars of clicks, and the result is saved as the latency
+                     bars of clicks, and Enter saves it as the latency
+                     (Esc skips)
     --no-fx          Don't send to tFx (sends only while tFx is running)
     --loops          With export: how many times to play the pattern or song,
                      1-${MAX_LOOPS} (default 1)
@@ -464,71 +464,36 @@ checkTerminal(LAUNCH)
 
 const initialView = options.view
 
-/**
-The latency check (`--calibrate`), before the main screen. Saves what it
-measures as the latency setting and returns it, or undefined when it was
-skipped or didn't measure.
-*/
-const calibrate = async (): Promise<number | undefined> => {
-  const { output } = await openOutput({
-    prefer: options.output,
-    streamCommand: options.stream,
-    fileCommand: options.player,
-    latency: options.latency,
-    playerBuffer: options.playerBuffer,
-  })
-  if (output.kind !== 'stream') {
-    output.close()
-    notices.push(
-      'The latency check needs a streaming player such as SoX; see --help'
-    )
-    return undefined
-  }
-
-  const calibration = new Calibration({
-    output,
-    save(measured) {
-      try {
-        updateSettings(settingsFile, { latency: measured })
-        return `Saved as the latency in ${settingsFile}`
-      } catch (error) {
-        return `Couldn't save it to ${settingsFile}: ${(error as Error).message}`
-      }
-    },
-  })
-  let latency: number | undefined
-  let quit = false
-  const screen = render(
-    <Calibrate
-      calibration={calibration}
-      onDone={(measured) => {
-        latency = measured
-        screen.unmount()
-      }}
-      onQuit={() => {
-        quit = true
-        screen.unmount()
-      }}
-    />,
-    { alternateScreen: true, exitOnCtrlC: false }
-  )
-  await screen.waitUntilExit()
-  calibration.stop()
-  output.close()
-  if (quit) {
-    process.exit(0)
-  }
-
-  return latency
-}
-
 // The light or dark colours: the theme setting, or else the terminal's
 // background, asked before Ink takes the terminal.
 await applyTheme(settings.theme)
 
 if (cli.flags.calibrate) {
-  rawModeEarly()
-  options.latency = (await calibrate()) ?? options.latency
+  const outcome = await calibrateLatency({
+    ...calibrationWording,
+    file: settingsFile,
+    async open() {
+      const { output } = await openOutput({
+        prefer: options.output,
+        streamCommand: options.stream,
+        fileCommand: options.player,
+        latency: options.latency,
+        playerBuffer: options.playerBuffer,
+      })
+      return {
+        clock: output.kind === 'stream' ? calibrationClock(output) : undefined,
+        close() {
+          output.close()
+        },
+      }
+    },
+  })
+  if (outcome.quit) {
+    process.exit(0)
+  }
+
+  options.latency = outcome.latency ?? options.latency
+  notices.push(...calibrationNotes(outcome, 'tDrums'))
 }
 
 /**

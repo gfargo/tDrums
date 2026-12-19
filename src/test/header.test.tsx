@@ -1,16 +1,12 @@
 import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
+import { FakeTime, delay, resize } from '@gfargo/tsoundkit/testing'
 import { createBank } from '../bank.js'
 import { DrumMachine } from '../machine.js'
 import App, { footerText, MIN_COLUMNS, MIN_ROWS } from '../ui/app.js'
 import { fitParts, headerParts, type HeaderPart } from '../ui/header.js'
-import { FakeTime, RecordingOutput } from './helpers.js'
-
-const delay = async (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
+import { RecordingOutput } from './helpers.js'
 
 const makeMachine = () => {
   const time = new FakeTime()
@@ -31,11 +27,7 @@ const renderAt = (columns: number, rows: number) => {
   const app = render(
     <App machine={machine} outputName="pacat" outputKind="stream" />
   )
-  Object.defineProperties(app.stdout, {
-    columns: { value: columns },
-    rows: { value: rows },
-  })
-  app.stdout.emit('resize')
+  resize(app.stdout, columns, rows)
   return { ...app, machine, time }
 }
 

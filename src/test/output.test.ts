@@ -1,12 +1,12 @@
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import type { spawn } from 'node:child_process'
 import test from 'ava'
 import { isOnPath } from '@gfargo/tsoundkit/players'
 import { AudioStream } from '@gfargo/tsoundkit/stream'
 import { decodeWav } from '@gfargo/tsoundkit/wav'
+import { FakeTime, temporaryFolder } from '@gfargo/tsoundkit/testing'
 import {
   FileOutput,
   openOutput,
@@ -14,7 +14,6 @@ import {
   SilentOutput,
   type StreamOutput,
 } from '../audio/output.js'
-import { FakeTime } from './helpers.js'
 
 const fakeSpawn = () => {
   const started: Array<{ command: string; args: string[]; killed: boolean }> =
@@ -36,8 +35,7 @@ const fakeSpawn = () => {
   return { started, children, spawnProcess }
 }
 
-const temporaryDirectory = () =>
-  fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-output-'))
+const temporaryDirectory = () => temporaryFolder('tdrums-output-')
 
 test('the file output writes velocity layers and plays them on time', (t) => {
   const time = new FakeTime()
@@ -236,7 +234,7 @@ withoutPowerShell("an output that isn't installed says so", async (t) => {
 })
 
 test('WAV folders left by crashed runs are cleared, and nothing else', (t) => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-test-root-'))
+  const root = temporaryFolder('tdrums-test-root-')
   const folder = (name: string, files: string[]) => {
     fs.mkdirSync(path.join(root, name))
     for (const file of files) {
