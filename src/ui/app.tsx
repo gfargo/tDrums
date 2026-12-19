@@ -144,7 +144,7 @@ export default function App({
     for (const [character, characterKey] of splitKeys(input, key)) {
       // Only quitting, suspending, Esc and releases act on a screen too
       // small to show what the rest would do.
-      if (tooSmall && !tooSmallAllows(character, characterKey)) {
+      if (tooSmall && !tooSmallAllows(character, characterKey, KEYS)) {
         continue
       }
 
@@ -175,6 +175,7 @@ export default function App({
         columns={width}
         rows={height}
         minimum={MINIMUM}
+        keys={KEYS}
         keepsGoing={state.playing ? 'The beat keeps playing.' : undefined}
       />
     )
