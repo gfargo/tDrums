@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.0](https://github.com/gfargo/tDrums/compare/v0.22.0...v0.23.0) (2026-12-19)
+
+
+### 🌟 New Features
+
+* move to tSoundKit 0.25 (safe saved files, WAV export in slices, sync wording) ([#121](https://github.com/gfargo/tDrums/issues/121)) ([68929a5](https://github.com/gfargo/tDrums/commit/68929a5caebc1fcb0f54bbb182d1e9151d1ed81e))
+
 ## [0.22.0](https://github.com/gfargo/tDrums/compare/v0.21.1...v0.22.0) (2026-12-19)
 
 
