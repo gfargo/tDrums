@@ -4,6 +4,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { applyKeysSetting } from '@gfargo/tsoundkit/keymap'
 import { runUntilExit } from '@gfargo/tsoundkit/terminal'
+import { createAudioWorker } from '@gfargo/tsoundkit/worker'
 import {
   exportTarget,
   newExport,
@@ -513,6 +514,10 @@ const joinOthers = async (): Promise<BeatLink | undefined> => {
 }
 
 const kitLoader = createWorkerKitLoader()
+// Pad samples and sets are read on a thread of their own, started now so
+// the first , or . doesn't wait for it. runUntilExit stops it on the way out.
+const audioWorker = createAudioWorker()
+audioWorker.warm()
 const [{ output, problems }, link] = await Promise.all([
   openOutput({
     prefer: options.output,
@@ -671,6 +676,7 @@ const app = renderApp(
     initialView={initialView}
     fx={output instanceof StreamOutput ? output.send : undefined}
     sampleFolder={process.cwd()}
+    worker={audioWorker}
     onExport={onExport}
   />,
   {

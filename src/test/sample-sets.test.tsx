@@ -14,6 +14,7 @@ import {
   type SetPickerState,
 } from '@gfargo/tsoundkit/sample-sets'
 import { saveSliceSet, type SliceKind } from '@gfargo/tsoundkit/slices'
+import { createAudioWorker } from '@gfargo/tsoundkit/worker'
 import {
   FakeTime,
   delay,
@@ -375,6 +376,61 @@ test('` opens the picker on the Sounds screen, and Enter loads the marked set', 
   t.false(machine.getState().recording)
   controls.handle(keyPress('u'))
   t.is(machine.bank.pads.kick.sample, undefined)
+})
+
+test('with a worker, a set is read off the main thread and the pads keep playing until it is', async (t) => {
+  const { directory, save } = slicesFolder(t)
+  const first = save('first', 3)
+  const second = save('second', 2)
+  const made = makeMachine()
+  const worker = createAudioWorker()
+  t.teardown(async () => worker.close())
+  const controls = new Controls({
+    machine: made.machine,
+    slicesFolder: directory,
+    worker,
+  })
+  controls.handle(keyPress('`'))
+  // The newest first: second, then first.
+  controls.handle(namedKey('down'))
+  controls.handle(namedKey('return'))
+  t.is(made.machine.getState().message, 'Reading first…')
+  // Nothing is on the pads yet, and picking another cancels the first.
+  t.is(made.machine.bank.pads.kick.sample, undefined)
+  controls.handle(namedKey('up'))
+  controls.handle(namedKey('return'))
+  await eventually(() => made.machine.bank.pads.kick.sample !== undefined)
+  t.is(made.machine.bank.pads.kick.sample, path.join(second.folder, '01.wav'))
+  t.is(made.machine.bank.pads.clap.sample, undefined)
+  t.is(made.machine.getState().message, 'Loaded second onto 2 pads')
+  t.not(first.folder, second.folder)
+})
+
+test('with a worker, , and . read the next sample off the main thread', async (t) => {
+  const { directory, save } = slicesFolder(t)
+  const { folder } = save('hits', 3)
+  const made = makeMachine()
+  const worker = createAudioWorker()
+  t.teardown(async () => worker.close())
+  const controls = new Controls({
+    machine: made.machine,
+    initialView: 'sounds',
+    sampleFolder: folder,
+    slicesFolder: directory,
+    worker,
+  })
+  for (let index = 0; index < 4; index++) {
+    controls.handle(namedKey('right'))
+  }
+
+  t.is(controls.getState().parameter, 'sample')
+  // Twice before the first is read: it steps on from where it's going.
+  controls.handle(keyPress('.'))
+  controls.handle(keyPress('.'))
+  await eventually(
+    () => made.machine.bank.pads.kick.sample === path.join(folder, '02.wav')
+  )
+  t.is(made.machine.getState().message, 'Kick: 02.wav')
 })
 
 test('` is the shared key for the sample sets', (t) => {

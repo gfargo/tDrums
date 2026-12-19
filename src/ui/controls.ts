@@ -13,9 +13,12 @@ import {
 } from '@gfargo/tsoundkit/sample-sets'
 import { PATTERN_SLOTS } from '../bank.js'
 import {
+  isPadSampleKept,
   listWavs,
+  preloadPadSamples,
   sampleChoices,
   unusableReason,
+  type SampleWorker,
 } from '../drums/pad-samples.js'
 import { PADS, trackForKey } from '../drums/pads.js'
 import { sliceSetFiles } from '../drums/slice-sets.js'
@@ -103,7 +106,18 @@ export type ControlsOptions = {
   slices folder.
   */
   readonly slicesFolder?: string
+  /**
+  Reads samples and sets off the main thread, so the beat never waits on a
+  decode. Without it they are read as the key is pressed.
+  */
+  readonly worker?: SampleWorker
 }
+
+/**
+How many files `,` and `.` read ahead on the worker: the one to land on,
+and the next few in case it can't be used.
+*/
+const READ_AHEAD = 4
 
 /**
 Keys that edit the step under the cursor, or end its row: . , ; ' and,
@@ -139,6 +153,16 @@ export class Controls {
   private readonly tracker: KeyTracker
   private readonly accents = new Map<string, boolean>()
   private readonly picker: SetPicker
+  private readonly worker: SampleWorker | undefined
+  /**
+  The sample or set being read on the worker, cancelled by the next.
+  */
+  private reading: AbortController | undefined
+  /**
+  Where `,` and `.` step from while a sample is being read: the file it will
+  land on, so holding the key keeps going.
+  */
+  private steppingTo: { track: number; file: string | undefined } | undefined
 
   constructor({
     machine,
@@ -147,8 +171,10 @@ export class Controls {
     onSuspend,
     sampleFolder = process.cwd(),
     slicesFolder,
+    worker,
   }: ControlsOptions) {
     this.machine = machine
+    this.worker = worker
     this.onExport = onExport
     this.onSuspend = onSuspend
     this.sampleFolder = sampleFolder
@@ -447,21 +473,90 @@ export class Controls {
   used and saying why.
   */
   private changeSample(direction: 1 | -1, press: KeyPress): void {
-    const { machine } = this
     const { track } = this.cursor
     const pad = PADS[track]!
-    const current = machine.bank.pads[pad.id].sample
+    const current =
+      this.steppingTo?.track === track
+        ? this.steppingTo.file
+        : this.machine.bank.pads[pad.id].sample
     const choices = sampleChoices(this.readSamples(), current)
     const at = choices.indexOf(current)
-    let target = Math.max(
+    const target = Math.max(
       0,
       Math.min(choices.length - 1, at + direction * (press.shift ? 4 : 1))
     )
+    const ahead: string[] = []
+    for (
+      let index = target;
+      index >= 0 && index < choices.length && ahead.length < READ_AHEAD;
+      index += direction
+    ) {
+      const file = choices[index]
+      if (file !== undefined) {
+        ahead.push(file)
+      }
+    }
+
+    const { worker } = this
+    if (worker === undefined || ahead.every((file) => isPadSampleKept(file))) {
+      this.steppingTo = undefined
+      this.stepSample(track, choices, at, target, direction)
+      return
+    }
+
+    // The pad keeps its sound until the new one is read.
+    this.reading?.abort()
+    const reading = new AbortController()
+    this.reading = reading
+    this.steppingTo = { track, file: choices[target] }
+    this.machine.showMessage(
+      `${pad.name}: reading ${path.basename(choices[target] ?? '')}…`
+    )
+    void preloadPadSamples(ahead, worker, reading.signal).then(() => {
+      if (reading.signal.aborted) {
+        return
+      }
+
+      this.reading = undefined
+      this.steppingTo = undefined
+      const now = sampleChoices(
+        this.state.samples,
+        this.machine.bank.pads[pad.id].sample
+      )
+      const landing = now.indexOf(choices[target])
+      if (landing === -1) {
+        return
+      }
+
+      this.stepSample(
+        track,
+        now,
+        now.indexOf(this.machine.bank.pads[pad.id].sample),
+        landing,
+        direction
+      )
+    })
+  }
+
+  /**
+  Put the sample at `target` in `choices` on the pad, or the first usable one
+  past it going `direction`, saying why any were passed over.
+  */
+  private stepSample(
+    track: number,
+    choices: ReadonlyArray<string | undefined>,
+    at: number,
+    target: number,
+    direction: 1 | -1
+  ): void {
+    const { machine } = this
+    const pad = PADS[track]!
     const unusable = new Set(this.state.unusable)
     const skipped: Array<{ file: string; reason: string }> = []
     let landed = false
-    while (target !== at) {
-      const file = choices[target]
+    let next = target
+    while (next !== at) {
+      const file = choices[next]
       const reason = file === undefined ? undefined : unusableReason(file)
       if (reason === undefined) {
         if (file !== undefined) {
@@ -474,8 +569,8 @@ export class Controls {
 
       unusable.add(file!)
       skipped.push({ file: file!, reason })
-      target += direction
-      if (target < 0 || target >= choices.length) {
+      next += direction
+      if (next < 0 || next >= choices.length) {
         break
       }
     }
@@ -570,6 +665,31 @@ export class Controls {
       return
     }
 
+    const { worker } = this
+    const onPads = files.slice(0, PADS.length)
+    if (worker === undefined || onPads.every((file) => isPadSampleKept(file))) {
+      this.putSet(set, files)
+      return
+    }
+
+    // Read on the worker; the pads keep playing what they have meanwhile,
+    // and picking another set cancels this one.
+    this.reading?.abort()
+    this.steppingTo = undefined
+    const reading = new AbortController()
+    this.reading = reading
+    this.machine.showMessage(`Reading ${set.name}…`)
+    void preloadPadSamples(onPads, worker, reading.signal).then(() => {
+      if (reading.signal.aborted) {
+        return
+      }
+
+      this.reading = undefined
+      this.putSet(set, files)
+    })
+  }
+
+  private putSet(set: SampleSetInfo, files: readonly string[]): void {
     if (this.machine.loadSliceSet(set.name, files) === 0) {
       this.picker.failed(set.name, 'no slice could be used')
       return
