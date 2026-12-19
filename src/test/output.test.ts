@@ -148,6 +148,8 @@ test('the silent output keeps time', (t) => {
 test('asking for no sound gives the silent output', async (t) => {
   const { output } = await openOutput({ prefer: 'none' })
   t.is(output.kind, 'silent')
+  t.deepEqual(output.sound, { off: true })
+  output.close()
 })
 
 test('no sound with tFx on still runs the mixer through the FxSend', async (t) => {
@@ -166,9 +168,11 @@ test('no sound with tFx on still runs the mixer through the FxSend', async (t) =
   t.true(stream.closed)
 })
 
-test('no sound with tFx off is the plain silent output', async (t) => {
+test('no sound with tFx off keeps time with no send', async (t) => {
   const { output } = await openOutput({ prefer: 'none', fx: false })
-  t.true(output instanceof SilentOutput)
+  t.is(output.kind, 'silent')
+  t.is((output as StreamOutput).send, undefined)
+  output.close()
 })
 
 test('a stream player that quits at once is reported', async (t) => {
@@ -176,6 +180,8 @@ test('a stream player that quits at once is reported', async (t) => {
   t.is(output.kind, 'silent')
   t.is(problems.length, 1)
   t.regex(problems[0]!, /false/v)
+  t.deepEqual(output.sound, { failed: true })
+  output.close()
 })
 
 test('a stream player that keeps running is used', async (t) => {
@@ -200,6 +206,7 @@ test('a missing player falls back to no sound', async (t) => {
   })
   t.is(output.kind, 'silent')
   t.deepEqual(problems, ["Couldn't find tdrums-no-such-player"])
+  output.close()
 })
 
 test("an output tDrums doesn't know is named with the ones it does", async (t) => {
@@ -211,6 +218,7 @@ test("an output tDrums doesn't know is named with the ones it does", async (t) =
   t.deepEqual(problems, [
     "tdrums-no-such-player isn't a player tDrums knows. Try pacat, aplay, sox, ffplay, pw-play, paplay, none.",
   ])
+  output.close()
 })
 
 // Skipped where PowerShell is installed, as on Windows.
@@ -224,6 +232,7 @@ withoutPowerShell("an output that isn't installed says so", async (t) => {
   t.is(output.kind, 'silent')
   t.is(problems.length, 1)
   t.regex(problems[0]!, /^PowerShell isn't installed\. /v)
+  output.close()
 })
 
 test('WAV folders left by crashed runs are cleared, and nothing else', (t) => {

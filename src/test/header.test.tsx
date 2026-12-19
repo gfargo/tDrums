@@ -64,10 +64,21 @@ test('the header shows only what is unusual', (t) => {
   ])
 })
 
+test('sound: off shows plain, and a player that stopped shows as failed', (t) => {
+  const { machine } = makeMachine()
+  const off = headerParts(machine.getState(), { sound: { off: true } })
+  t.true(texts(fitParts(off, 200)).includes('sound: off'))
+  t.false(off.some((part) => part.problem === true))
+  const failed = headerParts(machine.getState(), { sound: { failed: true } })
+  t.true(texts(fitParts(failed, 200)).includes('sound: failed'))
+  t.true(failed.some((part) => part.problem === true))
+})
+
 test('sound problems and a failed save are never left out', (t) => {
   const { machine } = makeMachine()
   for (const [state, expected] of [
     [{ player: 'stopped', noPlayer: true }, 'sound: no player'],
+    [{ player: 'sox', failed: true }, 'sound: failed'],
     [{ player: 'afplay', looseTiming: true }, 'sound: afplay (loose timing)'],
   ] as const) {
     const text: string = expected

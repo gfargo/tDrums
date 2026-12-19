@@ -19,6 +19,7 @@ import {
 } from '@gfargo/tsoundkit/too-small'
 import { sampleChoices } from '../drums/pad-samples.js'
 import { PADS, padKeyRows } from '../drums/pads.js'
+import type { AudioOutput } from '../audio/output.js'
 import type { DrumMachine, MachineState } from '../machine.js'
 import {
   getStep,
@@ -61,6 +62,11 @@ export type AppProps = {
   readonly machine: DrumMachine
   readonly outputName: string
   readonly outputKind: 'stream' | 'file' | 'silent'
+  /**
+  The output, whose `sound` the header shows as it changes. Without it,
+  the header goes by `outputName` and `outputKind`.
+  */
+  readonly output?: Pick<AudioOutput, 'sound'>
   readonly initialView?: View
   /**
   Write the current pattern to WAV and MIDI files; returns a message, at
@@ -86,6 +92,7 @@ export default function App({
   machine,
   outputName,
   outputKind,
+  output,
   initialView = 'pads',
   onExport,
   fx,
@@ -213,10 +220,10 @@ export default function App({
 
   const playerName = state.outputName ?? outputName
   // Only a problem with the sound shows in the header.
-  const sound = {
+  const sound = output?.sound ?? {
     player: playerName,
     off: outputKind === 'silent',
-    noPlayer: playerName === 'stopped',
+    failed: playerName === 'stopped',
     looseTiming: outputKind === 'file',
   }
 

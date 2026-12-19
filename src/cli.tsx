@@ -718,6 +718,7 @@ const app = render(
     machine={machine}
     outputName={output.name}
     outputKind={output.kind}
+    output={output}
     initialView={initialView}
     fx={output instanceof StreamOutput ? output.send : undefined}
     sampleFolder={process.cwd()}
