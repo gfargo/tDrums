@@ -278,7 +278,7 @@ test('a tempo, swing or kit that is not right is skipped', (t) => {
   t.deepEqual(problems, [
     `"tempo" in ${file} must be a number of beats per minute from 30 to 300, so it was skipped`,
     `"swing" in ${file} must be a number from 50 to 75, so it was skipped`,
-    `"kit" in ${file} must be one of: Circuit, Studio, Dusty, Boom, so it was skipped`,
+    `"kit" in ${file} must be one of: Circuit, Studio, Dusty, Boom, Brush, Clank, Chip, Hand, so it was skipped`,
   ])
 })
 

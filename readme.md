@@ -141,12 +141,16 @@ In song mode, `9` exports the whole song as WAV and MIDI. From the command line,
 
 ### Kits
 
-| Kit     | Sound                                                           |
-| ------- | --------------------------------------------------------------- |
-| Circuit | Analog drum machine: round kick, snappy snare, tight metal hats |
-| Studio  | Closer to a real kit: tight kick, wide snare, airy cymbals      |
-| Dusty   | Lo-fi: crunchy, dark and a little worn, for boom bap and beats  |
-| Boom    | Long sub kick and crisp hats, for trap and modern hip hop       |
+| Kit     | Sound                                                              |
+| ------- | ------------------------------------------------------------------ |
+| Circuit | Analog drum machine: round kick, snappy snare, tight metal hats    |
+| Studio  | Closer to a real kit: tight kick, wide snare, airy cymbals         |
+| Dusty   | Lo-fi: crunchy, dark and a little worn, for boom bap and beats     |
+| Boom    | Long sub kick and crisp hats, for trap and modern hip hop          |
+| Brush   | Soft jazz kit: felt kick, swept snare, quiet ride and toms         |
+| Clank   | Industrial: distorted kick, metal-sheet snare, clangs and scrapes  |
+| Chip    | 8-bit: blippy kick, noise snare, crunchy hats, like an old console |
+| Hand    | Hand percussion: frame-drum kick, claps, shakers, congas and bells |
 
 ### Your own samples
 
@@ -188,7 +192,7 @@ Sets are kept in `~/.config/tsoundkit/slices` on Linux, `~/Library/Application S
 ## Options
 
 ```text
---kit, -k        Kit to start with: Circuit, Studio, Dusty, Boom
+--kit, -k        Kit to start with: Circuit, Studio, Dusty, Boom, Brush, Clank, Chip, Hand
 --tempo, -t      Tempo in BPM
 --pattern, -p    Pattern to start on, 1-8
 --view           Screen to start on: pads, steps or sounds
@@ -255,7 +259,7 @@ If `XDG_CONFIG_HOME` is set, the folder is `$XDG_CONFIG_HOME/tdrums` on any plat
 | `loopReady`    | `false`      | WAV exports end exactly on the loop, so they loop cleanly (see [Exporting](#exporting))                                                                                               |
 | `tempo`        |              | The tempo a new bank starts at, 30 to 300                                                                                                                                             |
 | `swing`        |              | The swing a new bank starts with, 50 to 75                                                                                                                                            |
-| `kit`          |              | The kit a new bank starts with: `Circuit`, `Studio`, `Dusty` or `Boom`                                                                                                                |
+| `kit`          |              | The kit a new bank starts with: `Circuit`, `Studio`, `Dusty`, `Boom`, `Brush`, `Clank`, `Chip` or `Hand`                                                                              |
 | `length`       |              | Steps in a new bank's empty pattern: 8, 12, 16, 24, 32, 48 or 64                                                                                                                      |
 
 Every key is optional, and a flag typed on the command line wins over the file. `tdrums --calibrate` writes `latency` for you (see [Sound](#sound)) and leaves the rest of the file as it was. tPiano and tBand read the same `output`, `stream`, `player`, `latency`, `playerBuffer` and `keys` settings from their own folders. In `samples` and `exportFolder`, `~` is your home folder, and a relative folder starts from the settings file's folder (for `exportFolder` too, so it means the same wherever you start tDrums). `tempo`, `swing`, `kit` and `length` only set how a new bank starts (the first run, or a new file with `--bank`), and `length` only its empty pattern, as the starter patterns keep their own; a bank you already have remembers its own, and `--tempo` and `--kit` still win. If a value isn't right, or a key isn't one of these (a typo such as `count-in` for `countIn`), tDrums says so when it starts and uses its default for that one. A `samples` folder that can't be read, or has no matching files, is reported the same way as with `--samples`, and the kit plays.
