@@ -5,7 +5,12 @@ import {
   encodeMidi,
   type MidiNote,
 } from '@gfargo/tsoundkit/midi'
-import { encodeWav, Pcm16Encoder } from '@gfargo/tsoundkit/wav'
+import {
+  finishSlices,
+  runSlices,
+  wavInSlices,
+  type SliceWork,
+} from '@gfargo/tsoundkit/wav-export'
 import type { Bank } from './bank.js'
 import { CHANNELS, Mixer } from './audio/mixer.js'
 import { PADS } from './drums/pads.js'
@@ -110,33 +115,11 @@ The most times `--loops` can play a pattern or the song.
 export const MAX_LOOPS = 256
 
 /**
-The longest WAV export, in seconds. The whole file is held in memory while
-it's written, so a longer one could use more than a computer has.
-*/
-export const MAX_WAV_SECONDS = 20 * 60
-
-/**
 How long a chain of patterns plays, in seconds, without the tail of its
 last hits.
 */
 export const chainSeconds = (bank: Bank, chain: Chain): number =>
   (chainSteps(bank, chain) * 60) / bank.tempo / STEPS_PER_BEAT
-
-/**
-Why a chain is too long to write as a WAV file, or undefined.
-*/
-export const wavLengthProblem = (
-  bank: Bank,
-  chain: Chain
-): string | undefined => {
-  const seconds = chainSeconds(bank, chain)
-  if (seconds <= MAX_WAV_SECONDS) {
-    return undefined
-  }
-
-  const minutes = Math.ceil(seconds / 60)
-  return `Too long for a WAV file: ${minutes} minutes, and the most is ${MAX_WAV_SECONDS / 60}`
-}
 
 /**
 Frames of audio rendered between pauses: a second's worth, so the app can
@@ -168,15 +151,15 @@ export type RenderOptions = {
 }
 
 /**
-Render a chain a slice at a time, yielding between slices; returns the
-whole of it.
+Render a chain a slice at a time, yielding how far it has got between
+slices; returns the whole of it.
 */
-function* renderSlices(
+export function* renderSlices(
   bank: Bank,
   sounds: SoundSet,
   chain: Chain,
   { loopReady = false, tuned }: RenderOptions = {}
-): Generator<void, Float32Array> {
+): SliceWork<Float32Array> {
   const mixer = new Mixer(SYNTH_RATE)
   const shaped = PADS.map((pad) =>
     shapeSound(sounds.sounds[pad.id], bank.pads[pad.id], tuned)
@@ -273,82 +256,11 @@ function* renderSlices(
       )
     }
 
-    yield
+    yield Math.min(1, sliceEnd / total)
   }
 
   // A view rather than a copy: a long export would copy for a while.
   return audio.subarray(skipped * CHANNELS)
-}
-
-/**
-Render a chain a slice at a time, then encode it as a WAV file a slice at a
-time, yielding between slices.
-*/
-function* wavSlices(
-  bank: Bank,
-  sounds: SoundSet,
-  chain: Chain,
-  options: RenderOptions = {}
-): Generator<void, Uint8Array> {
-  const rendering = renderSlices(bank, sounds, chain, options)
-  let rendered = rendering.next()
-  while (!rendered.done) {
-    yield
-    rendered = rendering.next()
-  }
-
-  const audio = rendered.value
-  // An empty file's header, its sizes then set for the audio that follows.
-  const header = encodeWav(new Float32Array(0), SYNTH_RATE, CHANNELS)
-  const bytes = new Uint8Array(header.length + audio.length * 2)
-  bytes.set(header)
-  const view = new DataView(bytes.buffer)
-  view.setUint32(4, bytes.length - 8, true)
-  // The data chunk's size ends the header.
-  view.setUint32(header.length - 4, audio.length * 2, true)
-  // One encoder carries its dither on from slice to slice, so the file is
-  // the same as `encodeWav` makes in one go.
-  const encoder = new Pcm16Encoder()
-  const samples = SLICE_FRAMES * CHANNELS
-  for (let from = 0; from < audio.length; from += samples) {
-    yield
-    bytes.set(
-      encoder.encode(audio.subarray(from, from + samples)),
-      header.length + from * 2
-    )
-  }
-
-  return bytes
-}
-
-/**
-Run a slice generator to its end at once.
-*/
-const finish = <T>(slices: Generator<void, T>): T => {
-  for (;;) {
-    const { done, value } = slices.next()
-    if (done) {
-      return value
-    }
-  }
-}
-
-/**
-Run a slice generator to its end, pausing between slices.
-*/
-const finishWithPauses = async <T>(
-  slices: Generator<void, T>,
-  pause: () => Promise<void>
-): Promise<T> => {
-  for (;;) {
-    const { done, value } = slices.next()
-    if (done) {
-      return value
-    }
-
-    // eslint-disable-next-line no-await-in-loop -- one slice at a time
-    await pause()
-  }
 }
 
 /**
@@ -361,15 +273,8 @@ export const renderChain = (
   sounds: SoundSet,
   chain: Chain,
   loopReady = false
-): Float32Array => finish(renderSlices(bank, sounds, chain, { loopReady }))
-
-/**
-Wait for whatever else is due, such as drawing the screen and playing.
-*/
-const breathe = async () =>
-  new Promise<void>((resolve) => {
-    setImmediate(resolve)
-  })
+): Float32Array =>
+  finishSlices(renderSlices(bank, sounds, chain, { loopReady }))
 
 /**
 `renderChain` a second of audio at a time, letting the app draw and play
@@ -379,12 +284,11 @@ export const renderChainInSlices = async (
   bank: Bank,
   sounds: SoundSet,
   chain: Chain,
-  {
-    pause = breathe,
-    ...options
-  }: RenderOptions & { pause?: () => Promise<void> } = {}
+  { pause, ...options }: RenderOptions & { pause?: () => Promise<void> } = {}
 ): Promise<Float32Array> =>
-  finishWithPauses(renderSlices(bank, sounds, chain, options), pause)
+  runSlices(renderSlices(bank, sounds, chain, options), {
+    ...(pause && { pause }),
+  })
 
 export const patternToWav = (
   bank: Bank,
@@ -398,7 +302,13 @@ export const chainToWav = (
   sounds: SoundSet,
   chain: Chain,
   loopReady = false
-) => finish(wavSlices(bank, sounds, chain, { loopReady }))
+) =>
+  finishSlices(
+    wavInSlices(renderSlices(bank, sounds, chain, { loopReady }), {
+      sampleRate: SYNTH_RATE,
+      channels: CHANNELS,
+    })
+  )
 
 /**
 `chainToWav` a second of audio at a time, rendered then encoded, letting the
@@ -408,12 +318,15 @@ export const chainToWavInSlices = async (
   bank: Bank,
   sounds: SoundSet,
   chain: Chain,
-  {
-    pause = breathe,
-    ...options
-  }: RenderOptions & { pause?: () => Promise<void> } = {}
+  { pause, ...options }: RenderOptions & { pause?: () => Promise<void> } = {}
 ): Promise<Uint8Array> =>
-  finishWithPauses(wavSlices(bank, sounds, chain, options), pause)
+  runSlices(
+    wavInSlices(renderSlices(bank, sounds, chain, options), {
+      sampleRate: SYNTH_RATE,
+      channels: CHANNELS,
+    }),
+    { ...(pause && { pause }) }
+  )
 
 /**
 The pattern as General MIDI drum notes on channel 10, with swing.

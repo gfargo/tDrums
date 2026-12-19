@@ -14,6 +14,11 @@ import {
 } from '@gfargo/tsoundkit/export-file'
 import { commandProblem } from '@gfargo/tsoundkit/players'
 import {
+  exportProgressText,
+  exportWav,
+  wavLengthProblem,
+} from '@gfargo/tsoundkit/wav-export'
+import {
   DEFAULT_UNDO_STEPS,
   MAX_UNDO_STEPS,
   undoBudgetProblem,
@@ -46,17 +51,19 @@ import {
   setLoadedText,
   sliceSetFiles,
 } from './drums/slice-sets.js'
+import { CHANNELS } from './audio/mixer.js'
+import { SYNTH_RATE } from './drums/synth.js'
 import { kitSounds, type SoundSet } from './drums/sounds.js'
 import {
   emptyChainProblem,
   exportFormat,
   chainToMidi,
   chainToWav,
-  chainToWavInSlices,
+  chainSeconds,
   MAX_LOOPS,
   repeatPattern,
   songChain,
-  wavLengthProblem,
+  renderSlices,
   type Chain,
 } from './export.js'
 import { DrumMachine, songText } from './machine.js'
@@ -399,7 +406,7 @@ if (cli.input[0] === 'export') {
 
   const tooLong =
     exportFormat(file) === 'wav'
-      ? wavLengthProblem(bank, what.chain)
+      ? wavLengthProblem(chainSeconds(bank, what.chain))
       : undefined
   if (tooLong !== undefined) {
     fail(`${tooLong}. Use fewer --loops, or write a .mid file.`)
@@ -649,25 +656,37 @@ const onExport = async (): Promise<ExportResult> => {
     return empty
   }
 
-  const tooLong = wavLengthProblem(current, what.chain)
+  const tooLong = wavLengthProblem(chainSeconds(current, what.chain))
   if (tooLong !== undefined) {
     return { problem: `${tooLong}; nothing was saved` }
   }
 
   try {
-    const wav = await chainToWavInSlices(
-      current,
-      machine.soundSet,
-      what.chain,
-      { loopReady, tuned: machine.tunedSounds }
-    )
     // The exportFolder setting, or the folder tDrums started in; two presses
     // in the same second get their own files.
     const target = await newExport({
       folder: settings.exportFolder,
       name: what.base,
     })
-    await fs.promises.writeFile(target.file('.wav'), wav, { flag: 'wx' })
+    const wavFile = target.file('.wav')
+    await exportWav(
+      wavFile,
+      renderSlices(current, machine.soundSet, what.chain, {
+        loopReady,
+        tuned: machine.tunedSounds,
+      }),
+      {
+        sampleRate: SYNTH_RATE,
+        channels: CHANNELS,
+        seconds: chainSeconds(current, what.chain),
+        onProgress: (fraction) => {
+          machine.showMessage(
+            exportProgressText(path.basename(wavFile), fraction),
+            { lasting: true }
+          )
+        },
+      }
+    )
     writeExport(target.file('.mid'), current, what.chain, { name: what.name })
     return savedText(target)
   } catch (error) {

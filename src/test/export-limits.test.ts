@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import test from 'ava'
 import { encodeWav } from '@gfargo/tsoundkit/wav'
+import { MAX_WAV_SECONDS, wavLengthProblem } from '@gfargo/tsoundkit/wav-export'
 import { createBank, saveBank } from '../bank.js'
 import { findKit, KITS } from '../drums/kits.js'
 import { PADS } from '../drums/pads.js'
@@ -16,12 +17,10 @@ import {
   chainToWavInSlices,
   emptyChainProblem,
   MAX_LOOPS,
-  MAX_WAV_SECONDS,
   renderChain,
   renderChainInSlices,
   repeatPattern,
   songChain,
-  wavLengthProblem,
 } from '../export.js'
 import { DrumMachine } from '../machine.js'
 import {
@@ -110,11 +109,14 @@ test('how long a chain lasts decides whether it fits in a WAV file', (t) => {
   const bank = { ...createBank(), tempo: 120 }
   // A bar of 16 sixteenths at 120 BPM is 2 s.
   t.is(chainSeconds(bank, repeatPattern(0, 3)), 6)
-  t.is(wavLengthProblem(bank, repeatPattern(0, MAX_LOOPS)), undefined)
+  t.is(
+    wavLengthProblem(chainSeconds(bank, repeatPattern(0, MAX_LOOPS))),
+    undefined
+  )
   const slow = { ...bank, tempo: 30, song: [0, 1, 2, 3] }
   t.true(chainSeconds(slow, songChain(slow, MAX_LOOPS)) > MAX_WAV_SECONDS)
   t.regex(
-    wavLengthProblem(slow, songChain(slow, MAX_LOOPS)) ?? '',
+    wavLengthProblem(chainSeconds(slow, songChain(slow, MAX_LOOPS))) ?? '',
     /the most is 20$/v
   )
 })
