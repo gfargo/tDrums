@@ -1,8 +1,8 @@
 import {
   barSeconds,
   nextBarAt,
-  type SyncChange,
   type SyncGrid,
+  type SyncPort,
 } from '@gfargo/tsoundkit/sync'
 
 /**
@@ -15,18 +15,7 @@ The part of tSoundKit's sync link that tDrums uses (`--sync`), so tests can
 pass a fake. Times are seconds on the link's clock, which is the clock the
 audio output runs on, started at a different moment.
 */
-export type BeatLink = {
-  readonly grid: SyncGrid
-  readonly role: 'leader' | 'follower'
-  /**
-  Every app linked, this one included. The leader comes first.
-  */
-  readonly apps: string[]
-  readonly now: number
-  setTempo(tempo: number): void
-  onChange(listener: (change: SyncChange) => void): () => void
-  close(): void
-}
+export type BeatLink = SyncPort
 
 /**
 When playback that starts with `leadIn` seconds of count-in should start, so

@@ -28,7 +28,10 @@ test('an unknown --view is refused with a clear message', (t) => {
 
 test('a flag value that is refused is named in the same words as the other apps', (t) => {
   for (const [arguments_, message] of [
-    [['--kit', 'bogus'], '--kit must be one of: Circuit, Studio, Dusty, Boom'],
+    [
+      ['--kit', 'bogus'],
+      '--kit must be one of: Circuit, Studio, Dusty, Boom, Brush, Clank, Chip, Hand',
+    ],
     [
       ['--tempo', 'fast'],
       '--tempo must be a number of beats per minute from 30 to 300',
@@ -76,7 +79,7 @@ test('--version and --help work without a terminal', (t) => {
 test('--help says where the settings file is', (t) => {
   const help = runCli(bin, ['--help'], {
     // eslint-disable-next-line @typescript-eslint/naming-convention
-    env: { XDG_CONFIG_HOME: '/somewhere', TSOUNDKIT_CONFIG_DIR: undefined },
+    env: { XDG_CONFIG_HOME: '/somewhere' },
   })
   t.is(help.code, 0)
   t.true(

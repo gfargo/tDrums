@@ -115,7 +115,7 @@ tDrums takes the keys it has in common with [tPiano](https://github.com/gfargo/t
 | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | ![Recording a loop on the Dusty kit, with the last snare hit taken back](media/tdrums-recording.svg) | ![The Sounds screen with the kick turned down and tuned down](media/tdrums-sounds.svg) |
 
-The line at the bottom always shows the keys for the screen you're on, and `?` swaps the screen for the full list; while it's open, `↑` `↓` (or `Page Up` `Page Down`) turn its pages and the keys behind it do nothing. The header shows only what is unusual: song mode, the click, note repeat, a swing other than 50 %, the kit, `→ tFx` and its look while tDrums is linked to tFx, `sound: off` when you turned sound off, and anything wrong: `sound: no player`, `sound: failed`, `(loose timing)`, or `not saved` while the patterns can't be saved. In narrow windows it leaves out what it has no room for, whole: the tFx link first, then the kit and the rest; the tempo, recording and any problem always stay.
+The line at the bottom always shows the keys for the screen you're on, and `?` swaps the screen for the full list; while it's open, `↑` `↓` (or `Page Up` `Page Down`) turn its pages and the keys behind it do nothing. The header shows only what is unusual: song mode, the click, note repeat, a swing other than 50 %, the kit, `→ tFx` and its look while tDrums is linked to tFx, `sound: off` when you turned sound off, and anything wrong: `sound: no player` (none is installed, and the message says what to install), `sound: failed` (the player stopped and tDrums gave up on it), `(loose timing)`, or `not saved` while the patterns can't be saved; that goes when the next save works. In narrow windows it leaves out what it has no room for, whole: the tFx link first, then the kit and the rest; the tempo, recording and any problem always stay.
 
 Above the keys, a message says what the last key did, and fades after a few seconds. Something wrong (the sound failing, a save or export failing, or anything that went wrong as tDrums started) is marked `!` and stays until `Esc`; the help lists it after that, and tDrums prints it again when it quits. The step grid draws one column per step and Sounds shows one setting at a time; under 94 columns the sample shows on its own while you pick it. tDrums needs at least 44×18; anything smaller shows a note asking for more room while the beat keeps going.
 
@@ -141,12 +141,16 @@ In song mode, `9` exports the whole song as WAV and MIDI. From the command line,
 
 ### Kits
 
-| Kit     | Sound                                                           |
-| ------- | --------------------------------------------------------------- |
-| Circuit | Analog drum machine: round kick, snappy snare, tight metal hats |
-| Studio  | Closer to a real kit: tight kick, wide snare, airy cymbals      |
-| Dusty   | Lo-fi: crunchy, dark and a little worn, for boom bap and beats  |
-| Boom    | Long sub kick and crisp hats, for trap and modern hip hop       |
+| Kit     | Sound                                                              |
+| ------- | ------------------------------------------------------------------ |
+| Circuit | Analog drum machine: round kick, snappy snare, tight metal hats    |
+| Studio  | Closer to a real kit: tight kick, wide snare, airy cymbals         |
+| Dusty   | Lo-fi: crunchy, dark and a little worn, for boom bap and beats     |
+| Boom    | Long sub kick and crisp hats, for trap and modern hip hop          |
+| Brush   | Soft jazz kit: felt kick, swept snare, quiet ride and toms         |
+| Clank   | Industrial: distorted kick, metal-sheet snare, clangs and scrapes  |
+| Chip    | 8-bit: blippy kick, noise snare, crunchy hats, like an old console |
+| Hand    | Hand percussion: frame-drum kick, claps, shakers, congas and bells |
 
 ### Your own samples
 
@@ -188,7 +192,7 @@ Sets are kept in `~/.config/tsoundkit/slices` on Linux, `~/Library/Application S
 ## Options
 
 ```text
---kit, -k        Kit to start with: Circuit, Studio, Dusty, Boom
+--kit, -k        Kit to start with: Circuit, Studio, Dusty, Boom, Brush, Clank, Chip, Hand
 --tempo, -t      Tempo in BPM
 --pattern, -p    Pattern to start on, 1-8
 --view           Screen to start on: pads, steps or sounds
@@ -210,7 +214,7 @@ Sets are kept in `~/.config/tsoundkit/slices` on Linux, `~/Library/Application S
 --loop-ready     With export: end a .wav exactly on the loop, so it loops cleanly
 ```
 
-Your eight patterns, tempo, kit and sound settings (each pad's sample included) are saved to `bank.json` in your config folder (`~/.config/tdrums` on Linux, `~/Library/Application Support/tdrums` on macOS, `%APPDATA%\tdrums` on Windows) whenever you change them. If the file can't be read as a bank, tDrums keeps a copy of it beside the original (`bank.broken-…json`), says so, and starts with the starter patterns. A bank saved by a newer tDrums is never opened or saved over: tDrums says so and stops, so update it or pick another file with `--bank`.
+Your eight patterns, tempo, kit and sound settings (each pad's sample included) are saved to `bank.json` in your config folder (`~/.config/tdrums` on Linux, `~/Library/Application Support/tdrums` on macOS, `%APPDATA%\tdrums` on Windows) whenever you change them. If the file can't be read as a bank, tDrums keeps a copy of it beside the original (`bank.broken-…json`), says so, and starts with the starter patterns (in a narrow window the message is shortened to "Couldn't read the patterns"). A bank saved by a newer tDrums is never opened or saved over: tDrums says so and stops, so update it or pick another file with `--bank`.
 
 ### Settings
 
@@ -255,10 +259,10 @@ If `XDG_CONFIG_HOME` is set, the folder is `$XDG_CONFIG_HOME/tdrums` on any plat
 | `loopReady`    | `false`      | WAV exports end exactly on the loop, so they loop cleanly (see [Exporting](#exporting))                                                                                               |
 | `tempo`        |              | The tempo a new bank starts at, 30 to 300                                                                                                                                             |
 | `swing`        |              | The swing a new bank starts with, 50 to 75                                                                                                                                            |
-| `kit`          |              | The kit a new bank starts with: `Circuit`, `Studio`, `Dusty` or `Boom`                                                                                                                |
+| `kit`          |              | The kit a new bank starts with: `Circuit`, `Studio`, `Dusty`, `Boom`, `Brush`, `Clank`, `Chip` or `Hand`                                                                              |
 | `length`       |              | Steps in a new bank's empty pattern: 8, 12, 16, 24, 32, 48 or 64                                                                                                                      |
 
-Every key is optional, and a flag typed on the command line wins over the file. `tdrums --calibrate` writes `latency` for you (see [Sound](#sound)) and leaves the rest of the file as it was. tPiano and tBand read the same `output`, `stream`, `player`, `latency`, `playerBuffer` and `keys` settings from their own folders. In `samples` and `exportFolder`, `~` is your home folder, and a relative folder starts from the settings file's folder (for `exportFolder` too, so it means the same wherever you start tDrums). `tempo`, `swing`, `kit` and `length` only set how a new bank starts (the first run, or a new file with `--bank`), and `length` only its empty pattern, as the starter patterns keep their own; a bank you already have remembers its own, and `--tempo` and `--kit` still win. If a value isn't right, or a key isn't one of these (a typo such as `count-in` for `countIn`), tDrums says so when it starts and uses its default for that one. A `samples` folder that can't be read, or has no matching files, is reported the same way as with `--samples`, and the kit plays.
+Every key is optional, and a flag typed on the command line wins over the file. `tdrums --calibrate` writes `latency` for you (see [Sound](#sound)) and leaves the rest of the file as it was (a settings file that can't be read is kept beside the original as `settings.broken-…json` first). tPiano and tBand read the same `output`, `stream`, `player`, `latency`, `playerBuffer` and `keys` settings from their own folders. In `samples` and `exportFolder`, `~` is your home folder, and a relative folder starts from the settings file's folder (for `exportFolder` too, so it means the same wherever you start tDrums). `tempo`, `swing`, `kit` and `length` only set how a new bank starts (the first run, or a new file with `--bank`), and `length` only its empty pattern, as the starter patterns keep their own; a bank you already have remembers its own, and `--tempo` and `--kit` still win. If a value isn't right, or a key isn't one of these (a typo such as `count-in` for `countIn`), tDrums says so when it starts and uses its default for that one. A `samples` folder that can't be read, or has no matching files, is reported the same way as with `--samples`, and the kit plays.
 
 #### Moving the keys
 
@@ -292,7 +296,7 @@ Steps with a chance under 100 % are decided the same way on every export, so exp
 
 `tdrums export` with no file name writes a `.wav` named for the pattern and the time into the `exportFolder` setting's folder (made if it isn't there), or the folder you're in when the setting isn't set; a file name you type always wins, and a relative one starts from the folder you're in.
 
-Export writes `.wav` or `.mid` files only, and won't replace a file that's already there unless you add `--force`. `--loops` goes up to 256, and a WAV file can last at most 20 minutes, as it's built in memory; a longer export says so and writes nothing (a `.mid` file has no such limit). `9` inside tDrums writes both files next to where you started it (or in the `exportFolder` setting's folder), with a new name each time; the beat and the screen carry on while it does, and the message line shows the progress (`Writing beat.wav… 40%`) until it's done. A file is written whole or not at all, so a crash never leaves half a WAV.
+Export writes `.wav` or `.mid` files only, and won't replace a file that's already there unless you add `--force`. `--loops` goes up to 256, and a WAV file can last at most 20 minutes, as it's built in memory; a longer export says so and writes nothing (a `.mid` file has no such limit). `9` inside tDrums writes both files next to where you started it (or in the `exportFolder` setting's folder), with a new name each time, and never over a file that's there (if one turns up first, it says so and saves nothing); the beat and the screen carry on while it does, and the message line shows the progress (`Writing beat.wav… 40%`) until it's done. A file is written whole or not at all, so a crash never leaves half a WAV.
 
 ### Playing with tPiano, tBand and tBass
 

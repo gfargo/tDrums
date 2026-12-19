@@ -1462,8 +1462,11 @@ export class DrumMachine {
   Say that something is wrong, drawn with "!" in the error colour, until
   Esc or until `resolveProblem(id)`. The help lists it too.
   */
-  showProblem(message: string, id: string = message): void {
-    this.messages.problem(message, { id })
+  showProblem(message: string, id: string = message, short?: string): void {
+    this.messages.problem(message, {
+      id,
+      ...(short !== undefined && { short }),
+    })
   }
 
   resolveProblem(id: string): void {

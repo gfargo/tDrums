@@ -37,8 +37,12 @@ test('a bank from a newer tDrums is refused, not read and saved over', (t) => {
   })
   const { file, backups, done } = withBank(newer)
   const loaded = loadBank(file)
-  t.regex(loaded.refused ?? '', /saved by a newer tDrums/v)
+  t.regex(
+    loaded.refused ?? '',
+    /A newer tDrums saved the patterns; update tDrums to open the file, or use --bank/v
+  )
   t.regex(loaded.refused ?? '', /--bank/v)
+  t.false((loaded.refused ?? '').includes('started fresh'))
   t.true(loaded.keep)
   t.deepEqual(backups(), [])
   t.is(fs.readFileSync(file, 'utf8'), newer)
@@ -52,7 +56,7 @@ const holdsNoBank = test.macro({
     t.true(loaded.isNew)
     t.regex(
       loaded.problem ?? '',
-      /^Couldn't read the patterns in .*The old file is kept as bank\.broken-\d{8}-\d{6}\.json\.$/v
+      /^Couldn't read the patterns; the old file is kept aside as bank\.broken-\d{8}-\d{6}\.json, and tDrums started fresh\. /v
     )
     const [backup] = backups()
     t.is(backups().length, 1)
@@ -176,7 +180,10 @@ test('tdrums stops with a message rather than open a newer bank', (t) => {
     }
   )
   t.is(result.status, 1)
-  t.regex(result.stderr, /was saved by a newer tDrums/v)
+  t.regex(
+    result.stderr,
+    /A newer tDrums saved the patterns.*is left as it was/v
+  )
   t.false(fs.existsSync(path.join(folder, 'out.mid')))
   done()
 })

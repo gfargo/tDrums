@@ -4,19 +4,14 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
+import type { SoundState } from '@gfargo/tsoundkit/header'
 import {
-  filePlayers,
-  isOnPath,
-  parseFilePlayer,
-  parseStreamPlayer,
-  streamPlayers,
-  unavailablePlayer,
-  type FilePlayer,
-  type StreamPlayer,
-} from '@gfargo/tsoundkit/players'
+  openOutput as openAppOutput,
+  type AppOutput,
+} from '@gfargo/tsoundkit/output'
+import type { FilePlayer } from '@gfargo/tsoundkit/players'
 import {
   AudioStream,
-  openStream,
   realClock,
   realTimers,
   type AudioStreamOptions,
@@ -43,6 +38,10 @@ so a sequencer can schedule hits slightly ahead and have them land exactly.
 export type AudioOutput = {
   readonly kind: 'stream' | 'file' | 'silent'
   readonly name: string
+  /**
+  How the sound stands, for the header's sound part.
+  */
+  readonly sound?: SoundState
   /**
   Estimated seconds between scheduling a sound for `now()` and hearing it.
   */
@@ -114,8 +113,22 @@ export class StreamOutput implements AudioOutput {
     /**
     `silent` for a stream with no player: it keeps time and still feeds tFx.
     */
-    readonly kind: 'stream' | 'silent' = 'stream'
+    readonly kind: 'stream' | 'silent' = 'stream',
+    /**
+    The output tSoundKit opened, which says how the sound stands.
+    */
+    private readonly opened?: AppOutput
   ) {}
+
+  /**
+  How the sound stands, for the header.
+  */
+  get sound(): SoundState {
+    return (
+      this.opened?.sound ??
+      (this.kind === 'silent' ? { off: true } : { player: this.name })
+    )
+  }
 
   get name(): string {
     return this.stream.name
@@ -399,6 +412,13 @@ written at a few levels, since most file players can't set a volume.
 export class FileOutput implements AudioOutput {
   readonly kind = 'file'
   readonly name: string
+  /**
+  A file player starts each sound late.
+  */
+  get sound(): SoundState {
+    return { player: this.name, looseTiming: true }
+  }
+
   readonly latency = 0.06
   /**
   A player starts when its sound is due, so nothing is mixed ahead.
@@ -581,6 +601,7 @@ see `silentFxOutput`, which also sends the sound to tFx.
 export class SilentOutput implements AudioOutput {
   readonly kind = 'silent'
   readonly name = 'off'
+  readonly sound: SoundState = { off: true }
   readonly latency = 0
   readonly heardDelay = 0
   readonly mixDelay = 0
@@ -623,27 +644,6 @@ export class SilentOutput implements AudioOutput {
   }
 }
 
-/**
-`--output none` with tFx on: no player, but the mixer still runs on the
-stream's clock (an `AudioStream` with no sink) and the FxSend hands tFx the
-sound, so tFx hears it while nothing comes out here.
-*/
-export const silentFxOutput = (): StreamOutput => {
-  const mixer = new Mixer(SAMPLE_RATE)
-  const fx = fxRendering(mixer)
-  const stream = new AudioStream({
-    name: 'off',
-    renderer: fx.renderer,
-    sampleRate: SAMPLE_RATE,
-    channels: CHANNELS,
-    lead: LEAD,
-    sinkLatency: 0,
-    sink: undefined,
-  })
-  fx.send.heardFrame = () => stream.heardFrame()
-  return new StreamOutput(mixer, stream, LEAD, fx, 'silent')
-}
-
 export type OpenOutputOptions = {
   /**
   The playerBuffer setting, passed to streamPlayers as bufferScale.
@@ -681,161 +681,52 @@ export type OpenedOutput = {
 }
 
 /**
-Whether a player's command is installed here. Every check in `openOutput`
-goes through this one.
-*/
-const installed = (player: { command: string }): boolean =>
-  isOnPath(player.command)
-
-/**
 Find the best way to make sound on this machine: a stream player if one is
-installed and starts, then a file player, then silence.
+installed and starts, then a file player, then silence that keeps time.
 */
 export const openOutput = async (
   options: OpenOutputOptions = {}
 ): Promise<OpenedOutput> => {
-  const problems: string[] = []
-  const { prefer, platform } = options
-  if (prefer === 'none' || prefer === 'off') {
-    return {
-      output: options.fx === true ? silentFxOutput() : new SilentOutput(),
-      problems,
-    }
-  }
-
-  const streamCandidates: StreamPlayer[] = []
-  const custom =
-    options.streamCommand === undefined
-      ? undefined
-      : parseStreamPlayer(options.streamCommand)
-  if (custom) {
-    streamCandidates.push(custom)
-  } else if (options.fileCommand === undefined) {
-    streamCandidates.push(
-      ...streamPlayers(platform, 'tDrums', {
-        bufferScale: options.playerBuffer,
-      }).filter((player) => prefer === undefined || player.name === prefer)
-    )
-  }
-
-  const opened = await openStreamOutput(
-    streamCandidates,
-    options.latency,
-    options.fx === true
-  )
-  if (custom && opened.unavailable.length > 0) {
-    problems.push(`Couldn't find ${custom.command}`)
-  }
-
-  problems.push(...opened.problems)
-  if (opened.output) {
-    return { output: opened.output, problems }
-  }
-
-  const fileCandidates: FilePlayer[] = []
-  const customFile =
-    options.fileCommand === undefined
-      ? undefined
-      : parseFilePlayer(options.fileCommand)
-  if (customFile) {
-    fileCandidates.push(customFile)
-  } else if (options.streamCommand === undefined) {
-    fileCandidates.push(
-      ...filePlayers(platform).filter(
-        (player) => prefer === undefined || player.name === prefer
-      )
-    )
-  }
-
-  const filePlayer = fileCandidates.find((player) => installed(player))
-  if (customFile && !filePlayer) {
-    problems.push(`Couldn't find ${customFile.command}`)
-  }
-
-  if (filePlayer) {
-    return { output: new FileOutput(filePlayer), problems }
-  }
-
-  const unavailable =
-    prefer === undefined
-      ? undefined
-      : unavailablePlayer(prefer, {
-          appName: 'tDrums',
-          players: [
-            ...streamPlayers(platform, 'tDrums', {
-              bufferScale: options.playerBuffer,
-            }),
-            ...filePlayers(platform),
-          ],
-          available: installed,
-          platform,
-        })
-  if (unavailable !== undefined) {
-    problems.push(unavailable)
-  }
-
-  return { output: new SilentOutput(), problems }
-}
-
-/**
-Start the first of `players` that is installed and starts, and keep sound
-going through the others if it stops later.
-*/
-const openStreamOutput = async (
-  players: readonly StreamPlayer[],
-  latency: number | undefined,
-  fx: boolean
-): Promise<{
-  output: StreamOutput | undefined
-  /**
-  Why players that were tried didn't start.
-  */
-  problems: string[]
-  /**
-  Players left out because they aren't installed.
-  */
-  unavailable: string[]
-}> => {
-  if (players.length === 0) {
-    return { output: undefined, problems: [], unavailable: [] }
-  }
-
   const mixer = new Mixer(SAMPLE_RATE)
-  // Hands tFx a copy of the sound while it's running; the sound itself comes
-  // out untouched.
-  const sending = fx ? fxRendering(mixer) : undefined
-  // Switches only happen once the stream is playing, by when the output
-  // exists to hear of them.
-  let playerChanged: StreamOutput['playerChanged'] = () => undefined
-  const opened = await openStream({
+  // Hands tFx a copy of the sound while it's running, with the clicks added
+  // after it so tFx never hears them; the sound itself comes out untouched.
+  const clicks = new Mixer(SAMPLE_RATE)
+  let renderer: Renderer | undefined
+  const opened = await openAppOutput<FileOutput>(mixer, {
     appName: 'tDrums',
-    renderer: sending?.renderer ?? mixer,
     sampleRate: SAMPLE_RATE,
     channels: CHANNELS,
     lead: LEAD,
-    players,
-    available: installed,
-    // Holds for whichever player takes over later, too.
-    playerLatency: latency,
-    onChange(name, message) {
-      playerChanged(name, message)
+    prefer: options.prefer,
+    stream: options.streamCommand,
+    latency: options.latency,
+    playerBuffer: options.playerBuffer,
+    platform: options.platform,
+    fx: options.fx === true && {
+      app: 'tdrums',
+      wrap(send) {
+        renderer = new WithClicks(send, clicks)
+        return renderer
+      },
+    },
+    files: {
+      command: options.fileCommand,
+      open: (player) => new FileOutput(player),
     },
   })
-  const { problems, unavailable } = opened
-  if (!opened.stream) {
-    sending?.send.close()
-    return { output: undefined, problems, unavailable }
+  if (opened.kind === 'file') {
+    return { output: opened.output, problems: opened.problems }
   }
 
-  const { stream } = opened
-  if (sending) {
-    sending.send.heardFrame = () => stream.heardFrame()
-  }
-
-  const output = new StreamOutput(mixer, stream, LEAD, sending)
-  playerChanged = (name, message) => {
+  const app = opened.output
+  const fx =
+    renderer === undefined || app.fxSend === undefined
+      ? undefined
+      : { send: app.fxSend, clicks, renderer }
+  const output = new StreamOutput(mixer, app.stream, LEAD, fx, app.kind, app)
+  app.onChange = (name, message) => {
     output.playerChanged(name, message)
   }
 
-  return { output, problems, unavailable }
+  return { output, problems: opened.problems }
 }
