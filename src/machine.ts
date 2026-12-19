@@ -1,8 +1,8 @@
 import path from 'node:path'
-import { clickSounds, countInLength } from '@gfargo/tsoundkit/click'
+import { clickSounds } from '@gfargo/tsoundkit/click'
 import { realTimers, type Timers } from '@gfargo/tsoundkit/stream'
-import { MessageBoard, type ShownMessage } from '@gfargo/tsoundkit/messages'
-import { beatsUntil, syncWords, type BarWait } from '@gfargo/tsoundkit/sync'
+import { MessageBoard } from '@gfargo/tsoundkit/messages'
+import { syncWords } from '@gfargo/tsoundkit/sync'
 import { TapTempo } from '@gfargo/tsoundkit/tempo'
 import {
   clearedMessage,
@@ -13,49 +13,25 @@ import type { AudioOutput } from './audio/output.js'
 import { PATTERN_SLOTS, SONG_LENGTH, type Bank } from './bank.js'
 import { BankHistory, type ChangeInfo } from './history.js'
 import { findKit, KITS } from './drums/kits.js'
-import { PADS, type PadId } from './drums/pads.js'
-import {
-  loadPadSample,
-  sampleProblemText,
-  type PadSampleProblem,
-} from './drums/pad-samples.js'
+import { PADS } from './drums/pads.js'
+import { loadPadSample } from './drums/pad-samples.js'
 import { inlineKitLoader, type KitLoader } from './drums/kit-loader.js'
 import { padsWithSet, setLoadedText } from './drums/slice-sets.js'
 import {
   cachedKitSounds,
   kitSounds,
-  shapeSound,
-  TunedSounds,
   type PadSettings,
   type SoundSet,
+  type TunedSounds,
 } from './drums/sounds.js'
 import { SYNTH_RATE } from './drums/synth.js'
-import { hitsAt, padHit, ratchetOffsets } from './hits.js'
+import { padHit } from './hits.js'
 import {
-  clearPattern,
-  clearTrack,
-  cycleChance,
-  cycleRatchet,
-  cycleStep,
-  extendPattern,
-  fillEuclidean,
-  getChance,
-  getRatchet,
-  getRow,
   getStep,
-  hitCount,
-  LENGTHS,
   levelGain,
-  pasteTrack,
-  rowLength,
-  rowStep,
-  setRowLength,
   setStep,
-  shiftTrack,
   STEPS_PER_BEAT,
-  toggleStep,
   type Level,
-  type Row,
   type Pattern,
 } from './sequencer/pattern.js'
 import {
@@ -65,225 +41,48 @@ import {
   MIN_TEMPO,
   Transport,
 } from './sequencer/transport.js'
-import { alignBar, SYNC_APP, syncedStart, type BeatLink } from './sync.js'
+import { SYNC_APP } from './sync.js'
+import { PadSounds } from './machine/pad-sounds.js'
+import { PatternEditor } from './machine/patterns.js'
+import { playHit, Scheduler } from './machine/scheduler.js'
+import {
+  clampClickVolume,
+  clampCountIn,
+  clampFlashSeconds,
+  clampNumber,
+  plural,
+  songText,
+  STEPS_PER_BAR,
+  SWING_STEPS,
+  type HitRedo,
+  type HitUndo,
+  type MachineCore,
+  type MachineOptions,
+  type MachineState,
+  type RecordedHit,
+} from './machine/state.js'
+import { SyncFollower } from './machine/sync.js'
+
+export {
+  clampCountIn,
+  COUNT_IN_BARS,
+  DEFAULT_CLICK_VOLUME,
+  DEFAULT_FLASH_SECONDS,
+  MAX_FLASH_SECONDS,
+  MIN_FLASH_SECONDS,
+  songText,
+  SWING_STEPS,
+  type HitRedo,
+  type HitUndo,
+  type MachineOptions,
+  type MachineState,
+} from './machine/state.js'
 
 /**
 The sound and choke group a sample set's preview plays under, so each one
 cuts off the one before.
 */
 const SET_PREVIEW = 'set-preview'
-
-/**
-How loud the metronome clicks unless the clickVolume setting says.
-*/
-export const DEFAULT_CLICK_VOLUME = 0.5
-
-// The count-in clicks this much louder than the metronome.
-const COUNT_IN_LIFT = 1.2
-
-const clampClickVolume = (volume: number | undefined): number =>
-  volume !== undefined && Number.isFinite(volume)
-    ? Math.max(0, Math.min(1, volume))
-    : DEFAULT_CLICK_VOLUME
-
-/**
-How long a pad stays lit after a hit unless the flash setting says.
-*/
-export const DEFAULT_FLASH_SECONDS = 0.09
-export const MIN_FLASH_SECONDS = 0.02
-export const MAX_FLASH_SECONDS = 0.5
-
-const clampFlashSeconds = (seconds: number | undefined): number =>
-  seconds !== undefined && Number.isFinite(seconds)
-    ? Math.max(MIN_FLASH_SECONDS, Math.min(MAX_FLASH_SECONDS, seconds))
-    : DEFAULT_FLASH_SECONDS
-
-export type MachineState = {
-  readonly bank: Bank
-  readonly playing: boolean
-  readonly recording: boolean
-  readonly metronome: boolean
-  readonly noteRepeat: boolean
-  /**
-  Bars of clicks before recording starts, when play starts with REC armed
-  (0 for none).
-  */
-  readonly countIn: number
-  /**
-  Beats left in the count-in being heard, or undefined when not counting.
-  */
-  readonly countingIn: number | undefined
-  /**
-  The bar of the take being recorded, counting from 1, or undefined when
-  nothing is being recorded.
-  */
-  readonly takeBar: number | undefined
-  /**
-  While a synced start waits for the other apps' next bar with nothing
-  heard yet: when the first sound (a count-in click or the first step) is
-  heard and when this was worked out, on the link's clock, at the grid's
-  tempo. Worked out again each beat, so the screen counts the beats down.
-  Undefined otherwise, and always without a link.
-  */
-  readonly barWait: BarWait | undefined
-  /**
-  The step being heard right now, or undefined when stopped.
-  */
-  readonly step: number | undefined
-  /**
-  The pattern being heard (it can lag `bank.current` by up to a bar).
-  */
-  readonly playingPattern: number
-  /**
-  A pattern waiting to start at the end of the current loop.
-  */
-  readonly queued: number | undefined
-  /**
-  Whether play goes through the song instead of looping one pattern.
-  */
-  readonly songMode: boolean
-  /**
-  Where in the song the pattern being heard is, from 0, while the song
-  plays.
-  */
-  readonly songPosition: number | undefined
-  /**
-  Tracks sounding right now, for lighting pads.
-  */
-  readonly active: ReadonlySet<number>
-  readonly kitName: string
-  /**
-  Pads whose own sample couldn't be loaded, so they play the kit's sound.
-  */
-  readonly missingSamples: ReadonlySet<PadId>
-  readonly canUndo: boolean
-  readonly canRedo: boolean
-  /**
-  The message line's text: a notice, such as where an export went, which
-  fades, or a problem, which stays until Esc or until it comes right.
-  */
-  readonly message: string | undefined
-  /**
-  The message as tSoundKit's message line draws it, with its kind.
-  */
-  readonly shownMessage: ShownMessage | undefined
-  /**
-  The last save of the patterns failed, and none has worked since.
-  */
-  readonly notSaved: boolean
-  /**
-  The player sound goes to now, when it has changed since start-up
-  ("stopped" when there's none left).
-  */
-  readonly outputName: string | undefined
-  /**
-  How the link to the other apps stands (`--sync`), or undefined without one.
-  */
-  readonly sync: readonly string[] | undefined
-}
-
-export type MachineOptions = {
-  output: AudioOutput
-  bank: Bank
-  timers?: Timers
-  /**
-  Sounds to use instead of the bank's kit (from `--samples`).
-  */
-  samples?: SoundSet
-  /**
-  Whether `samples` came from the settings file rather than `--samples`, to
-  say where to turn them off.
-  */
-  samplesFromSettings?: boolean
-  onBankChange?: (bank: Bank) => void
-  /**
-  Where kits other than the first come from. Defaults to synthesizing on the
-  spot; the app passes a worker-thread loader so playback never stalls.
-  */
-  kitLoader?: KitLoader
-  /**
-  Seconds to look ahead when scheduling steps.
-  */
-  lookahead?: number
-  /**
-  Bars to count in before recording, 0 to 2. Defaults to 1.
-  */
-  countIn?: number
-  /**
-  Seconds a pad stays lit after a hit, 0.02 to 0.5. Defaults to 0.09.
-  */
-  flashSeconds?: number
-  /**
-  How loud the metronome clicks, from 0 to 1. The count-in plays a little
-  louder, so the take's start stands out. Defaults to 0.5.
-  */
-  clickVolume?: number
-  /**
-  How many recorded hits Backspace (or Shift+U) can take back, one at a time (`--undo`).
-  Defaults to 50; 0 turns hit-by-hit undo off.
-  */
-  undoHits?: number
-  /**
-  The link to tPiano, tBand and tBass (`--sync`): play on its beat and share
-  the tempo.
-  */
-  sync?: BeatLink
-  /**
-  Numbers from 0 to 1 that decide whether a step with a chance plays.
-  Defaults to Math.random.
-  */
-  random?: () => number
-  /**
-  Runs a function once the work in hand is done. Changes made before it runs
-  reach the screen together, so the timers that fire for one step (the
-  playhead, the pads lighting, each pad going dark) draw it once. Defaults
-  to setImmediate.
-  */
-  later?: (callback: () => void) => void
-}
-
-/**
-A hit written by recording, and what the step held before it.
-*/
-type RecordedHit = {
-  pattern: number
-  track: number
-  step: number
-  level: Level
-  previous: Level
-}
-
-/**
-What Backspace did: took back a recorded hit, brought back what a clear
-just cleared (saying so itself), or nothing.
-*/
-export type HitUndo =
-  | { result: 'undone'; track: number }
-  | { result: 'nothing' | 'off' | 'uncleared' }
-
-/**
-What Ctrl+Y did: brought back a hit, cleared again what Backspace brought
-back (saying so itself), or nothing.
-*/
-export type HitRedo =
-  | { result: 'brought'; track: number }
-  | { result: 'nothing' | 'off' | 'cleared' }
-
-export const COUNT_IN_BARS = [0, 1, 2] as const
-const BEATS_PER_BAR = 4
-const STEPS_PER_BAR = STEPS_PER_BEAT * BEATS_PER_BAR
-
-/**
-A song as the screen numbers its patterns: `1 1 2 3`.
-*/
-export const songText = (song: readonly number[]): string =>
-  song.map((slot) => slot + 1).join(' ')
-
-export const SWING_STEPS = [50, 54, 58, 62, 66, 70] as const
-/**
-Seconds to get ready before a synced start, on top of the output latency.
-*/
-const SYNC_READY = 0.1
 const UNDO_LIMIT = 100
 
 /**
@@ -296,19 +95,13 @@ export class DrumMachine {
   private readonly output: AudioOutput
   private readonly timers: Timers
   private readonly transport: Transport
-  private readonly link: BeatLink | undefined
-  private readonly unlink: (() => void) | undefined
+  private readonly sync: SyncFollower | undefined
   private readonly samples: SoundSet | undefined
   private readonly samplesFromSettings: boolean
   private readonly kitLoader: KitLoader
-  private sounds: SoundSet
-  // Each pad's own sample, while the bank asks for it.
-  private readonly padSamples = new Map<
-    PadId,
-    { file: string; sound: Float32Array }
-  >()
-
-  private readonly sampleProblems = new Map<PadId, PadSampleProblem>()
+  private readonly sounds: PadSounds
+  private readonly scheduler: Scheduler
+  private readonly editor: PatternEditor
   private readonly onBankChange: (bank: Bank) => void
   private readonly history = new BankHistory(UNDO_LIMIT)
   private readonly hits: UndoHistory<RecordedHit>
@@ -316,25 +109,6 @@ export class DrumMachine {
   private readonly flashMs: number
   private readonly pendingTimers = new Set<unknown>()
   private readonly held = new Map<number, Level>()
-  private readonly tuned = new TunedSounds()
-  private readonly tuningTimers = new Set<unknown>()
-  private readonly skipOnce = new Set<string>()
-  private readonly stepPatterns = new Map<
-    number,
-    { pattern: number; step: number }
-  >()
-
-  private position = 0
-  private schedulingPattern = 0
-  // Where in the song the pattern being scheduled is; -1 before the first.
-  private songIndex = 0
-  // Until the first step of the pattern after any count-in is scheduled.
-  private firstStep = true
-  private takeStarted = false
-  // Transport steps of clicks before the pattern, for this run.
-  private countInSteps = 0
-  // The transport step a recording take was first heard on.
-  private takeStart: number | undefined
   // What the count-in key turns back on.
   private readonly countInWhenOn: number
   private readonly taps = new TapTempo({ min: MIN_TEMPO, max: MAX_TEMPO })
@@ -344,17 +118,10 @@ export class DrumMachine {
   until Esc or until they come right, and are listed in the help.
   */
   readonly messages: MessageBoard
-  private readonly random: () => number
   private readonly later: (callback: () => void) => void
   // Whether listeners are waiting to hear of a change.
   private notifyPending = false
-  // The row Shift+P copied, for P to paste. Not saved.
-  private copiedRow: { track: number; row: Row } | undefined
   private disposed = false
-  // How loud the metronome clicks; the count-in is a little louder.
-  private readonly clickGain: number
-  // Wakes when the beats left before a synced start is heard change.
-  private waitTimer: unknown
 
   constructor(options: MachineOptions) {
     this.output = options.output
@@ -363,10 +130,11 @@ export class DrumMachine {
     this.samplesFromSettings = options.samplesFromSettings ?? false
     this.kitLoader = options.kitLoader ?? inlineKitLoader
     this.onBankChange = options.onBankChange ?? (() => undefined)
-    this.random = options.random ?? Math.random
+    const random = options.random ?? Math.random
     this.later = options.later ?? setImmediate
     const countIn = clampCountIn(options.countIn ?? 1)
-    this.clickGain = clampClickVolume(options.clickVolume)
+    // How loud the metronome clicks; the count-in is a little louder.
+    const clickGain = clampClickVolume(options.clickVolume)
     this.flashMs = clampFlashSeconds(options.flashSeconds) * 1000
     this.hits = new UndoHistory(options.undoHits)
     this.messages = new MessageBoard({ now: () => this.output.now() * 1000 })
@@ -376,8 +144,7 @@ export class DrumMachine {
     this.countInWhenOn = countIn > 0 ? countIn : 1
     const { bank } = options
     const kit = findKit(bank.kit) ?? KITS[0]!
-    this.sounds = this.samples ?? kitSounds(kit)
-    const kitName = this.sounds.name
+    const sounds = this.samples ?? kitSounds(kit)
     this.state = {
       bank: { ...bank, kit: kit.name },
       playing: false,
@@ -394,7 +161,7 @@ export class DrumMachine {
       songMode: false,
       songPosition: undefined,
       active: new Set(),
-      kitName,
+      kitName: sounds.name,
       missingSamples: new Set(),
       canUndo: false,
       canRedo: false,
@@ -406,7 +173,17 @@ export class DrumMachine {
         ? syncWords(options.sync, { self: SYNC_APP })
         : undefined,
     }
-    this.link = options.sync
+    const core: MachineCore = {
+      output: this.output,
+      timers: this.timers,
+      getState: () => this.state,
+      set: (change) => {
+        this.set(change)
+      },
+      updateBank: (next, undo) => {
+        this.updateBank(next, undo)
+      },
+    }
     this.transport = new Transport({
       clock: () => this.output.now(),
       timers: this.timers,
@@ -414,31 +191,53 @@ export class DrumMachine {
       swing: bank.swing,
       lookahead: options.lookahead,
       onStep: (index, time) => {
-        this.scheduleStep(index, time)
+        this.scheduler.scheduleStep(index, time)
       },
-      stepOf: (index) =>
-        index < this.countInSteps ? index : this.upcomingStep(),
+      stepOf: (index) => this.scheduler.stepOf(index),
       onSkip: (from, count) => {
-        this.skipSteps(from, count)
+        this.scheduler.skipSteps(from, count)
       },
-      alignBar: this.link ? (time) => this.alignToGrid(time) : undefined,
+      alignBar: options.sync
+        ? (time) => this.sync!.alignToGrid(time)
+        : undefined,
     })
-    if (this.link) {
-      this.followGrid()
-    }
-
-    this.unlink = this.link?.onChange(() => {
-      this.followGrid()
+    this.scheduler = new Scheduler({
+      ...core,
+      transport: this.transport,
+      held: this.held,
+      pending: this.pendingTimers,
+      history: this.history,
+      hits: this.hits,
+      random,
+      clickGain,
+      songPlaying: () => this.songPlaying,
+      flash: (tracks, time) => {
+        this.flash(tracks, time)
+      },
     })
+    this.editor = new PatternEditor({
+      ...core,
+      showMessage: (message) => {
+        this.showMessage(message)
+      },
+      preview: (track, level) => {
+        this.preview(track, level)
+      },
+    })
+    this.sounds = new PadSounds(
+      { ...core, isDisposed: () => this.disposed },
+      sounds
+    )
+    this.sync = options.sync
+      ? new SyncFollower({ ...core, transport: this.transport }, options.sync)
+      : undefined
+    this.sync?.start()
 
     const clicks = clickSounds(SYNTH_RATE)
     this.output.load('click-high', clicks.high)
     this.output.load('click-low', clicks.low)
-    this.loadSounds()
-    this.sampleNotice =
-      this.sampleProblems.size > 0
-        ? sampleProblemText(this.sampleProblems.values())
-        : undefined
+    this.sounds.loadAll()
+    this.sampleNotice = this.sounds.problemText
   }
 
   /**
@@ -490,10 +289,10 @@ export class DrumMachine {
     const level: Level = accent ? 3 : 2
     this.held.set(track, level)
     const now = this.output.now()
-    this.playHit(padHit(this.bank, track, level), now)
+    playHit(this.output, padHit(this.bank, track, level), now)
     this.flash([track], now)
     if (this.state.recording && this.state.playing) {
-      this.recordHit(track, level, now)
+      this.scheduler.recordHit(track, level, now)
     }
   }
 
@@ -510,7 +309,7 @@ export class DrumMachine {
   */
   preview(track: number, level: Level = 2): void {
     const now = this.output.now()
-    this.playHit(padHit(this.bank, track, level), now)
+    playHit(this.output, padHit(this.bank, track, level), now)
     this.flash([track], now)
   }
 
@@ -538,57 +337,36 @@ export class DrumMachine {
       return
     }
 
-    this.position = 0
-    this.takeStarted = false
-    this.takeStart = undefined
     // With REC armed, a bar of clicks first, so the take starts on the
     // downbeat.
-    this.countInSteps = this.state.recording
+    const countInSteps = this.state.recording
       ? this.state.countIn * STEPS_PER_BAR
       : 0
-    this.schedulingPattern = this.state.queued ?? this.bank.current
-    this.firstStep = true
-    // The song always plays from the top.
-    if (this.songPlaying) {
-      this.songIndex = 0
-      this.schedulingPattern = this.bank.song[0]!
-    }
-
-    this.stepPatterns.clear()
-    this.skipOnce.clear()
+    const pattern = this.scheduler.begin(
+      countInSteps,
+      this.state.queued ?? this.bank.current
+    )
     this.set({
       playing: true,
-      countingIn:
-        this.countInSteps > 0 ? this.countInSteps / STEPS_PER_BEAT : undefined,
+      countingIn: countInSteps > 0 ? countInSteps / STEPS_PER_BEAT : undefined,
       takeBar: undefined,
-      playingPattern: this.schedulingPattern,
+      playingPattern: pattern,
       queued: undefined,
       songPosition: this.songPlaying ? 0 : undefined,
-      bank: { ...this.bank, current: this.schedulingPattern },
+      bank: { ...this.bank, current: pattern },
     })
     // Past any lead a stream mixes ahead, so the first step isn't pushed
     // later than the rest.
     let at =
       this.output.now() + 0.03 + (this.output.latency - this.output.heardDelay)
-    if (this.link) {
+    if (this.sync) {
       // Wait for the other apps' next bar, so the pattern's first bar (after
       // any count-in) is heard on it.
-      const leadIn = countInLength(
-        this.countInSteps / STEPS_PER_BAR,
-        this.transport.tempo,
-        BEATS_PER_BAR
-      )
-      at =
-        syncedStart(
-          this.link.grid,
-          this.link.now,
-          leadIn,
-          SYNC_READY + this.output.latency
-        ) - this.gridShift()
+      at = this.sync.startTime(countInSteps / STEPS_PER_BAR)
     }
 
     this.transport.start(at)
-    this.countWait()
+    this.sync?.countWait()
   }
 
   stop(): void {
@@ -598,13 +376,11 @@ export class DrumMachine {
 
     this.transport.stop()
     this.clearPending()
-    this.timers.clear(this.waitTimer)
+    this.sync?.stopWaiting()
     // Hits already handed to the output for the next moment don't play.
     this.output.cancelScheduled()
     // The next hits recorded start a new take with its own undo step.
-    this.takeStarted = false
-    this.takeStart = undefined
-    this.countInSteps = 0
+    this.scheduler.stopped()
     this.set({
       playing: false,
       step: undefined,
@@ -641,8 +417,7 @@ export class DrumMachine {
       return
     }
 
-    this.takeStarted = false
-    this.takeStart = undefined
+    this.scheduler.newTake()
     this.set({ recording, takeBar: undefined })
     if (recording && !this.state.playing) {
       this.play()
@@ -679,7 +454,7 @@ export class DrumMachine {
     this.transport.tempo = tempo
     this.updateBank({ ...this.bank, tempo }, false)
     // The other apps follow, and the link answers with the new grid.
-    this.link?.setTempo(tempo)
+    this.sync?.setTempo(tempo)
   }
 
   nudgeTempo(delta: number): void {
@@ -732,7 +507,7 @@ export class DrumMachine {
 
     if (this.state.playing) {
       this.set({
-        queued: index === this.schedulingPattern ? undefined : index,
+        queued: index === this.scheduler.pattern ? undefined : index,
         bank: { ...this.bank, current: index },
       })
       this.onBankChange(this.bank)
@@ -776,7 +551,7 @@ export class DrumMachine {
       { ...this.bank, song: song.slice(0, -1) },
       `dropping pattern ${song.at(-1)! + 1} from the song`
     )
-    this.keepSongPlace()
+    this.scheduler.keepSongPlace()
     this.showMessage(
       this.bank.song.length > 0
         ? `Song: ${songText(this.bank.song)}`
@@ -794,7 +569,7 @@ export class DrumMachine {
       { ...this.bank, song: [] },
       { label: 'clearing the song', cleared: 'the song' }
     )
-    this.keepSongPlace()
+    this.scheduler.keepSongPlace()
     this.showMessage(clearedMessage('the song'))
   }
 
@@ -807,7 +582,7 @@ export class DrumMachine {
       this.set({ songMode: false, songPosition: undefined })
       this.showMessage(
         this.state.playing
-          ? `Song mode off: pattern ${this.schedulingPattern + 1} loops`
+          ? `Song mode off: pattern ${this.scheduler.pattern + 1} loops`
           : 'Song mode off'
       )
       return
@@ -820,7 +595,7 @@ export class DrumMachine {
     }
 
     if (this.state.playing) {
-      this.songIndex = -1
+      this.scheduler.songNext()
       this.set({ songMode: true, queued: undefined })
       this.showMessage(`Song mode: ${songText(song)}, after this pattern`)
       return
@@ -836,16 +611,7 @@ export class DrumMachine {
   }
 
   copyPatternTo(index: number): void {
-    if (index < 0 || index >= PATTERN_SLOTS || index === this.bank.current) {
-      return
-    }
-
-    const patterns = this.bank.patterns.with(index, this.currentPattern)
-    this.updateBank(
-      { ...this.bank, patterns },
-      `copying pattern ${this.bank.current + 1} to ${index + 1}`
-    )
-    this.showMessage(`Copied pattern ${this.bank.current + 1} to ${index + 1}`)
+    this.editor.copyPatternTo(index)
   }
 
   /**
@@ -856,48 +622,15 @@ export class DrumMachine {
     change: (pattern: Pattern) => Pattern,
     undo: ChangeInfo | string = 'the last edit'
   ): boolean {
-    const next = change(this.currentPattern)
-    if (next === this.currentPattern) {
-      return false
-    }
-
-    const patterns = this.bank.patterns.with(this.bank.current, next)
-    this.updateBank({ ...this.bank, patterns }, undo)
-    return true
-  }
-
-  /**
-  Which of a row's own steps an edit on a step of the pattern changes: past
-  a short row's end, the step it repeats there.
-  */
-  private ownStep(track: number, step: number): number {
-    return rowStep(this.currentPattern, track, step)
+    return this.editor.editPattern(change, undo)
   }
 
   toggleStep(track: number, at: number): void {
-    this.editStep(track, at, toggleStep)
+    this.editor.toggleStep(track, at)
   }
 
   cycleStep(track: number, at: number): void {
-    this.editStep(track, at, cycleStep)
-  }
-
-  /**
-  Change a step's level, hear it while stopped, and say what it is now.
-  */
-  private editStep(
-    track: number,
-    at: number,
-    change: (pattern: Pattern, track: number, step: number) => Pattern
-  ): void {
-    const step = this.ownStep(track, at)
-    const where = `${PADS[track]!.name}, step ${step + 1}`
-    this.editPattern((pattern) => change(pattern, track, step), where)
-    const level = getStep(this.currentPattern, track, step)
-    this.showMessage(`${where}: ${LEVEL_NAMES[level]}`)
-    if (level > 0 && !this.state.playing) {
-      this.preview(track, level)
-    }
+    this.editor.cycleStep(track, at)
   }
 
   /**
@@ -905,17 +638,7 @@ export class DrumMachine {
   it's off.
   */
   cycleChance(track: number, at: number, direction: 1 | -1 = 1): void {
-    const step = this.ownStep(track, at)
-    this.editPattern(
-      (pattern) => cycleChance(pattern, track, step, direction),
-      `${PADS[track]!.name}, step ${step + 1}'s chance`
-    )
-    const chance = getChance(this.currentPattern, track, step)
-    this.showMessage(
-      `${PADS[track]!.name}, step ${step + 1}: ${
-        chance === 100 ? 'plays every time' : `plays ${chance}% of the time`
-      }`
-    )
+    this.editor.cycleChance(track, at, direction)
   }
 
   /**
@@ -923,15 +646,7 @@ export class DrumMachine {
   off.
   */
   cycleRatchet(track: number, at: number, direction: 1 | -1 = 1): void {
-    const step = this.ownStep(track, at)
-    this.editPattern(
-      (pattern) => cycleRatchet(pattern, track, step, direction),
-      `${PADS[track]!.name}, step ${step + 1}'s quick hits`
-    )
-    const count = getRatchet(this.currentPattern, track, step)
-    this.showMessage(
-      `${PADS[track]!.name}, step ${step + 1}: ${plural(count, 'hit')}`
-    )
+    this.editor.cycleRatchet(track, at, direction)
   }
 
   /**
@@ -939,44 +654,21 @@ export class DrumMachine {
   message says so (DECISION 2).
   */
   clearPattern(): void {
-    const what = `pattern ${this.bank.current + 1}`
-    if (
-      this.editPattern(clearPattern, {
-        label: `clearing ${what}`,
-        cleared: what,
-      })
-    ) {
-      this.showMessage(clearedMessage(what))
-    }
+    this.editor.clearPattern()
   }
 
   /**
   Clear a row, as `clearPattern` does the pattern.
   */
   clearTrack(track: number): void {
-    const what = `the ${PADS[track]!.name} row`
-    if (
-      this.editPattern((pattern) => clearTrack(pattern, track), {
-        label: `clearing ${what}`,
-        cleared: what,
-      })
-    ) {
-      this.showMessage(clearedMessage(what))
-    }
+    this.editor.clearTrack(track)
   }
 
   /**
   Move a row a step later (1) or earlier (-1), wrapping round its length.
   */
   shiftTrack(track: number, by: 1 | -1): void {
-    const { name } = PADS[track]!
-    this.editPattern(
-      (pattern) => shiftTrack(pattern, track, by),
-      `moving the ${name} row`
-    )
-    this.showMessage(
-      `Moved the ${name} row a step ${by === 1 ? 'later' : 'earlier'}`
-    )
+    this.editor.shiftTrack(track, by)
   }
 
   /**
@@ -984,34 +676,14 @@ export class DrumMachine {
   `pasteTrack`.
   */
   copyTrack(track: number): void {
-    const pattern = this.currentPattern
-    const length = rowLength(pattern, track)
-    const row = getRow(pattern, track, length)
-    this.copiedRow = {
-      track,
-      row: length < pattern.length ? { ...row, rowLength: length } : row,
-    }
-    this.showMessage(`Copied the ${PADS[track]!.name} row (P pastes it)`)
+    this.editor.copyTrack(track)
   }
 
   /**
   Put the copied row on a track, repeating it to fit this pattern.
   */
   pasteTrack(track: number): void {
-    const copied = this.copiedRow
-    if (copied === undefined) {
-      this.showMessage('Nothing copied yet (Shift+P copies a row)')
-      return
-    }
-
-    const from = PADS[copied.track]!.name
-    const to = PADS[track]!.name
-    const what = from === to ? `the ${from} row` : `the ${from} row onto ${to}`
-    this.editPattern(
-      (pattern) => pasteTrack(pattern, track, copied.row),
-      `pasting ${what}`
-    )
-    this.showMessage(`Pasted ${what} (U undoes it)`)
+    this.editor.pasteTrack(track)
   }
 
   /**
@@ -1019,18 +691,7 @@ export class DrumMachine {
   its length: a Euclidean rhythm.
   */
   spreadHits(track: number, change: 1 | -1): void {
-    const length = rowLength(this.currentPattern, track)
-    const hits = Math.max(
-      0,
-      Math.min(length, hitCount(this.currentPattern, track) + change)
-    )
-    this.editPattern(
-      (pattern) => fillEuclidean(pattern, track, hits),
-      `spreading the ${PADS[track]!.name} hits`
-    )
-    this.showMessage(
-      `${PADS[track]!.name}: ${plural(hits, 'hit')} spread over ${length} steps`
-    )
+    this.editor.spreadHits(track, change)
   }
 
   /**
@@ -1039,22 +700,7 @@ export class DrumMachine {
   runs the whole pattern again.
   */
   setRowEnd(track: number, step: number): void {
-    const pattern = this.currentPattern
-    const { name } = PADS[track]!
-    const end = Math.max(1, Math.min(pattern.length, step + 1))
-    const length =
-      end === rowLength(pattern, track) || end === pattern.length
-        ? pattern.length
-        : end
-    this.editPattern(
-      (current) => setRowLength(current, track, length),
-      `the ${name} row's end`
-    )
-    this.showMessage(
-      length === pattern.length
-        ? `${name} row: the whole pattern (${pattern.length} steps)`
-        : `${name} row: ${length} steps, repeating inside ${pattern.length}`
-    )
+    this.editor.setRowEnd(track, step)
   }
 
   /**
@@ -1064,25 +710,7 @@ export class DrumMachine {
   repeats what's there.
   */
   cycleLength(direction: 1 | -1 = 1): void {
-    const { length } = this.currentPattern
-    const slot = this.bank.current + 1
-    const next = (direction === 1 ? LENGTHS : LENGTHS.toReversed()).find(
-      (candidate) => (direction === 1 ? candidate > length : candidate < length)
-    )
-    if (next === undefined) {
-      this.showMessage(
-        direction === 1
-          ? `Pattern ${slot} is ${length} steps, the longest (Shift+L shortens)`
-          : `Pattern ${slot} is ${length} steps, the shortest (L lengthens)`
-      )
-      return
-    }
-
-    this.editPattern(
-      (pattern) => extendPattern(pattern, next),
-      `pattern ${slot}'s length`
-    )
-    this.showMessage(`Pattern ${slot}: ${next} steps`)
+    this.editor.cycleLength(direction)
   }
 
   // Sounds -----------------------------------------------------------------
@@ -1103,7 +731,7 @@ export class DrumMachine {
     this.set({ kitName: kit.name })
     const cached = cachedKitSounds(kit.name)
     if (cached) {
-      this.switchSounds(cached)
+      this.sounds.use(cached)
       return
     }
 
@@ -1113,16 +741,11 @@ export class DrumMachine {
         return
       }
 
-      this.switchSounds(set)
+      this.sounds.use(set)
       if (this.state.message?.startsWith('Loading')) {
         this.clearMessage()
       }
     })
-  }
-
-  private switchSounds(set: SoundSet): void {
-    this.sounds = set
-    this.loadSounds()
   }
 
   setPad(track: number, change: Partial<PadSettings>): void {
@@ -1159,7 +782,7 @@ export class DrumMachine {
       `the ${pad.name} ${changed.join(' and ')}`
     )
     if (next.tune !== current.tune || next.decay !== current.decay) {
-      this.loadSound(track)
+      this.sounds.load(track)
     }
   }
 
@@ -1196,7 +819,7 @@ export class DrumMachine {
     }
 
     // Also tries a missing file again, and reads a changed one afresh.
-    this.loadSound(track, true)
+    this.sounds.load(track, true)
 
     this.showMessage(
       file === undefined
@@ -1228,7 +851,7 @@ export class DrumMachine {
     // Also tries a missing file again, and reads a set cut again in place
     // (same files, new sounds) afresh.
     for (const id of result.loaded) {
-      this.loadSound(
+      this.sounds.load(
         PADS.findIndex((pad) => pad.id === id),
         true
       )
@@ -1254,7 +877,7 @@ export class DrumMachine {
   rather than resampling every tuned pad again.
   */
   get tunedSounds(): TunedSounds {
-    return this.tuned
+    return this.sounds.tuned
   }
 
   /**
@@ -1262,61 +885,7 @@ export class DrumMachine {
   place of its sound. Exports use this.
   */
   get soundSet(): SoundSet {
-    if (this.padSamples.size === 0) {
-      return this.sounds
-    }
-
-    const sounds = { ...this.sounds.sounds }
-    for (const [id, { sound }] of this.padSamples) {
-      sounds[id] = sound
-    }
-
-    return { name: this.sounds.name, sounds }
-  }
-
-  private soundFor(id: PadId): Float32Array {
-    return this.padSamples.get(id)?.sound ?? this.sounds.sounds[id]
-  }
-
-  /**
-  Load or drop a pad's own sample to match the bank. A file that can't be
-  loaded leaves the kit's sound on the pad, and the pad is marked missing.
-  With `reload`, a file the pad already has is read again if it changed.
-  */
-  private syncSample(id: PadId, reload = false): void {
-    const file = this.bank.pads[id].sample
-    const loaded = this.padSamples.get(id)
-    let problem: PadSampleProblem | undefined
-    if (file === undefined) {
-      this.padSamples.delete(id)
-    } else if (reload || loaded?.file !== file) {
-      try {
-        this.padSamples.set(id, { file, sound: loadPadSample(file) })
-      } catch (error) {
-        this.padSamples.delete(id)
-        problem = { pad: id, file, reason: (error as Error).message }
-      }
-    }
-
-    if (problem) {
-      this.sampleProblems.set(id, problem)
-    } else {
-      this.sampleProblems.delete(id)
-    }
-
-    const missing = this.state.missingSamples.has(id)
-    if (missing === (problem !== undefined)) {
-      return
-    }
-
-    const missingSamples = new Set(this.state.missingSamples)
-    if (problem) {
-      missingSamples.add(id)
-    } else {
-      missingSamples.delete(id)
-    }
-
-    this.set({ missingSamples })
+    return this.sounds.soundSet
   }
 
   // Undo -------------------------------------------------------------------
@@ -1332,7 +901,7 @@ export class DrumMachine {
     }
 
     // Hits recorded after this start a new take, with its own undo step.
-    this.takeStarted = false
+    this.scheduler.endTake()
     this.restore(change.bank)
     this.showMessage(
       change.cleared === undefined
@@ -1372,7 +941,7 @@ export class DrumMachine {
       setStep(pattern, hit.track, hit.step, hit.previous)
     )
     // Hits recorded after this start a new take, with its own undo step.
-    this.takeStarted = false
+    this.scheduler.endTake()
     this.updateBank(
       { ...this.bank, patterns },
       `taking back a ${PADS[hit.track]!.name} hit`
@@ -1410,7 +979,7 @@ export class DrumMachine {
       hit.pattern,
       setStep(pattern, hit.track, hit.step, hit.level)
     )
-    this.takeStarted = false
+    this.scheduler.endTake()
     this.updateBank(
       { ...this.bank, patterns },
       `bringing back a ${PADS[hit.track]!.name} hit`
@@ -1435,7 +1004,7 @@ export class DrumMachine {
       return
     }
 
-    this.takeStarted = false
+    this.scheduler.endTake()
     this.restore(change.bank)
     this.showMessage(
       change.cleared === undefined
@@ -1520,18 +1089,13 @@ export class DrumMachine {
   }
 
   dispose(): void {
-    this.unlink?.()
-    this.link?.close()
+    this.sync?.close()
     this.disposed = true
     this.transport.stop()
     this.clearPending()
-    for (const handle of this.tuningTimers) {
-      this.timers.clear(handle)
-    }
-
-    this.tuningTimers.clear()
+    this.sounds.dispose()
     this.timers.clear(this.messageTimer)
-    this.timers.clear(this.waitTimer)
+    this.sync?.stopWaiting()
     for (const timer of this.flashTimers.values()) {
       this.timers.clear(timer)
     }
@@ -1540,362 +1104,6 @@ export class DrumMachine {
   }
 
   // Internals --------------------------------------------------------------
-
-  private scheduleStep(index: number, time: number): void {
-    if (index < this.countInSteps) {
-      this.scheduleCountIn(index, time)
-      return
-    }
-
-    const { pattern: patternIndex, step } = this.advance(index)
-    const songPosition =
-      this.songPlaying && this.songIndex >= 0 ? this.songIndex : undefined
-
-    // Note repeat: held pads roll on every step, and record if recording.
-    const rolls: number[] = []
-    if (this.state.noteRepeat) {
-      for (const [track, level] of this.held) {
-        if (this.state.recording) {
-          this.writeRecorded(patternIndex, track, step, level)
-        }
-
-        rolls.push(track)
-      }
-    }
-
-    const hits = hitsAt(this.bank, patternIndex, step, this.random).filter(
-      (hit) => !this.skipOnce.has(skipKey(patternIndex, hit.track, step))
-    )
-    // Skips only ever wait on the step just scheduled. One that step didn't
-    // play (muted, or its chance missed) mustn't swallow a later loop's hit.
-    this.skipOnce.clear()
-    for (const track of rolls) {
-      if (hits.every((hit) => hit.track !== track)) {
-        hits.push(padHit(this.bank, track, this.held.get(track) ?? 2))
-      }
-    }
-
-    // Ratchets spread their hits over the step as it's played, swing and all.
-    const span =
-      this.transport.stepDuration +
-      this.transport.swingFor(this.position) -
-      this.transport.swingFor(step)
-    for (const hit of hits) {
-      for (const offset of ratchetOffsets(hit)) {
-        this.playHit(hit, time + offset * span)
-      }
-    }
-
-    if (this.state.metronome && step % STEPS_PER_BEAT === 0) {
-      this.output.play(step === 0 ? 'click-high' : 'click-low', time, {
-        gain: this.clickGain,
-      })
-    }
-
-    // Move the playhead and light the pads when the step is actually heard.
-    const delay = (this.output.heardAt(time) - this.output.now()) * 1000
-    const handle = this.timers.set(
-      () => {
-        this.pendingTimers.delete(handle)
-        if (!this.state.playing) {
-          return
-        }
-
-        let takeBar: number | undefined
-        if (this.state.recording) {
-          this.takeStart ??= index
-          takeBar = Math.floor((index - this.takeStart) / STEPS_PER_BAR) + 1
-        }
-
-        // Steps already on their way keep no mark the song has lost.
-        const place =
-          songPosition !== undefined &&
-          this.bank.song[songPosition] === patternIndex
-            ? songPosition
-            : undefined
-        this.set({
-          step,
-          playingPattern: patternIndex,
-          countingIn: undefined,
-          takeBar,
-          songPosition: place,
-          // The song shows each pattern as it's heard.
-          ...(place !== undefined &&
-            this.bank.current !== patternIndex && {
-              bank: { ...this.bank, current: patternIndex },
-            }),
-        })
-      },
-      Math.max(0, delay)
-    )
-    this.pendingTimers.add(handle)
-    if (hits.length > 0) {
-      this.flash(
-        hits.map((hit) => hit.track),
-        time
-      )
-    }
-  }
-
-  /**
-  Add to a time a sound is scheduled for to get when it's heard, on the
-  link's clock. Worked out each time: the output's clock can be nudged.
-  Steps are scheduled ahead, so they don't wait the stream's lead.
-  */
-  private gridShift(): number {
-    return this.link!.now - this.output.now() + this.output.heardDelay
-  }
-
-  /**
-  Move the next bar onto the grid's bar line, making up for clocks drifting
-  apart and for a tempo change part way through a bar.
-  */
-  private alignToGrid(time: number): number {
-    const shift = this.gridShift()
-    return alignBar(this.link!.grid, time + shift, BEATS_PER_BAR) - shift
-  }
-
-  /**
-  Take the link's tempo when another app changed it (without sending it
-  back), keep to its beat, and show who's linked.
-  */
-  private followGrid(): void {
-    const link = this.link!
-    const { tempo } = link.grid
-    if (Math.abs(tempo - this.transport.tempo) > 1e-6) {
-      this.transport.tempo = tempo
-      this.updateBank(
-        { ...this.bank, tempo: Math.round(tempo * 10) / 10 },
-        false
-      )
-    }
-
-    // The beat stays where it was on the grid; steps already handed out
-    // went at the old tempo, so the next one moves to meet it.
-    this.transport.realign()
-    const sync = syncWords(link, { self: SYNC_APP })
-    if (sync.join('\n') !== this.state.sync?.join('\n')) {
-      this.set({ sync })
-    }
-
-    // A start still waiting may have moved, and its beats with the tempo.
-    if (this.state.barWait !== undefined) {
-      this.countWait()
-    }
-  }
-
-  /**
-  While a synced start waits for the grid's bar with nothing heard yet,
-  show how many beats are left, and wake again when that changes. Read
-  from the transport each time, as a tempo change can move the start.
-  */
-  private countWait(): void {
-    this.timers.clear(this.waitTimer)
-    this.waitTimer = undefined
-    const first = this.transport.firstStepTime
-    const wait: BarWait | undefined =
-      first !== undefined && this.link
-        ? {
-            // Grid times are when a sound is heard.
-            startsAt: first + this.gridShift(),
-            now: this.link.now,
-            tempo: this.link.grid.tempo,
-          }
-        : undefined
-    const beats =
-      wait === undefined ? 0 : beatsUntil(wait.startsAt, wait.now, wait.tempo)
-    if (wait === undefined || beats === 0) {
-      if (this.state.barWait !== undefined) {
-        this.set({ barWait: undefined })
-      }
-
-      return
-    }
-
-    const shown = this.state.barWait
-    if (
-      shown?.tempo !== wait.tempo ||
-      Math.abs(shown.startsAt - wait.startsAt) > 0.001 ||
-      beatsUntil(shown.startsAt, shown.now, shown.tempo) !== beats
-    ) {
-      this.set({ barWait: wait })
-    }
-
-    // The count drops a beat before the start, then each beat after.
-    const beat = 60 / wait.tempo
-    const untilNext = wait.startsAt - wait.now - (beats - 1) * beat
-    this.waitTimer = this.timers.set(
-      () => {
-        this.waitTimer = undefined
-        this.countWait()
-      },
-      Math.max(1, untilNext * 1000 + 1)
-    )
-  }
-
-  private scheduleCountIn(index: number, time: number): void {
-    if (index % STEPS_PER_BEAT !== 0) {
-      return
-    }
-
-    this.output.play(
-      index % STEPS_PER_BAR === 0 ? 'click-high' : 'click-low',
-      time,
-      { gain: Math.min(1, this.clickGain * COUNT_IN_LIFT) }
-    )
-    const beatsLeft = (this.countInSteps - index) / STEPS_PER_BEAT
-    const delay = (this.output.heardAt(time) - this.output.now()) * 1000
-    const handle = this.timers.set(
-      () => {
-        this.pendingTimers.delete(handle)
-        if (this.state.playing) {
-          this.set({ countingIn: beatsLeft })
-        }
-      },
-      Math.max(0, delay)
-    )
-    this.pendingTimers.add(handle)
-  }
-
-  private recordHit(track: number, level: Level, now: number): void {
-    // The player heard each step `heardDelay` after its time, and played
-    // along with what they heard.
-    const heard = now - this.output.heardDelay
-    const nearest = this.transport.nearestStep(heard)
-    if (
-      !nearest ||
-      nearest.index < this.countInSteps ||
-      // Waiting for the first bar of a synced start.
-      Math.abs(nearest.time - heard) > this.transport.stepDuration
-    ) {
-      // Nothing to record into during the count-in.
-      return
-    }
-
-    let target = this.stepPatterns.get(nearest.index)
-    if (!nearest.scheduled) {
-      // The next step hasn't been scheduled yet: it's this pattern's next
-      // position, and it must not play the hit a second time.
-      const pattern = this.nextPattern()
-      const step = this.upcomingStep()
-      target = { pattern, step }
-      this.skipOnce.add(skipKey(pattern, track, step))
-    }
-
-    if (target) {
-      this.writeRecorded(target.pattern, track, target.step, level)
-    }
-  }
-
-  /**
-  The step the next one scheduled plays. A pattern made shorter while it
-  plays keeps its place in the bar rather than going back to its start.
-  */
-  private upcomingStep(): number {
-    return this.position % this.bank.patterns[this.schedulingPattern]!.length
-  }
-
-  /**
-  Move the pattern on by one transport step, starting the next pattern
-  at the end of one, and say which pattern and step it was.
-  */
-  private advance(index: number): { pattern: number; step: number } {
-    this.position = this.upcomingStep()
-    if (this.position === 0) {
-      this.startPattern()
-    }
-
-    this.firstStep = false
-    const { length } = this.bank.patterns[this.schedulingPattern]!
-    const step = this.position
-    const pattern = this.schedulingPattern
-    this.stepPatterns.set(index, { pattern, step })
-    this.stepPatterns.delete(index - 256)
-    this.position = (step + 1) % length
-    return { pattern, step }
-  }
-
-  /**
-  Steps the transport skipped after a stall still pass, unheard, so the
-  pattern stays on the grid.
-  */
-  private skipSteps(from: number, count: number): void {
-    for (let index = from; index < from + count; index++) {
-      if (index >= this.countInSteps) {
-        this.advance(index)
-      }
-    }
-  }
-
-  /**
-  A pattern starts: the one waiting, or the song's next.
-  */
-  private startPattern(): void {
-    if (this.state.queued !== undefined) {
-      this.schedulingPattern = this.state.queued
-      this.set({ queued: undefined })
-    } else if (!this.firstStep && this.songPlaying) {
-      const { song } = this.bank
-      this.songIndex = (this.songIndex + 1) % song.length
-      this.schedulingPattern = song[this.songIndex]!
-    }
-  }
-
-  /**
-  The pattern the next step to be scheduled comes from.
-  */
-  private nextPattern(): number {
-    if (this.upcomingStep() !== 0 || this.firstStep) {
-      return this.schedulingPattern
-    }
-
-    if (this.state.queued !== undefined) {
-      return this.state.queued
-    }
-
-    if (this.songPlaying) {
-      const { song } = this.bank
-      return song[(this.songIndex + 1) % song.length]!
-    }
-
-    return this.schedulingPattern
-  }
-
-  private writeRecorded(
-    patternIndex: number,
-    track: number,
-    at: number,
-    level: Level
-  ): void {
-    const pattern = this.bank.patterns[patternIndex]!
-    // A hit past a short row's end lands on the step the row plays there.
-    const step = rowStep(pattern, track, at)
-    if (getStep(pattern, track, step) >= level) {
-      return
-    }
-
-    if (!this.takeStarted) {
-      // One undo step per recording take.
-      this.takeStarted = true
-      this.history.push(this.bank, { label: 'the recorded hits' })
-    }
-
-    const previous = getStep(pattern, track, step)
-    const patterns = this.bank.patterns.with(
-      patternIndex,
-      setStep(pattern, track, step, level)
-    )
-    this.hits.add({ pattern: patternIndex, track, step, level, previous })
-    this.updateBank({ ...this.bank, patterns }, false)
-  }
-
-  private playHit(hit: ReturnType<typeof padHit>, time: number): void {
-    this.output.play(PADS[hit.track]!.id, time, {
-      gain: hit.gain,
-      pan: hit.pan,
-      chokeGroup: hit.chokeGroup,
-    })
-  }
 
   private flash(tracks: number[], time: number): void {
     const delay = Math.max(
@@ -1933,47 +1141,6 @@ export class DrumMachine {
     this.pendingTimers.add(handle)
   }
 
-  private loadSounds(): void {
-    for (const track of PADS.keys()) {
-      this.loadSound(track)
-    }
-  }
-
-  private loadSound(track: number, reload = false): void {
-    const pad = PADS[track]!
-    this.syncSample(pad.id, reload)
-    const sound = this.soundFor(pad.id)
-    const settings = this.bank.pads[pad.id]
-    if (this.tuned.ready(sound, settings.tune)) {
-      this.output.load(pad.id, shapeSound(sound, settings, this.tuned))
-      return
-    }
-
-    // A long sound is tuned bit by bit, so the player never runs dry. The pad
-    // keeps its last sound until then.
-    this.tuned.make(
-      sound,
-      settings.tune,
-      (step) => {
-        const handle = this.timers.set(() => {
-          this.tuningTimers.delete(handle)
-          step()
-        }, 0)
-        this.tuningTimers.add(handle)
-      },
-      () => {
-        const now = this.bank.pads[pad.id]
-        if (
-          !this.disposed &&
-          this.soundFor(pad.id) === sound &&
-          now.tune === settings.tune
-        ) {
-          this.output.load(pad.id, shapeSound(sound, now, this.tuned))
-        }
-      }
-    )
-  }
-
   /**
   Change the bank. With what the change is (`undo`), U can take it back and
   says what it took back; `false` for changes U leaves alone, such as the
@@ -2005,7 +1172,7 @@ export class DrumMachine {
     }
     this.set({ bank })
     this.onBankChange(bank)
-    this.keepSongPlace()
+    this.scheduler.keepSongPlace()
     // Most undos only change steps: only pads whose sound changed are made
     // again (and any whose sample is missing, to try it again).
     for (const [track, pad] of PADS.entries()) {
@@ -2017,27 +1184,8 @@ export class DrumMachine {
         was.sample !== now.sample ||
         this.state.missingSamples.has(pad.id)
       ) {
-        this.loadSound(track)
+        this.sounds.load(track)
       }
-    }
-  }
-
-  /**
-  After the song changes while it plays: if the pattern heard is no longer
-  at its place in the song, it plays out unmarked and the song goes on from
-  the top.
-  */
-  private keepSongPlace(): void {
-    if (
-      this.songIndex < 0 ||
-      this.bank.song[this.songIndex] === this.schedulingPattern
-    ) {
-      return
-    }
-
-    this.songIndex = -1
-    if (this.state.songPosition !== undefined) {
-      this.set({ songPosition: undefined })
     }
   }
 
@@ -2077,25 +1225,3 @@ export class DrumMachine {
     })
   }
 }
-
-const skipKey = (pattern: number, track: number, step: number) =>
-  `${pattern}:${track}:${step}`
-
-const clampNumber = (value: number, min: number, max: number) =>
-  Math.max(min, Math.min(max, value))
-
-export const clampCountIn = (bars: number): number =>
-  Math.max(0, Math.min(COUNT_IN_BARS.at(-1)!, Math.round(bars)))
-
-/**
-What a step's level is called in messages.
-*/
-const LEVEL_NAMES: Record<Level, string> = {
-  0: 'off',
-  1: 'ghost',
-  2: 'on',
-  3: 'accent',
-}
-
-const plural = (count: number, word: string) =>
-  `${count} ${word}${count === 1 ? '' : 's'}`
