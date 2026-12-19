@@ -109,16 +109,12 @@ test('how long a chain lasts decides whether it fits in a WAV file', (t) => {
   const bank = { ...createBank(), tempo: 120 }
   // A bar of 16 sixteenths at 120 BPM is 2 s.
   t.is(chainSeconds(bank, repeatPattern(0, 3)), 6)
-  t.is(
-    wavLengthProblem(chainSeconds(bank, repeatPattern(0, MAX_LOOPS))),
-    undefined
-  )
+  const fast = chainSeconds(bank, repeatPattern(0, MAX_LOOPS))
+  t.is(wavLengthProblem(fast), undefined)
   const slow = { ...bank, tempo: 30, song: [0, 1, 2, 3] }
-  t.true(chainSeconds(slow, songChain(slow, MAX_LOOPS)) > MAX_WAV_SECONDS)
-  t.regex(
-    wavLengthProblem(chainSeconds(slow, songChain(slow, MAX_LOOPS))) ?? '',
-    /the most is 20$/v
-  )
+  const slowSeconds = chainSeconds(slow, songChain(slow, MAX_LOOPS))
+  t.true(slowSeconds > MAX_WAV_SECONDS)
+  t.regex(wavLengthProblem(slowSeconds) ?? '', /the most is 20$/v)
 })
 
 test('a loop-ready export ends on the loop and starts as the loop comes round', (t) => {

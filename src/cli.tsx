@@ -679,7 +679,7 @@ const onExport = async (): Promise<ExportResult> => {
         sampleRate: SYNTH_RATE,
         channels: CHANNELS,
         seconds: chainSeconds(current, what.chain),
-        onProgress: (fraction) => {
+        onProgress(fraction) {
           machine.showMessage(
             exportProgressText(path.basename(wavFile), fraction),
             { lasting: true }

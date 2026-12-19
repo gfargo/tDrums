@@ -125,10 +125,9 @@ export const APP_KEYS: Record<string, ActionKeys> = {
 /**
 The shared action a key press stands for, if any.
 */
-export const sharedAction = (press: KeyPress): SharedAction | undefined => {
+export const sharedAction = (press: KeyPress): SharedAction | undefined =>
   // Alt+key does what the key does, as it always has in tDrums.
-  return actionFor(KEYS, press)
-}
+  actionFor(KEYS, press)
 
 /**
 How the help writes a shared action's keys: `0, T`.

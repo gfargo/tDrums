@@ -153,6 +153,8 @@ export type RenderOptions = {
 /**
 Render a chain a slice at a time, yielding how far it has got between
 slices; returns the whole of it.
+
+@yields How far it has got, from 0 to 1.
 */
 export function* renderSlices(
   bank: Bank,
