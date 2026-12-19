@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.0](https://github.com/gfargo/tDrums/compare/v0.23.0...v0.24.0) (2026-12-19)
+
+
+### 🌟 New Features
+
+* move to tSoundKit 0.26 (one sound opening, shared kits, fixes) ([#123](https://github.com/gfargo/tDrums/issues/123)) ([8a8c536](https://github.com/gfargo/tDrums/commit/8a8c5361066c6f64ea814a9a9f941c14600a7f13))
+
 ## [0.23.0](https://github.com/gfargo/tDrums/compare/v0.22.0...v0.23.0) (2026-12-19)
 
 
