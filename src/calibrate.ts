@@ -1,7 +1,22 @@
 import type { CalibrationClock } from '@gfargo/tsoundkit/calibrate'
 import { clickSounds } from '@gfargo/tsoundkit/click'
 import type { AudioOutput } from './audio/output.js'
+import { trackForKey } from './drums/pads.js'
 import { SYNTH_RATE } from './drums/synth.js'
+
+/**
+The words and taps tDrums gives the latency check screen: Space or any pad
+key taps.
+*/
+export const calibrationWording = {
+  app: 'tDrums',
+  tapKeys: 'Space (or any pad key)',
+  isTap: (press: { name?: string; char: string }) =>
+    press.name === 'space' ||
+    (press.name === undefined && trackForKey(press.char) !== undefined),
+  unavailable:
+    'The latency check needs a streaming player such as SoX; see tdrums --help.',
+}
 
 /**
 The clock the latency check (`--calibrate`) runs on: the shared click,

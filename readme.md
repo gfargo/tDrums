@@ -206,7 +206,7 @@ Sets are kept in `~/.config/tsoundkit/slices` on Linux, `~/Library/Application S
 --count-in       Bars of clicks before recording starts, 0-2 (default 1)
 --undo           Recorded hits Backspace can take back, 0-1000 (default 50)
 --sync           Play in time with tPiano, tBand, tBass or tSynth running with --sync in another terminal
---calibrate      Measure the output latency first, by tapping along to a click, and save it
+--calibrate      Measure the output latency first, by tapping along to a click; Enter saves it, Esc skips
 --no-fx          Don't send to tFx (sends only while tFx is running)
 --loops          With export: how many times to play the pattern or song, 1-256 (default 1)
 --song           With export: write the song instead of the current pattern
@@ -354,7 +354,7 @@ tdrums --stream "pacat --raw --format=s16le --rate={rate} --channels={channels}"
 tdrums --player "mpv --no-video --really-quiet {file}"
 ```
 
-If recorded hits land a little late, measure how much your output lags with `tdrums --calibrate`. Before the main screen opens, tDrums plays four bars of clicks: listen to the first four, then tap `Space` (or any pad key) on each click you hear. It shows the latency it measured and saves it as `latency` in your [settings file](#settings), so every later start uses it. If fewer than eight taps land near a click, or they're too uneven, it says so and saves nothing; `R` tries again and `Esc` skips the check. The saved value is your player's own delay: tDrums adds the couple of milliseconds its limiter holds sound back, and places recorded hits, the playhead and `--sync` by when each step is heard. You can also set it by hand with `--latency 0.05`.
+If recorded hits land a little late, measure how much your output lags with `tdrums --calibrate`. Before the main screen opens, tDrums plays a bar of clicks to find the beat, then three more: listen to the first four clicks, then tap `Space` (or any pad key) on each click you hear. It takes about ten seconds. It shows the latency it measured, and `Enter` saves it as `latency` in your [settings file](#settings), so every later start uses it; `Esc` starts tDrums without saving it, and `R` measures again. If fewer than eight taps land near a click, or they're too uneven, it says so and there is nothing to save. With no streaming player (see above) the screen says it needs one, and `Esc` goes on. The saved value is your player's own delay: tDrums adds the couple of milliseconds its limiter holds sound back, and places recorded hits, the playhead and `--sync` by when each step is heard. You can also set it by hand with `--latency 0.05`.
 
 ## Development
 

@@ -41,7 +41,7 @@ import { applyTheme } from '@gfargo/tsoundkit/theme'
 import { calibrateLatency, calibrationNotes } from '@gfargo/tsoundkit/calibrate'
 import { renderApp } from '@gfargo/tsoundkit/start'
 import { openOutput, StreamOutput } from './audio/output.js'
-import { calibrationClock } from './calibrate.js'
+import { calibrationClock, calibrationWording } from './calibrate.js'
 import {
   bankSaver,
   defaultBankPath,
@@ -51,7 +51,7 @@ import {
 } from './bank.js'
 import { createWorkerKitLoader, preloadStartKit } from './drums/kit-loader.js'
 import { findKit, KITS } from './drums/kits.js'
-import { PADS, setPadKeys, trackForKey } from './drums/pads.js'
+import { PADS, setPadKeys } from './drums/pads.js'
 import { APP_KEYS, KEYS } from './ui/keys.js'
 import { sampleProblemText, withPadSamples } from './drums/pad-samples.js'
 import {
@@ -126,7 +126,8 @@ const cli = readFlags(
     --sync           Play in time with ${syncPartnersText('tDrums')} running
                      with --sync in another terminal
     --calibrate      Measure the output latency first: tap along to a few
-                     bars of clicks, and the result is saved as the latency
+                     bars of clicks, and Enter saves it as the latency
+                     (Esc skips)
     --no-fx          Don't send to tFx (sends only while tFx is running)
     --loops          With export: how many times to play the pattern or song,
                      1-${MAX_LOOPS} (default 1)
@@ -469,13 +470,7 @@ await applyTheme(settings.theme)
 
 if (cli.flags.calibrate) {
   const outcome = await calibrateLatency({
-    app: 'tDrums',
-    tapKeys: 'Space (or any pad key)',
-    isTap: (press) =>
-      press.name === 'space' ||
-      (press.name === undefined && trackForKey(press.char) !== undefined),
-    unavailable:
-      'The latency check needs a streaming player such as SoX; see tdrums --help.',
+    ...calibrationWording,
     file: settingsFile,
     async open() {
       const { output } = await openOutput({
