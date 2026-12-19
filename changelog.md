@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.0](https://github.com/gfargo/tDrums/compare/v0.26.0...v0.27.0) (2026-12-19)
+
+
+### 🌟 New Features
+
+* load and analyse audio off the main thread (tSoundKit 0.30) ([#129](https://github.com/gfargo/tDrums/issues/129)) ([84f9643](https://github.com/gfargo/tDrums/commit/84f9643782f9ada4a6e84f2273416a76ce51eda6))
+
 ## [0.26.0](https://github.com/gfargo/tDrums/compare/v0.25.0...v0.26.0) (2026-12-19)
 
 
