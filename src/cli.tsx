@@ -17,6 +17,7 @@ import { listSampleSets, noSetsText } from '@gfargo/tsoundkit/sample-sets'
 import { latencyProblem, updateSettings } from '@gfargo/tsoundkit/settings'
 import { slicesDirectory } from '@gfargo/tsoundkit/slices'
 import { joinSync } from '@gfargo/tsoundkit/sync'
+import { checkTerminal, readFlags } from '@gfargo/tsoundkit/cli'
 import meow from 'meow'
 import React from 'react'
 import { detectTheme } from '@gfargo/tsoundkit/theme'
@@ -56,7 +57,7 @@ import {
   type Chain,
 } from './export.js'
 import { DrumMachine, songText } from './machine.js'
-import { FLAGS } from './flags.js'
+import { FLAGS, LAUNCH } from './flags.js'
 import { checkWholeNumber, countInReason, flagProblem } from './options.js'
 import { clampTempo } from './sequencer/transport.js'
 import {
@@ -79,8 +80,10 @@ import { setTheme, type ThemeSetting } from './ui/theme.js'
 import { helpSections } from './ui/help.js'
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- the help shows literal {file} and {rate} placeholders */
-const cli = meow(
-  `
+const cli = readFlags(
+  () =>
+    meow(
+      `
   Usage
     $ tdrums                          Play
     $ tdrums export [file]            Write the current pattern to a .wav or .mid file;
@@ -155,12 +158,14 @@ ${helpSections()
   )
   .join('\n')}
 `,
-  {
-    importMeta: import.meta,
-    flags: FLAGS,
-    // Leave --loop-ready unset when it isn't typed, so the setting decides.
-    booleanDefault: undefined,
-  }
+      {
+        importMeta: import.meta,
+        flags: FLAGS,
+        // Leave --loop-ready unset when it isn't typed, so the setting decides.
+        booleanDefault: undefined,
+      }
+    ),
+  LAUNCH
 )
 /* eslint-enable unicorn/no-incorrect-template-string-interpolation -- end of help text */
 
@@ -437,6 +442,10 @@ const viewProblem = flagProblem('view', cli.flags.view, viewReason)
 if (viewProblem !== undefined) {
   fail(viewProblem)
 }
+
+// Checked after the flags, so a mistyped flag in a script is named as such
+// rather than as a missing terminal.
+checkTerminal(LAUNCH)
 
 const initialView = options.view
 

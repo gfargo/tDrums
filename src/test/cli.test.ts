@@ -353,3 +353,21 @@ test('export with a name saves where it names, not in the exportFolder', (t) => 
   t.true(fs.existsSync(target))
   t.deepEqual(fs.readdirSync(cwd), ['mine.wav'])
 })
+
+test('a flag given twice is refused with one line and exit 2', (t) => {
+  const result = spawnSync(process.execPath, [cli, '-t', '1', '-t', '2'], {
+    encoding: 'utf8',
+  })
+  t.is(result.status, 2)
+  t.is(result.stderr.trim().split('\n').length, 1)
+  t.regex(result.stderr, /--tempo/v)
+})
+
+test('an unknown flag is refused with one line and exit 2', (t) => {
+  const result = spawnSync(process.execPath, [cli, '--bogus'], {
+    encoding: 'utf8',
+  })
+  t.is(result.status, 2)
+  t.is(result.stderr.trim().split('\n').length, 1)
+  t.regex(result.stderr, /--bogus/v)
+})
