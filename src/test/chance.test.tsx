@@ -39,7 +39,7 @@ import {
 } from '../sequencer/pattern.js'
 import { Controls } from '../ui/controls.js'
 import Grid, { stepGlyph } from '../ui/grid.js'
-import { HELP_SECTIONS } from '../ui/help.js'
+import { helpSections } from '../ui/help.js'
 import { padRowText } from '../ui/pads.js'
 import { FakeTime, RecordingOutput } from './helpers.js'
 import { readMidi } from './midi-reader.js'
@@ -389,7 +389,7 @@ test("the ; and ' keys set chance and ratchet, say so, and undo", (t) => {
   controls.handle(press('\t', { name: 'tab', char: '' }))
   controls.handle(press(';'))
   t.is(getChance(machine.currentPattern, KICK, 0), 100)
-  const rows = HELP_SECTIONS.flatMap(([, keys]) => keys)
+  const rows = helpSections().flatMap(([, keys]) => keys)
   t.true(rows.some(([key]) => key === "; '  Shift"))
   machine.dispose()
 })

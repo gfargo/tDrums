@@ -19,7 +19,7 @@ The help as it stands: the pad row shows the keys the pads are on now.
 */
 const currentSections = () => {
   const rows = padKeyRows()
-  return HELP_SECTIONS.map(
+  return helpSections().map(
     ([title, keys]) =>
       [
         title,
@@ -38,12 +38,13 @@ const shared = (action: keyof KeyMap): readonly [string, string] => [
 ]
 
 /**
-Every key, grouped. The keys tDrums shares with the other apps come from
+Every key, grouped, with the keys as they are now (the keys setting can
+move the shared ones). The keys tDrums shares with the other apps come from
 the shared key map (keys.ts). The `--help` text lists them too.
 */
-export const HELP_SECTIONS: ReadonlyArray<
+export const helpSections = (): ReadonlyArray<
   readonly [string, ReadonlyArray<readonly [string, string]>]
-> = [
+> => [
   [
     'Play',
     [

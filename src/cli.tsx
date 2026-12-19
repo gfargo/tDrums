@@ -4,6 +4,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { render } from 'ink'
 import { KITTY_KEYBOARD } from '@gfargo/tsoundkit/keys'
+import { applyKeysSetting } from '@gfargo/tsoundkit/keymap'
 import { runUntilExit } from '@gfargo/tsoundkit/terminal'
 import { fileStamp } from '@gfargo/tsoundkit/midi'
 import { commandProblem } from '@gfargo/tsoundkit/players'
@@ -16,6 +17,7 @@ import { listSampleSets, noSetsText } from '@gfargo/tsoundkit/sample-sets'
 import { latencyProblem, updateSettings } from '@gfargo/tsoundkit/settings'
 import { slicesDirectory } from '@gfargo/tsoundkit/slices'
 import { joinSync } from '@gfargo/tsoundkit/sync'
+import { checkTerminal, readFlags } from '@gfargo/tsoundkit/cli'
 import meow from 'meow'
 import React from 'react'
 import { detectTheme } from '@gfargo/tsoundkit/theme'
@@ -30,7 +32,8 @@ import {
 } from './bank.js'
 import { createWorkerKitLoader, preloadStartKit } from './drums/kit-loader.js'
 import { findKit, KITS } from './drums/kits.js'
-import { setPadKeys } from './drums/pads.js'
+import { PADS, setPadKeys } from './drums/pads.js'
+import { APP_KEYS, KEYS } from './ui/keys.js'
 import { sampleProblemText, withPadSamples } from './drums/pad-samples.js'
 import {
   findSliceSet,
@@ -54,7 +57,7 @@ import {
   type Chain,
 } from './export.js'
 import { DrumMachine, songText } from './machine.js'
-import { FLAGS } from './flags.js'
+import { FLAGS, LAUNCH } from './flags.js'
 import { checkWholeNumber, countInReason, flagProblem } from './options.js'
 import { clampTempo } from './sequencer/transport.js'
 import {
@@ -74,11 +77,13 @@ import Calibrate from './ui/calibrate.js'
 import App from './ui/app.js'
 import type { ExportResult } from './ui/controls.js'
 import { setTheme, type ThemeSetting } from './ui/theme.js'
-import { HELP_SECTIONS } from './ui/help.js'
+import { helpSections } from './ui/help.js'
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- the help shows literal {file} and {rate} placeholders */
-const cli = meow(
-  `
+const cli = readFlags(
+  () =>
+    meow(
+      `
   Usage
     $ tdrums                          Play
     $ tdrums export [file]            Write the current pattern to a .wav or .mid file;
@@ -144,19 +149,23 @@ const cli = meow(
     setting then show in reverse video instead. tDrums asks the terminal
     whether its background is light or dark; "theme" in the settings file
     (auto, dark or light) decides instead.
-${HELP_SECTIONS.map(
-  ([title, keys]) =>
-    `\n  Keys: ${title.toLowerCase()}\n${keys
-      .map(([key, what]) => `    ${key.padEnd(17)}${what}`)
-      .join('\n')}`
-).join('\n')}
+${helpSections()
+  .map(
+    ([title, keys]) =>
+      `\n  Keys: ${title.toLowerCase()}\n${keys
+        .map(([key, what]) => `    ${key.padEnd(17)}${what}`)
+        .join('\n')}`
+  )
+  .join('\n')}
 `,
-  {
-    importMeta: import.meta,
-    flags: FLAGS,
-    // Leave --loop-ready unset when it isn't typed, so the setting decides.
-    booleanDefault: undefined,
-  }
+      {
+        importMeta: import.meta,
+        flags: FLAGS,
+        // Leave --loop-ready unset when it isn't typed, so the setting decides.
+        booleanDefault: undefined,
+      }
+    ),
+  LAUNCH
 )
 /* eslint-enable unicorn/no-incorrect-template-string-interpolation -- end of help text */
 
@@ -262,7 +271,16 @@ const startSet = (name: string): { name: string; files: string[] } => {
 const slices =
   cli.flags.slices === undefined ? undefined : startSet(cli.flags.slices)
 
-const notices: string[] = [...settingsProblems]
+// The user's keys for the shared actions, after padKeys has moved the pads.
+const keyProblems = applyKeysSetting(KEYS, settings.keys, {
+  own: {
+    ...APP_KEYS,
+    pads: { keys: PADS.map((pad) => ({ char: pad.key })), label: 'play' },
+  },
+  app: 'tDrums',
+  source: settingsFile,
+})
+const notices: string[] = [...settingsProblems, ...keyProblems]
 if (loaded.problem !== undefined) {
   notices.push(loaded.problem)
 }
@@ -425,6 +443,10 @@ if (viewProblem !== undefined) {
   fail(viewProblem)
 }
 
+// Checked after the flags, so a mistyped flag in a script is named as such
+// rather than as a missing terminal.
+checkTerminal(LAUNCH)
+
 const initialView = options.view
 
 /**
@@ -438,6 +460,7 @@ const calibrate = async (): Promise<number | undefined> => {
     streamCommand: options.stream,
     fileCommand: options.player,
     latency: options.latency,
+    playerBuffer: options.playerBuffer,
   })
   if (output.kind !== 'stream') {
     output.close()
@@ -525,6 +548,7 @@ const [{ output, problems }, link] = await Promise.all([
     streamCommand: options.stream,
     fileCommand: options.player,
     latency: options.latency,
+    playerBuffer: options.playerBuffer,
     fx: cli.flags.fx,
   }),
   joinOthers(),

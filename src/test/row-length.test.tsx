@@ -33,7 +33,7 @@ import {
 } from '../sequencer/pattern.js'
 import { Controls } from '../ui/controls.js'
 import Grid, { rowText, stepGlyph } from '../ui/grid.js'
-import { HELP_SECTIONS } from '../ui/help.js'
+import { helpSections } from '../ui/help.js'
 import { APP_KEYS } from '../ui/keys.js'
 import { padRowText } from '../ui/pads.js'
 import { FakeTime, RecordingOutput } from './helpers.js'
@@ -330,7 +330,7 @@ test('| ends the row on the cursor, and again goes back to the whole pattern', (
 
   // The key is in the help and on no other key.
   t.deepEqual(APP_KEYS['rowEnd']!.keys, [{ char: '\\', shift: true }])
-  t.true(HELP_SECTIONS.some(([, rows]) => rows.some(([key]) => key === '|')))
+  t.true(helpSections().some(([, rows]) => rows.some(([key]) => key === '|')))
   machine.dispose()
 })
 

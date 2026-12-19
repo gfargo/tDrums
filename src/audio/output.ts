@@ -646,6 +646,10 @@ export const silentFxOutput = (): StreamOutput => {
 
 export type OpenOutputOptions = {
   /**
+  The playerBuffer setting, passed to streamPlayers as bufferScale.
+  */
+  playerBuffer?: number
+  /**
   Which output to use: a player name such as "pacat" or "afplay", or "none".
   */
   prefer?: string
@@ -708,9 +712,9 @@ export const openOutput = async (
     streamCandidates.push(custom)
   } else if (options.fileCommand === undefined) {
     streamCandidates.push(
-      ...streamPlayers(platform, 'tDrums').filter(
-        (player) => prefer === undefined || player.name === prefer
-      )
+      ...streamPlayers(platform, 'tDrums', {
+        bufferScale: options.playerBuffer,
+      }).filter((player) => prefer === undefined || player.name === prefer)
     )
   }
 
@@ -758,7 +762,9 @@ export const openOutput = async (
       : unavailablePlayer(prefer, {
           appName: 'tDrums',
           players: [
-            ...streamPlayers(platform, 'tDrums'),
+            ...streamPlayers(platform, 'tDrums', {
+              bufferScale: options.playerBuffer,
+            }),
             ...filePlayers(platform),
           ],
           available: installed,
