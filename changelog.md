@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.22.0](https://github.com/gfargo/tDrums/compare/v0.21.1...v0.22.0) (2026-12-19)
+
+
+### 🌟 New Features
+
+* key rebinding, playerBuffer and shared flags (tSoundKit 0.24) ([#120](https://github.com/gfargo/tDrums/issues/120)) ([74f2c86](https://github.com/gfargo/tDrums/commit/74f2c86f5b23ae8b59dcd3fc3ba9b6601be724c4))
+
+
+### 🐞 Bug Fixes
+
+* use tSoundKit's sync status, so tDrums no longer lists itself and has short forms ([#118](https://github.com/gfargo/tDrums/issues/118)) ([14e4397](https://github.com/gfargo/tDrums/commit/14e4397df6e2b8800df9184dd423bc5638074cec))
+
 ## [0.21.1](https://github.com/gfargo/tDrums/compare/v0.21.0...v0.21.1) (2026-12-18)
 
 
