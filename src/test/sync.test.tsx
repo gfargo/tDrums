@@ -13,13 +13,7 @@ import { PADS } from '../drums/pads.js'
 import { DrumMachine } from '../machine.js'
 import { patternFromText } from '../sequencer/pattern.js'
 import { Transport } from '../sequencer/transport.js'
-import {
-  alignBar,
-  SYNC_APP,
-  syncedStart,
-  syncStatus,
-  type BeatLink,
-} from '../sync.js'
+import { alignBar, SYNC_APP, syncedStart, type BeatLink } from '../sync.js'
 import App, { MIN_COLUMNS } from '../ui/app.js'
 import { fitParts, headerParts, showWait } from '../ui/header.js'
 import {
@@ -184,7 +178,7 @@ test('a follower takes the tempo of the apps it joins', (t) => {
   const { machine, link } = setup({ role: 'follower', gridTempo: 90 })
   t.is(machine.bank.tempo, 90)
   t.deepEqual(link.sent, [])
-  t.is(machine.getState().sync, 'Sync: following tband')
+  t.is(machine.getState().sync?.[0], 'Sync: following tband')
 })
 
 test('play starts on the next bar of the grid, allowing for latency', (t) => {
@@ -477,16 +471,20 @@ test('short and long patterns both keep to bar lines', (t) => {
 
 test('the status says who leads and who is linked, and quitting closes the link', (t) => {
   const { machine, link } = setup()
-  t.is(machine.getState().sync, 'Sync: leading, no other apps yet')
+  t.is(machine.getState().sync?.[0], 'Sync: leading, no other apps yet')
   link.apps = [SYNC_APP, 'tband', 'tpiano']
   link.emit({ grid: link.grid, reason: 'apps' })
-  t.is(machine.getState().sync, 'Sync: leading (tdrums, tband, tpiano)')
+  // It doesn't list itself among the others.
+  t.is(machine.getState().sync?.[0], 'Sync: leading (tband, tpiano)')
 
   const follower = setup({ role: 'follower' })
   follower.link.role = 'leader'
   follower.link.apps = [SYNC_APP]
   follower.link.emit({ grid: follower.link.grid, reason: 'leader' })
-  t.is(follower.machine.getState().sync, 'Sync: leading, no other apps yet')
+  t.is(
+    follower.machine.getState().sync?.[0],
+    'Sync: leading, no other apps yet'
+  )
 
   machine.dispose()
   t.true(link.closed)
@@ -494,7 +492,7 @@ test('the status says who leads and who is linked, and quitting closes the link'
 })
 
 test('the sync status shows where messages go, and fits the narrowest window', async (t) => {
-  const { machine, link } = setup()
+  const { machine } = setup()
   const app = render(
     <App machine={machine} outputName="test" outputKind="silent" />
   )
@@ -503,8 +501,10 @@ test('the sync status shows where messages go, and fits the narrowest window', a
   })
   const lines = (app.lastFrame() ?? '').split('\n')
   t.true(lines.some((line) => line.includes('Sync: leading, no other')))
-  t.true(syncStatus(link).length <= MIN_COLUMNS - 2)
-  t.true(syncStatus(setup({ role: 'follower' }).link).length <= MIN_COLUMNS - 2)
+  const fits = (choices: readonly string[] | undefined) =>
+    choices?.some((text) => text.length <= MIN_COLUMNS - 2)
+  t.true(fits(machine.getState().sync))
+  t.true(fits(setup({ role: 'follower' }).machine.getState().sync))
   app.stdin.write('?')
   // The notes are on the help's last page.
   app.stdin.write('\u{1B}[6~'.repeat(5))

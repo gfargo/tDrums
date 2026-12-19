@@ -21,24 +21,11 @@ export type BeatLink = {
   /**
   Every app linked, this one included. The leader comes first.
   */
-  readonly apps: readonly string[]
+  readonly apps: string[]
   readonly now: number
   setTempo(tempo: number): void
   onChange(listener: (change: SyncChange) => void): () => void
   close(): void
-}
-
-/**
-What the link is doing, in a few words for the screen.
-*/
-export const syncStatus = (link: BeatLink): string => {
-  if (link.role === 'follower') {
-    return `Sync: following ${link.apps[0] ?? 'another app'}`
-  }
-
-  return link.apps.length > 1
-    ? `Sync: leading (${link.apps.join(', ')})`
-    : 'Sync: leading, no other apps yet'
 }
 
 /**

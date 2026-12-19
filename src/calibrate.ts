@@ -1,6 +1,7 @@
 import {
   calibrationClicks,
   measureLatency,
+  playerDelay,
   type LatencyMeasurement,
 } from '@gfargo/tsoundkit/calibrate'
 import { clickSounds } from '@gfargo/tsoundkit/click'
@@ -178,23 +179,6 @@ export class Calibration {
     }
   }
 }
-
-/**
-The player's own delay from a measured one: what the taps measured, less the
-time the clicks spent inside tDrums, which the stream adds again on top of
-the saved latency. Rounded to the millisecond.
-*/
-export const playerDelay = (
-  measured: LatencyMeasurement,
-  mixDelay: number
-): LatencyMeasurement =>
-  measured.ok
-    ? {
-        ...measured,
-        latency:
-          Math.round(Math.max(0, measured.latency - mixDelay) * 1000) / 1000,
-      }
-    : measured
 
 /**
 What to say about a finished measurement, in milliseconds.

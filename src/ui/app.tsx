@@ -1,4 +1,5 @@
 import { useApp, useInput, useWindowSize } from 'ink'
+import { cellWidth } from '@gfargo/tsoundkit/text'
 import React, { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { splitKeys } from '@gfargo/tsoundkit/keys'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
@@ -155,7 +156,7 @@ export default function App({
     width: inner,
     height: height - 3,
     mode,
-    syncText: state.sync,
+    syncText: state.sync?.[0],
     // Problems still standing, shown or dismissed, can be read again here.
     problems: machine.messages.recall(),
   }
@@ -374,11 +375,11 @@ or else how sync stands (the help shows that itself).
 */
 function StatusLine({
   message,
-  sync = ' ',
+  sync,
   width,
 }: {
   readonly message: ShownMessage | undefined
-  readonly sync: string | undefined
+  readonly sync: readonly string[] | undefined
   readonly width: number
 }) {
   if (message !== undefined) {
@@ -387,7 +388,7 @@ function StatusLine({
 
   return (
     <Text dimColor wrap="truncate-end">
-      {sync}
+      {sync?.find((text) => cellWidth(text) <= width) ?? sync?.at(-1) ?? ' '}
     </Text>
   )
 }
