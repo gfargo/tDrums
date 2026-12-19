@@ -4,6 +4,7 @@ import process from 'node:process'
 import {
   Autosaver,
   loadSavedFile,
+  newerFileText,
   writeFileAtomic,
   type LoadedFile,
   type SaveTimers,
@@ -289,6 +290,21 @@ const isNewerBank = (text: string): boolean => {
   }
 }
 
+/**
+What tDrums says when it stops at a bank from a newer version. tSoundKit's
+wording goes on to say the app started fresh, which tDrums doesn't, so only
+its first sentence is used.
+*/
+const refusedText = (file: string): string => {
+  const { text } = newerFileText(file, {
+    what: 'patterns',
+    app: 'tDrums',
+    other: '--bank',
+  })
+  const [first = text] = text.split(' tDrums started fresh')
+  return `${first} ${file} is left as it was.`
+}
+
 export const loadBank = (file: string): LoadedBank => {
   const loaded = loadSavedFile(file, {
     parse: readBankText,
@@ -297,12 +313,13 @@ export const loadBank = (file: string): LoadedBank => {
     newer: isNewerBank,
     what: 'patterns',
     app: 'tDrums',
+    other: '--bank',
   })
   return {
     ...loaded,
     bank: loaded.value,
     ...(loaded.newer && {
-      refused: `${file} was saved by a newer tDrums. Update tDrums, or use --bank to open another file.`,
+      refused: refusedText(file),
     }),
   }
 }

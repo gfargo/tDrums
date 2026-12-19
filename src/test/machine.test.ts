@@ -769,3 +769,13 @@ test('undo and redo say what they took back', (t) => {
     'Undid adding pattern 1 to the song · Y redoes it'
   )
 })
+
+test('a problem given a short form keeps it for narrow windows', (t) => {
+  const { machine } = setup()
+  machine.showProblem(
+    "Couldn't read the patterns; the old file is kept aside as bank.broken-1.json, and tDrums started fresh. /a/bank.json: bad",
+    'patterns',
+    "Couldn't read the patterns"
+  )
+  t.is(machine.getState().shownMessage?.short, "Couldn't read the patterns")
+})

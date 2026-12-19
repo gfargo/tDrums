@@ -17,6 +17,7 @@ import {
   exportProgressText,
   exportWav,
   wavLengthProblem,
+  nothingSavedText,
 } from '@gfargo/tsoundkit/wav-export'
 import {
   DEFAULT_UNDO_STEPS,
@@ -291,8 +292,13 @@ const keyProblems = applyKeysSetting(KEYS, settings.keys, {
   source: settingsFile,
 })
 const notices: string[] = [...settingsProblems, ...keyProblems]
+// The broken-file problem leads with a short form for narrow windows.
+const shorts = new Map<string, string>()
 if (loaded.problem !== undefined) {
   notices.push(loaded.problem)
+  if (loaded.short !== undefined) {
+    shorts.set(loaded.problem, loaded.short)
+  }
 }
 
 // --samples, or else the samples setting.
@@ -619,7 +625,7 @@ if (machine.sampleNotice !== undefined) {
 // What went wrong as tDrums started stays on the message line until Esc,
 // and the help lists it after that.
 for (const notice of notices) {
-  machine.showProblem(notice)
+  machine.showProblem(notice, undefined, shorts.get(notice))
 }
 
 output.onProblem = (message) => {
@@ -661,6 +667,8 @@ const onExport = async (): Promise<ExportResult> => {
     return { problem: `${tooLong}; nothing was saved` }
   }
 
+  // The file being written, for the message if it can't be.
+  let writing: string | undefined
   try {
     // The exportFolder setting, or the folder tDrums started in; two presses
     // in the same second get their own files.
@@ -669,6 +677,7 @@ const onExport = async (): Promise<ExportResult> => {
       name: what.base,
     })
     const wavFile = target.file('.wav')
+    writing = wavFile
     await exportWav(
       wavFile,
       renderSlices(current, machine.soundSet, what.chain, {
@@ -679,6 +688,8 @@ const onExport = async (): Promise<ExportResult> => {
         sampleRate: SYNTH_RATE,
         channels: CHANNELS,
         seconds: chainSeconds(current, what.chain),
+        // A file made since the name was picked is never written over.
+        replace: false,
         onProgress(fraction) {
           machine.showMessage(
             exportProgressText(path.basename(wavFile), fraction),
@@ -687,10 +698,11 @@ const onExport = async (): Promise<ExportResult> => {
         },
       }
     )
-    writeExport(target.file('.mid'), current, what.chain, { name: what.name })
+    writing = target.file('.mid')
+    writeExport(writing, current, what.chain, { name: what.name })
     return savedText(target)
   } catch (error) {
-    return { problem: `Export failed: ${(error as Error).message}` }
+    return { problem: nothingSavedText(error, { file: writing }) }
   }
 }
 

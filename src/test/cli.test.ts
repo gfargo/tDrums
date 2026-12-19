@@ -76,7 +76,7 @@ test('--version and --help work without a terminal', (t) => {
 test('--help says where the settings file is', (t) => {
   const help = runCli(bin, ['--help'], {
     // eslint-disable-next-line @typescript-eslint/naming-convention
-    env: { XDG_CONFIG_HOME: '/somewhere', TSOUNDKIT_CONFIG_DIR: undefined },
+    env: { XDG_CONFIG_HOME: '/somewhere' },
   })
   t.is(help.code, 0)
   t.true(
