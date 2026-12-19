@@ -6,8 +6,18 @@ import { render } from 'ink'
 import { KITTY_KEYBOARD } from '@gfargo/tsoundkit/keys'
 import { applyKeysSetting } from '@gfargo/tsoundkit/keymap'
 import { runUntilExit } from '@gfargo/tsoundkit/terminal'
-import { fileStamp } from '@gfargo/tsoundkit/midi'
+import {
+  exportTarget,
+  newExport,
+  savedText,
+  type ExportTarget,
+} from '@gfargo/tsoundkit/export-file'
 import { commandProblem } from '@gfargo/tsoundkit/players'
+import {
+  exportProgressText,
+  exportWav,
+  wavLengthProblem,
+} from '@gfargo/tsoundkit/wav-export'
 import {
   DEFAULT_UNDO_STEPS,
   MAX_UNDO_STEPS,
@@ -16,7 +26,7 @@ import {
 import { listSampleSets, noSetsText } from '@gfargo/tsoundkit/sample-sets'
 import { latencyProblem, updateSettings } from '@gfargo/tsoundkit/settings'
 import { slicesDirectory } from '@gfargo/tsoundkit/slices'
-import { joinSync } from '@gfargo/tsoundkit/sync'
+import { joinSync, syncMessages } from '@gfargo/tsoundkit/sync'
 import { checkTerminal, readFlags } from '@gfargo/tsoundkit/cli'
 import meow from 'meow'
 import React from 'react'
@@ -41,19 +51,19 @@ import {
   setLoadedText,
   sliceSetFiles,
 } from './drums/slice-sets.js'
+import { CHANNELS } from './audio/mixer.js'
+import { SYNTH_RATE } from './drums/synth.js'
 import { kitSounds, type SoundSet } from './drums/sounds.js'
 import {
   emptyChainProblem,
   exportFormat,
-  freeExportBase,
   chainToMidi,
   chainToWav,
-  chainToWavInSlices,
+  chainSeconds,
   MAX_LOOPS,
   repeatPattern,
-  savedText,
   songChain,
-  wavLengthProblem,
+  renderSlices,
   type Chain,
 } from './export.js'
 import { DrumMachine, songText } from './machine.js'
@@ -377,27 +387,26 @@ if (cli.input[0] === 'export') {
   // With no file named, the export goes in the exportFolder setting (made if
   // missing), as the 9 key does; a path typed here is taken from the folder
   // you're in.
-  const named = cli.input[1]
-  const file =
-    named === undefined
-      ? path.resolve(
-          settings.exportFolder ?? process.cwd(),
-          `${what.base}-${fileStamp()}.wav`
-        )
-      : path.resolve(named)
+  const target = exportTarget({
+    named: cli.input[1],
+    force: cli.flags.force,
+    folder: settings.exportFolder,
+    name: what.base,
+  })
+  if ('problem' in target) {
+    fail(target.problem)
+  }
+
+  const { file, named, replace } = target as ExportTarget
   if (exportFormat(file) === undefined) {
     fail(
       `Can't export to ${path.basename(file)}: tDrums writes .wav or .mid files.`
     )
   }
 
-  if (!cli.flags.force && fs.existsSync(file)) {
-    fail(`${file} already exists. Add --force to replace it.`)
-  }
-
   const tooLong =
     exportFormat(file) === 'wav'
-      ? wavLengthProblem(bank, what.chain)
+      ? wavLengthProblem(chainSeconds(bank, what.chain))
       : undefined
   if (tooLong !== undefined) {
     fail(`${tooLong}. Use fewer --loops, or write a .mid file.`)
@@ -411,12 +420,12 @@ if (cli.input[0] === 'export') {
   }
 
   try {
-    if (named === undefined) {
+    if (!named) {
       fs.mkdirSync(path.dirname(file), { recursive: true })
     }
 
     writeExport(file, bank, what.chain, {
-      replace: cli.flags.force,
+      replace,
       sounds: sounds?.set,
       name: what.name,
     })
@@ -536,7 +545,7 @@ const joinOthers = async (): Promise<BeatLink | undefined> => {
   try {
     return await joinSync({ app: SYNC_APP, tempo: bank.tempo, beatsPerBar: 4 })
   } catch {
-    notices.push("Sync: couldn't reach the other apps; playing on its own")
+    notices.push(syncMessages.unreachable('tDrums'))
     return undefined
   }
 }
@@ -633,10 +642,6 @@ showSaveProblem = (message) => {
   machine.setSaveProblem(message)
 }
 
-// Where the export key saves: the exportFolder setting, or the folder tDrums
-// started in.
-const exportFolder = settings.exportFolder ?? process.cwd()
-
 /**
 The export key: the WAV a second of audio at a time, so the screen and the
 beat carry on while it's written, then the MIDI.
@@ -651,45 +656,39 @@ const onExport = async (): Promise<ExportResult> => {
     return empty
   }
 
-  const tooLong = wavLengthProblem(current, what.chain)
+  const tooLong = wavLengthProblem(chainSeconds(current, what.chain))
   if (tooLong !== undefined) {
     return { problem: `${tooLong}; nothing was saved` }
   }
 
-  // Two presses in the same second get their own files.
-  const base = freeExportBase(
-    `${what.base}-${fileStamp()}`,
-    ['wav', 'mid'],
-    (file) => fs.existsSync(path.resolve(exportFolder, file))
-  )
   try {
-    const wav = await chainToWavInSlices(
-      current,
-      machine.soundSet,
-      what.chain,
-      { loopReady, tuned: machine.tunedSounds }
-    )
-    // The exportFolder setting may name a folder that isn't there yet.
-    await fs.promises.mkdir(exportFolder, { recursive: true })
-    await fs.promises.writeFile(
-      path.resolve(exportFolder, `${base}.wav`),
-      wav,
+    // The exportFolder setting, or the folder tDrums started in; two presses
+    // in the same second get their own files.
+    const target = await newExport({
+      folder: settings.exportFolder,
+      name: what.base,
+    })
+    const wavFile = target.file('.wav')
+    await exportWav(
+      wavFile,
+      renderSlices(current, machine.soundSet, what.chain, {
+        loopReady,
+        tuned: machine.tunedSounds,
+      }),
       {
-        flag: 'wx',
+        sampleRate: SYNTH_RATE,
+        channels: CHANNELS,
+        seconds: chainSeconds(current, what.chain),
+        onProgress(fraction) {
+          machine.showMessage(
+            exportProgressText(path.basename(wavFile), fraction),
+            { lasting: true }
+          )
+        },
       }
     )
-    writeExport(
-      path.resolve(exportFolder, `${base}.mid`),
-      current,
-      what.chain,
-      {
-        name: what.name,
-      }
-    )
-    return savedText(
-      path.resolve(exportFolder, `${base}.wav`),
-      process.stdout.columns
-    )
+    writeExport(target.file('.mid'), current, what.chain, { name: what.name })
+    return savedText(target)
   } catch (error) {
     return { problem: `Export failed: ${(error as Error).message}` }
   }

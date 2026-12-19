@@ -1,11 +1,12 @@
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
-import { spawnSync } from 'node:child_process'
 import process from 'node:process'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import test from 'ava'
 import { launchProblem } from '@gfargo/tsoundkit/launch'
+import { runCli } from '@gfargo/tsoundkit/testing'
 import { encodeWav } from '@gfargo/tsoundkit/wav'
 import { createBank, saveBank } from '../bank.js'
 import { LAUNCH } from '../flags.js'
@@ -17,10 +18,8 @@ const cli = path.join(
 )
 
 test('an unknown --view is refused with a clear message', (t) => {
-  const result = spawnSync(process.execPath, [cli, '--view', 'bogus'], {
-    encoding: 'utf8',
-  })
-  t.is(result.status, 1)
+  const result = runCli(cli, ['--view', 'bogus'])
+  t.is(result.code, 1)
   t.regex(
     result.stderr + result.stdout,
     /--view must be one of: pads, steps, sounds/v
@@ -40,20 +39,16 @@ test('a flag value that is refused is named in the same words as the other apps'
     ],
     [['--pattern', '0'], '--pattern must be a whole number from 1 to 8'],
   ] as const) {
-    const result = spawnSync(process.execPath, [cli, ...arguments_], {
-      encoding: 'utf8',
-    })
-    t.is(result.status, 1)
+    const result = runCli(cli, arguments_)
+    t.is(result.code, 1)
     t.is(result.stderr.trim(), message)
   }
 })
 
 test('a latency over 2 seconds is refused, as in the other apps', (t) => {
   for (const latency of ['60', '2.5', '-1']) {
-    const result = spawnSync(process.execPath, [cli, '--latency', latency], {
-      encoding: 'utf8',
-    })
-    t.is(result.status, 1)
+    const result = runCli(cli, ['--latency', latency])
+    t.is(result.code, 1)
     t.is(
       result.stderr.trim(),
       '--latency must be a number of seconds from 0 to 2'
@@ -64,41 +59,34 @@ test('a latency over 2 seconds is refused, as in the other apps', (t) => {
 const bin = path.join(path.dirname(cli), 'bin.js')
 
 test('without a terminal, the app says so and stops', (t) => {
-  const result = spawnSync(process.execPath, [bin], { encoding: 'utf8' })
-  t.is(result.status, 1)
+  const result = runCli(bin)
+  t.is(result.code, 1)
   t.is(result.stderr.trim(), 'tdrums needs an interactive terminal')
 })
 
 test('--version and --help work without a terminal', (t) => {
-  const version = spawnSync(process.execPath, [bin, '--version'], {
-    encoding: 'utf8',
-  })
-  t.is(version.status, 0)
+  const version = runCli(bin, ['--version'])
+  t.is(version.code, 0)
   t.regex(version.stdout, /^\d+\.\d+\.\d+/v)
-  const help = spawnSync(process.execPath, [bin, '--help'], {
-    encoding: 'utf8',
-  })
-  t.is(help.status, 0)
+  const help = runCli(bin, ['--help'])
+  t.is(help.code, 0)
   t.regex(help.stdout, /tdrums export/v)
 })
 
 test('--help says where the settings file is', (t) => {
-  const help = spawnSync(process.execPath, [bin, '--help'], {
-    encoding: 'utf8',
+  const help = runCli(bin, ['--help'], {
     // eslint-disable-next-line @typescript-eslint/naming-convention
-    env: { ...process.env, XDG_CONFIG_HOME: '/somewhere' },
+    env: { XDG_CONFIG_HOME: '/somewhere', TSOUNDKIT_CONFIG_DIR: undefined },
   })
-  t.is(help.status, 0)
+  t.is(help.code, 0)
   t.true(
     help.stdout.includes(path.join('/somewhere', 'tdrums', 'settings.json'))
   )
 })
 
 test('--help names every app --sync plays with, tBass too', (t) => {
-  const help = spawnSync(process.execPath, [bin, '--help'], {
-    encoding: 'utf8',
-  })
-  t.is(help.status, 0)
+  const help = runCli(bin, ['--help'])
+  t.is(help.code, 0)
   const flag = help.stdout.slice(
     help.stdout.indexOf('--sync '),
     help.stdout.indexOf('--calibrate')
@@ -111,10 +99,8 @@ test('--help names every app --sync plays with, tBass too', (t) => {
 })
 
 test('--help names --no-fx and says tFx must be running', (t) => {
-  const help = spawnSync(process.execPath, [bin, '--help'], {
-    encoding: 'utf8',
-  })
-  t.is(help.status, 0)
+  const help = runCli(bin, ['--help'])
+  t.is(help.code, 0)
   t.regex(
     help.stdout,
     /--no-fx +Don't send to tFx \(sends only while tFx is running\)/v
@@ -270,10 +256,8 @@ process.on('exit', () => {
 })
 
 test('--song without export says where it goes', (t) => {
-  const result = spawnSync(process.execPath, [cli, '--song'], {
-    encoding: 'utf8',
-  })
-  t.is(result.status, 1)
+  const result = runCli(cli, ['--song'])
+  t.is(result.code, 1)
   t.regex(result.stderr, /--song goes with export/v)
 })
 
@@ -355,19 +339,15 @@ test('export with a name saves where it names, not in the exportFolder', (t) => 
 })
 
 test('a flag given twice is refused with one line and exit 2', (t) => {
-  const result = spawnSync(process.execPath, [cli, '-t', '1', '-t', '2'], {
-    encoding: 'utf8',
-  })
-  t.is(result.status, 2)
+  const result = runCli(cli, ['-t', '1', '-t', '2'])
+  t.is(result.code, 2)
   t.is(result.stderr.trim().split('\n').length, 1)
   t.regex(result.stderr, /--tempo/v)
 })
 
 test('an unknown flag is refused with one line and exit 2', (t) => {
-  const result = spawnSync(process.execPath, [cli, '--bogus'], {
-    encoding: 'utf8',
-  })
-  t.is(result.status, 2)
+  const result = runCli(cli, ['--bogus'])
+  t.is(result.code, 2)
   t.is(result.stderr.trim().split('\n').length, 1)
   t.regex(result.stderr, /--bogus/v)
 })

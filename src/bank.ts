@@ -1,10 +1,11 @@
-import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import {
   Autosaver,
+  loadSavedFile,
   writeFileAtomic,
+  type LoadedFile,
   type SaveTimers,
 } from '@gfargo/tsoundkit/autosave'
 import { configDirectory } from '@gfargo/tsoundkit/settings'
@@ -256,76 +257,53 @@ export const bankShapeProblem = (value: unknown): string | undefined => {
     : 'its pads are not a set of pads'
 }
 
-export type LoadedBank = {
+export type LoadedBank = LoadedFile<Bank> & {
   bank: Bank
-  /**
-  Something to tell the user, such as a file that couldn't be read.
-  */
-  problem?: string
   /**
   Set when the file is from a newer tDrums: the reason not to go on, as
   saving would lose what this one doesn't know.
   */
   refused?: string
-  /**
-  Set when the file is there but couldn't be read, such as one tDrums has no
-  permission to read: it must not be saved over.
-  */
-  unreadable?: boolean
-  isNew: boolean
 }
 
-export const loadBank = (file: string): LoadedBank => {
-  let text: string
-  try {
-    text = fs.readFileSync(file, 'utf8')
-  } catch (error) {
-    const { code } = error as NodeJS.ErrnoException
-    if (code === 'ENOENT') {
-      return { bank: createBank(), isNew: true }
-    }
-
-    // Playing the demo is fine, but saving it would replace the user's file.
-    return {
-      bank: createBank(),
-      isNew: false,
-      unreadable: true,
-      problem: `Couldn't read ${file} (${code ?? (error as Error).message}), so it's left as it is and nothing will be saved to it`,
-    }
+/**
+The bank's text as tDrums reads it, or an Error with what's wrong.
+*/
+const readBankText = (text: string): Bank => {
+  const value: unknown = JSON.parse(text)
+  const problem = bankShapeProblem(value)
+  if (problem !== undefined) {
+    throw new Error(problem)
   }
 
-  let reason: string
+  return parseBank(value)
+}
+
+const isNewerBank = (text: string): boolean => {
   try {
     const value: unknown = JSON.parse(text)
     const version = isRecord(value) ? value['version'] : undefined
-    if (typeof version === 'number' && version > BANK_VERSION) {
-      return {
-        bank: createBank(),
-        isNew: false,
-        refused: `${file} was saved by a newer tDrums (bank version ${version}). Update tDrums, or use --bank to open another file.`,
-      }
-    }
-
-    const problem = bankShapeProblem(value)
-    if (problem === undefined) {
-      return { bank: parseBank(value), isNew: false }
-    }
-
-    reason = problem
-  } catch (error) {
-    reason = (error as Error).message
+    return typeof version === 'number' && version > BANK_VERSION
+  } catch {
+    return false
   }
+}
 
-  // Keep the unreadable file, so nothing the user made is lost.
-  const backup = `${file}.broken-${Date.now()}`
-  try {
-    fs.copyFileSync(file, backup)
-  } catch {}
-
+export const loadBank = (file: string): LoadedBank => {
+  const loaded = loadSavedFile(file, {
+    parse: readBankText,
+    fresh: createBank,
+    serialize: bankText,
+    newer: isNewerBank,
+    what: 'patterns',
+    app: 'tDrums',
+  })
   return {
-    bank: createBank(),
-    isNew: true,
-    problem: `Couldn't read ${file} (${reason}); saved a copy as ${path.basename(backup)}`,
+    ...loaded,
+    bank: loaded.value,
+    ...(loaded.newer && {
+      refused: `${file} was saved by a newer tDrums. Update tDrums, or use --bank to open another file.`,
+    }),
   }
 }
 
@@ -409,11 +387,8 @@ export const bankSaver = ({
 }): Autosaver =>
   new Autosaver({
     file,
-    content: () => (loaded?.unreadable ? undefined : bankText(bank())),
-    saved:
-      loaded && !loaded.isNew && loaded.problem === undefined
-        ? bankText(loaded.bank)
-        : undefined,
+    content: () => (loaded?.keep ? undefined : bankText(bank())),
+    saved: loaded?.saved,
     delay: 800,
     onError,
     ...(onSave !== undefined && { onSave }),

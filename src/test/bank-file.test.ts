@@ -37,9 +37,9 @@ test('a bank from a newer tDrums is refused, not read and saved over', (t) => {
   })
   const { file, backups, done } = withBank(newer)
   const loaded = loadBank(file)
-  t.regex(loaded.refused ?? '', /saved by a newer tDrums \(bank version 2\)/v)
+  t.regex(loaded.refused ?? '', /saved by a newer tDrums/v)
   t.regex(loaded.refused ?? '', /--bank/v)
-  t.is(loaded.problem, undefined)
+  t.true(loaded.keep)
   t.deepEqual(backups(), [])
   t.is(fs.readFileSync(file, 'utf8'), newer)
   done()
@@ -50,7 +50,10 @@ const holdsNoBank = test.macro({
     const { file, folder, backups, done } = withBank(contents)
     const loaded = loadBank(file)
     t.true(loaded.isNew)
-    t.regex(loaded.problem ?? '', /^Couldn't read .*; saved a copy as /v)
+    t.regex(
+      loaded.problem ?? '',
+      /^Couldn't read the patterns in .*The old file is kept as bank\.broken-\d{8}-\d{6}\.json\.$/v
+    )
     const [backup] = backups()
     t.is(backups().length, 1)
     t.is(fs.readFileSync(path.join(folder, backup!), 'utf8'), contents)
@@ -92,8 +95,8 @@ test('a bank that changed is still saved on quit', (t) => {
 
 const keepsUnreadable = (t: ExecutionContext, file: string, code: RegExp) => {
   const loaded = loadBank(file)
-  t.false(loaded.isNew)
-  t.true(loaded.unreadable)
+  t.true(loaded.isNew)
+  t.true(loaded.keep)
   t.regex(loaded.problem ?? '', code)
   const saver = bankSaver({
     file,

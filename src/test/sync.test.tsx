@@ -178,7 +178,7 @@ test('a follower takes the tempo of the apps it joins', (t) => {
   const { machine, link } = setup({ role: 'follower', gridTempo: 90 })
   t.is(machine.bank.tempo, 90)
   t.deepEqual(link.sent, [])
-  t.is(machine.getState().sync?.[0], 'Sync: following tband')
+  t.is(machine.getState().sync?.[0], 'sync: following tband')
 })
 
 test('play starts on the next bar of the grid, allowing for latency', (t) => {
@@ -471,11 +471,11 @@ test('short and long patterns both keep to bar lines', (t) => {
 
 test('the status says who leads and who is linked, and quitting closes the link', (t) => {
   const { machine, link } = setup()
-  t.is(machine.getState().sync?.[0], 'Sync: leading, no other apps yet')
+  t.is(machine.getState().sync?.[0], 'sync: leading, no other apps yet')
   link.apps = [SYNC_APP, 'tband', 'tpiano']
   link.emit({ grid: link.grid, reason: 'apps' })
   // It doesn't list itself among the others.
-  t.is(machine.getState().sync?.[0], 'Sync: leading (tband, tpiano)')
+  t.is(machine.getState().sync?.[0], 'sync: leading (tband, tpiano)')
 
   const follower = setup({ role: 'follower' })
   follower.link.role = 'leader'
@@ -483,7 +483,7 @@ test('the status says who leads and who is linked, and quitting closes the link'
   follower.link.emit({ grid: follower.link.grid, reason: 'leader' })
   t.is(
     follower.machine.getState().sync?.[0],
-    'Sync: leading, no other apps yet'
+    'sync: leading, no other apps yet'
   )
 
   machine.dispose()
@@ -500,7 +500,7 @@ test('the sync status shows where messages go, and fits the narrowest window', a
     setTimeout(resolve, 20)
   })
   const lines = (app.lastFrame() ?? '').split('\n')
-  t.true(lines.some((line) => line.includes('Sync: leading, no other')))
+  t.true(lines.some((line) => line.includes('sync: leading, no other')))
   const fits = (choices: readonly string[] | undefined) =>
     choices?.some((text) => text.length <= MIN_COLUMNS - 2)
   t.true(fits(machine.getState().sync))
@@ -513,15 +513,15 @@ test('the sync status shows where messages go, and fits the narrowest window', a
   })
   const help = (app.lastFrame() ?? '').split('\n')
   t.deepEqual(
-    help.filter((line) => line.includes('Sync:')).map((line) => line.trim()),
-    ['Sync: leading, no other apps yet; tempo changes reach every app']
+    help.filter((line) => line.includes('sync:')).map((line) => line.trim()),
+    ['sync: leading, no other apps yet; tempo changes reach every app']
   )
   app.stdin.write('?')
   machine.showMessage('Count-in off')
   await new Promise((resolve) => {
     setTimeout(resolve, 20)
   })
-  t.false((app.lastFrame() ?? '').includes('Sync:'))
+  t.false((app.lastFrame() ?? '').includes('sync:'))
   app.unmount()
 })
 

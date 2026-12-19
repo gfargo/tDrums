@@ -1,4 +1,5 @@
 import {
+  actionFor,
   formatBinding,
   keyMap,
   matchesBinding,
@@ -124,17 +125,9 @@ export const APP_KEYS: Record<string, ActionKeys> = {
 /**
 The shared action a key press stands for, if any.
 */
-export const sharedAction = (press: KeyPress): SharedAction | undefined => {
-  // Alt+key has always done what the key does in tDrums.
-  const plain = { ...press, meta: false }
-  for (const [action, { keys }] of Object.entries(KEYS)) {
-    if (keys.some((binding) => matchesBinding(binding, plain))) {
-      return action as SharedAction
-    }
-  }
-
-  return undefined
-}
+export const sharedAction = (press: KeyPress): SharedAction | undefined =>
+  // Alt+key does what the key does, as it always has in tDrums.
+  actionFor(KEYS, press)
 
 /**
 How the help writes a shared action's keys: `0, T`.

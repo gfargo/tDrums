@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import test from 'ava'
 import { encodeWav } from '@gfargo/tsoundkit/wav'
+import { MAX_WAV_SECONDS, wavLengthProblem } from '@gfargo/tsoundkit/wav-export'
 import { createBank, saveBank } from '../bank.js'
 import { findKit, KITS } from '../drums/kits.js'
 import { PADS } from '../drums/pads.js'
@@ -16,13 +17,10 @@ import {
   chainToWavInSlices,
   emptyChainProblem,
   MAX_LOOPS,
-  MAX_WAV_SECONDS,
   renderChain,
   renderChainInSlices,
   repeatPattern,
-  savedText,
   songChain,
-  wavLengthProblem,
 } from '../export.js'
 import { DrumMachine } from '../machine.js'
 import {
@@ -111,13 +109,12 @@ test('how long a chain lasts decides whether it fits in a WAV file', (t) => {
   const bank = { ...createBank(), tempo: 120 }
   // A bar of 16 sixteenths at 120 BPM is 2 s.
   t.is(chainSeconds(bank, repeatPattern(0, 3)), 6)
-  t.is(wavLengthProblem(bank, repeatPattern(0, MAX_LOOPS)), undefined)
+  const fast = chainSeconds(bank, repeatPattern(0, MAX_LOOPS))
+  t.is(wavLengthProblem(fast), undefined)
   const slow = { ...bank, tempo: 30, song: [0, 1, 2, 3] }
-  t.true(chainSeconds(slow, songChain(slow, MAX_LOOPS)) > MAX_WAV_SECONDS)
-  t.regex(
-    wavLengthProblem(slow, songChain(slow, MAX_LOOPS)) ?? '',
-    /the most is 20$/v
-  )
+  const slowSeconds = chainSeconds(slow, songChain(slow, MAX_LOOPS))
+  t.true(slowSeconds > MAX_WAV_SECONDS)
+  t.regex(wavLengthProblem(slowSeconds) ?? '', /the most is 20$/v)
 })
 
 test('a loop-ready export ends on the loop and starts as the loop comes round', (t) => {
@@ -337,17 +334,4 @@ test('an empty pattern or song is not exported as silence', (t) => {
     /song's patterns are all empty/v
   )
   t.is(emptyChainProblem(bank, [7, 0]), undefined)
-})
-
-test('the export message keeps the folder, however narrow the window', (t) => {
-  const wav =
-    '/home/sam/Music/drum exports/tdrums-pattern-1-20261218-120000.wav'
-  t.is(
-    savedText(wav, 120, '/home/sam'),
-    'Saved ~/Music/drum exports/tdrums-pattern-1-20261218-120000.wav and .mid'
-  )
-  const narrow = savedText(wav, 60, '/home/sam')
-  t.true(narrow.startsWith('Saved ~/M'), narrow)
-  t.true(narrow.endsWith('.wav and .mid'), narrow)
-  t.true(narrow.length <= 58, narrow)
 })
