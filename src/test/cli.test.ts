@@ -87,7 +87,7 @@ test('--help says where the settings file is', (t) => {
   )
 })
 
-test('--help names every app --sync plays with, tBass too', (t) => {
+test('--help names every app --sync plays with, tBass and tSynth too', (t) => {
   const help = runCli(bin, ['--help'])
   t.is(help.code, 0)
   const flag = help.stdout.slice(
@@ -95,8 +95,13 @@ test('--help names every app --sync plays with, tBass too', (t) => {
     help.stdout.indexOf('--calibrate')
   )
   const together = help.stdout.slice(help.stdout.indexOf('Playing together'))
-  for (const app of ['tPiano', 'tDrums', 'tBand', 'tBass']) {
+  // The flag names the other apps; the paragraph names all of them.
+  for (const app of ['tPiano', 'tBand', 'tBass', 'tSynth']) {
     t.true(flag.includes(app), `--sync names ${app}`)
+  }
+
+  t.false(flag.includes('tDrums'), '--sync does not name tDrums itself')
+  for (const app of ['tPiano', 'tDrums', 'tBand', 'tBass', 'tSynth']) {
     t.true(together.includes(app), `Playing together names ${app}`)
   }
 })

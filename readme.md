@@ -18,7 +18,7 @@ Play twelve pads on your keyboard, program patterns on a step grid, record loops
 - **Four synthesized kits**, or your own WAV samples matched to pads by name, or a sample set you cut in [tSampler](https://github.com/gfargo/tSampler)
 - **Tight timing** from a built-in mixer that streams to one audio player
 - **WAV and MIDI export**, from inside the app or the command line
-- **Plays in time with tPiano, tBand and tBass** with `--sync`
+- **Plays in time with tPiano, tBand, tBass and tSynth** with `--sync`
 
 ## Install
 
@@ -205,7 +205,7 @@ Sets are kept in `~/.config/tsoundkit/slices` on Linux, `~/Library/Application S
 --latency        Output latency in seconds, 0-2, to line up recorded hits
 --count-in       Bars of clicks before recording starts, 0-2 (default 1)
 --undo           Recorded hits Backspace can take back, 0-1000 (default 50)
---sync           Play in time with tPiano, tDrums, tBand or tBass running with --sync in another terminal
+--sync           Play in time with tPiano, tBand, tBass or tSynth running with --sync in another terminal
 --calibrate      Measure the output latency first, by tapping along to a click, and save it
 --no-fx          Don't send to tFx (sends only while tFx is running)
 --loops          With export: how many times to play the pattern or song, 1-256 (default 1)
@@ -298,9 +298,9 @@ Steps with a chance under 100 % are decided the same way on every export, so exp
 
 Export writes `.wav` or `.mid` files only, and won't replace a file that's already there unless you add `--force`. `--loops` goes up to 256, and a WAV file can last at most 20 minutes, as it's built in memory; a longer export says so and writes nothing (a `.mid` file has no such limit). `9` inside tDrums writes both files next to where you started it (or in the `exportFolder` setting's folder), with a new name each time, and never over a file that's there (if one turns up first, it says so and saves nothing); the beat and the screen carry on while it does, and the message line shows the progress (`Writing beat.wav… 40%`) until it's done. A file is written whole or not at all, so a crash never leaves half a WAV.
 
-### Playing with tPiano, tBand and tBass
+### Playing with tPiano, tBand, tBass and tSynth
 
-Start tDrums with `--sync`, and [tPiano](https://github.com/gfargo/tPiano), [tBand](https://github.com/gfargo/tBand) or [tBass](https://github.com/gfargo/tBass) with `--sync` in another terminal, and they play on one beat:
+Start tDrums with `--sync`, and [tPiano](https://github.com/gfargo/tPiano), [tBand](https://github.com/gfargo/tBand), [tBass](https://github.com/gfargo/tBass) or [tSynth](https://github.com/gfargo/tSynth) with `--sync` in another terminal, and they play on one beat:
 
 ```bash
 tdrums --sync     # in one terminal
