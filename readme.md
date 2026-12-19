@@ -374,7 +374,7 @@ The parts that don't touch the screen are kept separate so they can be reused by
 - `src/audio` holds the mixer and the streaming and file outputs.
 - `src/sequencer` holds patterns and the lookahead transport with swing; `src/export.ts` writes WAV and MIDI.
 - Key press, repeat and release (in kitty and legacy terminals alike), WAV and MIDI encoding and the shared key map come from [tSoundKit](https://github.com/gfargo/tSoundKit); `src/ui/keys.ts` holds tDrums's own keys.
-- `src/machine.ts` is the drum machine itself, with no UI: the Ink app in `src/ui` only renders its state and sends it keys.
+- `src/machine.ts` is the drum machine itself, with no UI: the Ink app in `src/ui` only renders its state and sends it keys. Its parts are in `src/machine`: the step scheduler, the pads' sounds, the pattern edits, the `--sync` link, and the state and options types.
 
 ## Releasing
 
