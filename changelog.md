@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.0](https://github.com/gfargo/tDrums/compare/v0.25.0...v0.26.0) (2026-12-19)
+
+
+### 🌟 New Features
+
+* move to tSoundKit 0.29 (shared calibration, test helpers) ([#127](https://github.com/gfargo/tDrums/issues/127)) ([53aeed8](https://github.com/gfargo/tDrums/commit/53aeed8e67a4b00e9658956bed08c3b41ba5c1ee))
+
 ## [0.25.0](https://github.com/gfargo/tDrums/compare/v0.24.0...v0.25.0) (2026-12-19)
 
 
