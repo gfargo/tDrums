@@ -30,7 +30,7 @@ import { SYNTH_RATE } from '../drums/synth.js'
 import { DrumMachine } from '../machine.js'
 import App from '../ui/app.js'
 import { Controls } from '../ui/controls.js'
-import { HELP_SECTIONS } from '../ui/help.js'
+import { helpSections } from '../ui/help.js'
 import { APP_KEYS, KEYS, padKeysReason, sharedAction } from '../ui/keys.js'
 import SampleSets, { setsNote } from '../ui/sample-sets.js'
 import { FakeTime, RecordingOutput } from './helpers.js'
@@ -669,7 +669,7 @@ test('the app shows the picker in place of the Sounds table, with its keys', asy
 })
 
 test('the help names the key, and the pads cannot take it', (t) => {
-  const rows = HELP_SECTIONS.flatMap(([, keys]) => keys)
+  const rows = helpSections().flatMap(([, keys]) => keys)
   t.true(
     rows.some(([key, what]) => key === '`' && what === 'load a sample set')
   )

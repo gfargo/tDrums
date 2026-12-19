@@ -7,6 +7,7 @@ import {
   rangeCheck,
   settingsPath,
   SHARED_SETTING_CHECKS,
+  ALL_SHARED_SETTINGS,
   SHARED_SETTINGS,
   type SettingChecks,
   type SettingValues,
@@ -40,6 +41,8 @@ the tempo and the kit live in the bank, which remembers them between runs.
 */
 export const SETTINGS_SCHEMA = {
   ...SHARED_SETTINGS,
+  playerBuffer: ALL_SHARED_SETTINGS.playerBuffer,
+  keys: ALL_SHARED_SETTINGS.keys,
   countIn: 'number',
   undo: 'number',
   view: 'string',
@@ -75,6 +78,7 @@ export type StartOptions = {
   stream: string | undefined
   player: string | undefined
   latency: number | undefined
+  playerBuffer: number | undefined
   countIn: number
   undo: number
   view: View
@@ -86,6 +90,7 @@ export const DEFAULT_OPTIONS: StartOptions = {
   stream: undefined,
   player: undefined,
   latency: undefined,
+  playerBuffer: undefined,
   countIn: 1,
   undo: DEFAULT_UNDO_STEPS,
   view: 'pads',
@@ -233,6 +238,7 @@ export const readSettings = (
 ): { settings: Settings; problems: string[] } => {
   const { values, raw, problems } = loadSettings(file, SETTINGS_SCHEMA, {
     checks: SETTING_CHECKS,
+    app: 'tDrums',
   })
   for (const name of Object.keys(raw)) {
     if (Object.hasOwn(SETTINGS_SCHEMA, name)) {

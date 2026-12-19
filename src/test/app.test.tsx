@@ -11,7 +11,7 @@ import Grid, { beatLabel, gridWidth, pageMarks, pageText } from '../ui/grid.js'
 import Pads, { padLabel, padRowText } from '../ui/pads.js'
 import { NUMBERS_WIDTH, parameterText, SOUNDS_WIDTH } from '../ui/sounds.js'
 import { Controls } from '../ui/controls.js'
-import Help, { HELP_SECTIONS } from '../ui/help.js'
+import Help, { helpSections } from '../ui/help.js'
 import { FakeTime, RecordingOutput } from './helpers.js'
 
 const KICK = PADS.findIndex((pad) => pad.id === 'kick')
@@ -170,14 +170,16 @@ test('Tab switches screens and help opens with ?', async (t) => {
 const helpRowsShown = (frame: string) => {
   const lines = frame.split('\n')
   // Long keys wrap within their column: the line has at least their start.
-  return HELP_SECTIONS.flatMap(([, keys]) => keys).filter(([key, what]) =>
-    lines.some(
-      (line) =>
-        (line.includes(`${key}  `) ||
-          line.includes(`${key.split(' ', 1)[0]!} `)) &&
-        line.includes(what)
+  return helpSections()
+    .flatMap(([, keys]) => keys)
+    .filter(([key, what]) =>
+      lines.some(
+        (line) =>
+          (line.includes(`${key}  `) ||
+            line.includes(`${key.split(' ', 1)[0]!} `)) &&
+          line.includes(what)
+      )
     )
-  )
 }
 
 test('every help label fits in full at 80 columns', (t) => {
@@ -186,7 +188,7 @@ test('every help label fits in full at 80 columns', (t) => {
     <Help width={78} height={60} mode="estimated" />
   )
   const frame = lastFrame() ?? ''
-  t.is(helpRowsShown(frame).length, HELP_SECTIONS.flatMap(([, k]) => k).length)
+  t.is(helpRowsShown(frame).length, helpSections().flatMap(([, k]) => k).length)
   t.false(frame.includes('…'))
   t.false(frame.includes('more below'))
   t.true(frame.includes('Key releases: estimated in this terminal'))
@@ -268,7 +270,7 @@ for (const [columns, rows] of [
       t.is(helpPageOf(frame).page, page + 1)
     }
 
-    t.is(shown.size, HELP_SECTIONS.flatMap(([, keys]) => keys).length)
+    t.is(shown.size, helpSections().flatMap(([, keys]) => keys).length)
     // The key-release note is on the last page.
     t.true(frame.includes('Key releases:'))
     if (pages === 1) {

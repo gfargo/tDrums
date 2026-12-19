@@ -13,7 +13,7 @@ import { PADS } from '../drums/pads.js'
 import { DrumMachine } from '../machine.js'
 import { getStep, isEmpty } from '../sequencer/pattern.js'
 import { Controls, VIEWS, type View } from '../ui/controls.js'
-import { HELP_SECTIONS } from '../ui/help.js'
+import { helpSections } from '../ui/help.js'
 import { APP_KEYS, KEYS, sharedAction } from '../ui/keys.js'
 import { FakeTime, RecordingOutput } from './helpers.js'
 
@@ -422,7 +422,7 @@ test('? and / both open the help, and Esc closes it', (t) => {
 })
 
 test('the help lists the shared keys from the key map', (t) => {
-  const rows = HELP_SECTIONS.flatMap(([, keys]) => keys)
+  const rows = helpSections().flatMap(([, keys]) => keys)
   const has = (keys: string, label: string) =>
     rows.some(([key, what]) => key === keys && what === label)
   const labels = new Map(
@@ -524,7 +524,7 @@ test('H spreads one more hit evenly over the row, Shift+H one fewer', (t) => {
 })
 
 test('the help lists the row tools', (t) => {
-  const rows = HELP_SECTIONS.flatMap(([, keys]) => keys)
+  const rows = helpSections().flatMap(([, keys]) => keys)
   for (const key of ['< >', 'Shift+P  P', 'H  Shift+H']) {
     t.true(
       rows.some(([keys]) => keys === key),

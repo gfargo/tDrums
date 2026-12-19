@@ -1,6 +1,7 @@
 import { useApp, useInput, useWindowSize } from 'ink'
 import { cellWidth } from '@gfargo/tsoundkit/text'
 import React, { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { actionKeyLabel, type SharedAction } from '@gfargo/tsoundkit/keymap'
 import { splitKeys } from '@gfargo/tsoundkit/keys'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
 import {
@@ -29,6 +30,7 @@ import {
 import { Controls, VIEWS, type ExportResult, type View } from './controls.js'
 import Grid, { gridWidth, PageStrip, pageText } from './grid.js'
 import Header from './header.js'
+import { KEYS } from './keys.js'
 import Help, { helpLayout } from './help.js'
 import Pads from './pads.js'
 import SampleSets from './sample-sets.js'
@@ -399,20 +401,34 @@ with sets in it or none yet.
 */
 type FooterKeys = View | 'sets' | 'noSets'
 
-const FOOTER: Record<FooterKeys, string> = {
-  pads: 'QWER ASDF ZXCV pads  Space play  Enter rec  Tab screen  ? help',
-  steps: '↑↓←→ move  . step  , accent  M mute  Tab screen  ? help',
-  sounds: '↑↓ pad  ←→ setting  , . change  M mute  ` sets  Tab screen  ? help',
-  sets: '↑↓ pick and hear a set  Enter load it  Esc cancel  QWER ASDF ZXCV pads',
-  noSets: 'Esc cancel  QWER ASDF ZXCV pads',
-}
-
-const NARROW_FOOTER: Record<FooterKeys, string> = {
-  pads: 'Space play  Enter rec  Tab screen  ? help',
-  steps: '. step  , accent  M mute  Tab  ? help',
-  sounds: '←→ setting  , . change  ` sets  ? help',
-  sets: '↑↓ hear  Enter load  Esc cancel',
-  noSets: 'Esc cancel',
+/**
+The footers, with the shared keys where the keys setting has put them.
+*/
+const footers = (): {
+  wide: Record<FooterKeys, string>
+  narrow: Record<FooterKeys, string>
+} => {
+  const key = (action: SharedAction) =>
+    actionKeyLabel(KEYS, action, { first: true })
+  const play = `${key('playStop')} play  ${key('record')} rec`
+  const help = `${key('help')} help`
+  const close = `${key('silence')} cancel`
+  return {
+    wide: {
+      pads: `QWER ASDF ZXCV pads  ${play}  Tab screen  ${help}`,
+      steps: `↑↓←→ move  . step  , accent  M mute  Tab screen  ${help}`,
+      sounds: `↑↓ pad  ←→ setting  , . change  M mute  ${key('sampleSets')} sets  Tab screen  ${help}`,
+      sets: `↑↓ pick and hear a set  Enter load it  ${close}  QWER ASDF ZXCV pads`,
+      noSets: `${close}  QWER ASDF ZXCV pads`,
+    },
+    narrow: {
+      pads: `${play}  Tab screen  ${help}`,
+      steps: `. step  , accent  M mute  Tab  ${help}`,
+      sounds: `←→ setting  , . change  ${key('sampleSets')} sets  ${help}`,
+      sets: `↑↓ hear  Enter load  ${close}`,
+      noSets: close,
+    },
+  }
 }
 
 /**
@@ -431,12 +447,13 @@ export const footerText = ({
   readonly helpPages: number | undefined
 }): string => {
   if (helpPages !== undefined) {
-    return helpFooterText(helpPages, inner)
+    return helpFooterText(helpPages, inner, KEYS)
   }
 
   // The pad keys as they are now, which a padKeys setting can move.
-  const wide = FOOTER[keys].replace('QWER ASDF ZXCV', () => padKeyRows())
-  const footer = wide.length <= inner ? wide : NARROW_FOOTER[keys]
+  const { wide: wideFooters, narrow: narrowFooters } = footers()
+  const wide = wideFooters[keys].replace('QWER ASDF ZXCV', () => padKeyRows())
+  const footer = wide.length <= inner ? wide : narrowFooters[keys]
   const quitHint = '  Ctrl+C quit'
   return footer.length + quitHint.length <= inner ? footer + quitHint : footer
 }
