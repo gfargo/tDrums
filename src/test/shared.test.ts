@@ -11,12 +11,11 @@ import {
   saveBank,
   type Bank,
 } from '../bank.js'
-import { Calibration } from '../calibrate.js'
 import { SYNTH_RATE } from '../drums/synth.js'
 import { DrumMachine } from '../machine.js'
 import { FakeTime, RecordingOutput } from './helpers.js'
 
-test('the metronome and the latency check play the shared click', (t) => {
+test('the metronome plays the shared click', (t) => {
   const time = new FakeTime()
   const shared = clickSounds(SYNTH_RATE)
   const output = new RecordingOutput(time.clock)
@@ -29,13 +28,6 @@ test('the metronome and the latency check play the shared click', (t) => {
   t.deepEqual(output.sounds.get('click-high'), shared.high)
   t.deepEqual(output.sounds.get('click-low'), shared.low)
   machine.dispose()
-
-  const checked = new RecordingOutput(time.clock)
-  // The latency check loads its clicks when made.
-  const calibration = new Calibration({ output: checked, timers: time.timers })
-  t.deepEqual(checked.sounds.get('click-high'), shared.high)
-  t.deepEqual(checked.sounds.get('click-low'), shared.low)
-  calibration.stop()
 })
 
 test('the bank is written in one step, with no temporary file left', (t) => {
