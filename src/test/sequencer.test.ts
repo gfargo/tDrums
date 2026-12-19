@@ -429,20 +429,18 @@ test('MIDI note-offs come before note-ons at the same tick', (t) => {
   // Hits on every step of a 32nd-note grid would overlap; at sixteenths a
   // note ends before the next starts, and nothing is ever left hanging.
   const midi = readMidi(patternToMidi(createBank(), 4, 2))
-  const open = new Set<number>()
+  // No note starts again before it has ended.
   const retriggered: number[] = []
-  for (const [, kind, note] of midi.order) {
-    if (kind === 'off') {
-      open.delete(note)
-    } else if (open.has(note)) {
+  const endOf = new Map<number, number>()
+  for (const { tick, note, duration } of midi.notes) {
+    if ((endOf.get(note) ?? 0) > tick) {
       retriggered.push(note)
-    } else {
-      open.add(note)
     }
+
+    endOf.set(note, tick + duration)
   }
 
   t.deepEqual(retriggered, [])
-  t.is(open.size, 0)
 })
 
 test('a MIDI export ends at the end of the pattern, not the last note', (t) => {

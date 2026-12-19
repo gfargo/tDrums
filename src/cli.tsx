@@ -5,6 +5,7 @@ import process from 'node:process'
 import { render } from 'ink'
 import { KITTY_KEYBOARD } from '@gfargo/tsoundkit/keys'
 import { runUntilExit } from '@gfargo/tsoundkit/terminal'
+import { fileStamp } from '@gfargo/tsoundkit/midi'
 import { commandProblem } from '@gfargo/tsoundkit/players'
 import {
   DEFAULT_UNDO_STEPS,
@@ -291,16 +292,6 @@ const soundsFor = (current: Bank) =>
 const kitFor = (current: Bank): SoundSet => soundsFor(current).set
 
 /**
-The local date and time for export names, as 20261214-213005. The same
-shape as tSoundKit's fileStamp, which can replace this once tDrums depends
-on a tSoundKit that has it.
-*/
-const timestamp = (now = new Date()) => {
-  const two = (value: number) => String(value).padStart(2, '0')
-  return `${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`
-}
-
-/**
 Write a chain of patterns. `replace` false refuses to write over an
 existing file.
 */
@@ -373,7 +364,7 @@ if (cli.input[0] === 'export') {
     named === undefined
       ? path.resolve(
           settings.exportFolder ?? process.cwd(),
-          `${what.base}-${timestamp()}.wav`
+          `${what.base}-${fileStamp()}.wav`
         )
       : path.resolve(named)
   if (exportFormat(file) === undefined) {
@@ -643,7 +634,7 @@ const onExport = async (): Promise<ExportResult> => {
 
   // Two presses in the same second get their own files.
   const base = freeExportBase(
-    `${what.base}-${timestamp()}`,
+    `${what.base}-${fileStamp()}`,
     ['wav', 'mid'],
     (file) => fs.existsSync(path.resolve(exportFolder, file))
   )
