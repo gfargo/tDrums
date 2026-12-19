@@ -26,7 +26,7 @@ import {
 import { listSampleSets, noSetsText } from '@gfargo/tsoundkit/sample-sets'
 import { latencyProblem, updateSettings } from '@gfargo/tsoundkit/settings'
 import { slicesDirectory } from '@gfargo/tsoundkit/slices'
-import { joinSync } from '@gfargo/tsoundkit/sync'
+import { joinSync, syncMessages } from '@gfargo/tsoundkit/sync'
 import { checkTerminal, readFlags } from '@gfargo/tsoundkit/cli'
 import meow from 'meow'
 import React from 'react'
@@ -545,7 +545,7 @@ const joinOthers = async (): Promise<BeatLink | undefined> => {
   try {
     return await joinSync({ app: SYNC_APP, tempo: bank.tempo, beatsPerBar: 4 })
   } catch {
-    notices.push("Sync: couldn't reach the other apps; playing on its own")
+    notices.push(syncMessages.unreachable('tDrums'))
     return undefined
   }
 }

@@ -2,11 +2,7 @@ import path from 'node:path'
 import { clickSounds, countInLength } from '@gfargo/tsoundkit/click'
 import { realTimers, type Timers } from '@gfargo/tsoundkit/stream'
 import { MessageBoard, type ShownMessage } from '@gfargo/tsoundkit/messages'
-import {
-  beatsUntil,
-  syncStatusChoices,
-  type BarWait,
-} from '@gfargo/tsoundkit/sync'
+import { beatsUntil, syncWords, type BarWait } from '@gfargo/tsoundkit/sync'
 import { TapTempo } from '@gfargo/tsoundkit/tempo'
 import {
   clearedMessage,
@@ -69,7 +65,7 @@ import {
   MIN_TEMPO,
   Transport,
 } from './sequencer/transport.js'
-import { alignBar, syncedStart, type BeatLink } from './sync.js'
+import { alignBar, SYNC_APP, syncedStart, type BeatLink } from './sync.js'
 
 /**
 The sound and choke group a sample set's preview plays under, so each one
@@ -406,7 +402,9 @@ export class DrumMachine {
       shownMessage: undefined,
       notSaved: false,
       outputName: undefined,
-      sync: options.sync ? syncStatusChoices(options.sync) : undefined,
+      sync: options.sync
+        ? syncWords(options.sync, { self: SYNC_APP })
+        : undefined,
     }
     this.link = options.sync
     this.transport = new Transport({
@@ -1672,7 +1670,7 @@ export class DrumMachine {
     // The beat stays where it was on the grid; steps already handed out
     // went at the old tempo, so the next one moves to meet it.
     this.transport.realign()
-    const sync = syncStatusChoices(link)
+    const sync = syncWords(link, { self: SYNC_APP })
     if (sync.join('\n') !== this.state.sync?.join('\n')) {
       this.set({ sync })
     }
