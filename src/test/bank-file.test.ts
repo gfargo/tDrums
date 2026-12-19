@@ -1,10 +1,10 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import test, { type ExecutionContext } from 'ava'
+import { temporaryFolder } from '@gfargo/tsoundkit/testing'
 import {
   BANK_VERSION,
   bankSaver,
@@ -14,7 +14,7 @@ import {
 } from '../bank.js'
 
 const withBank = (contents: string) => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-bank-'))
+  const folder = temporaryFolder('tdrums-bank-')
   const file = path.join(folder, 'bank.json')
   fs.writeFileSync(file, contents)
   return {

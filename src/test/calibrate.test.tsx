@@ -1,10 +1,11 @@
 import test from 'ava'
 import { LatencyCheck } from '@gfargo/tsoundkit/calibrate'
 import { clickSounds } from '@gfargo/tsoundkit/click'
+import { FakeTime, RecordingSink } from '@gfargo/tsoundkit/testing'
 import { createStreamOutput } from '../audio/output.js'
 import { calibrationClock } from '../calibrate.js'
 import { SYNTH_RATE } from '../drums/synth.js'
-import { FakeTime, fakeSink, RecordingOutput } from './helpers.js'
+import { RecordingOutput } from './helpers.js'
 
 // The check itself, its screen and its keys are tSoundKit's
 // (`@gfargo/tsoundkit/calibrate`) and tested there; this is tDrums's clock.
@@ -27,7 +28,7 @@ test("a measurement is the player's own delay, whatever the stream's lead", (t) 
     const time = new FakeTime()
     const output = createStreamOutput({
       name: 'test',
-      sink: fakeSink().sink,
+      sink: new RecordingSink(),
       clock: time.clock,
       timers: time.timers,
       lead,

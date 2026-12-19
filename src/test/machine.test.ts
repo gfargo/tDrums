@@ -1,4 +1,5 @@
 import test from 'ava'
+import { FakeTime, nextTurn } from '@gfargo/tsoundkit/testing'
 import { createBank, type Bank } from '../bank.js'
 import { PADS } from '../drums/pads.js'
 import { DrumMachine } from '../machine.js'
@@ -7,7 +8,7 @@ import {
   getStep,
   patternFromText,
 } from '../sequencer/pattern.js'
-import { FakeTime, RecordingOutput } from './helpers.js'
+import { RecordingOutput } from './helpers.js'
 
 const KICK = PADS.findIndex((pad) => pad.id === 'kick')
 const SNARE = PADS.findIndex((pad) => pad.id === 'snare')
@@ -413,9 +414,7 @@ test('changing kits reloads the sounds', async (t) => {
   t.is(machine.bank.kit, 'Studio')
   t.is(machine.getState().message, 'Loading the Studio kit…')
   // Kits that aren't ready yet load in the background.
-  await new Promise((resolve) => {
-    setImmediate(resolve)
-  })
+  await nextTurn()
   t.not(output.sounds.get('kick'), before)
   t.is(machine.getState().message, undefined)
 })

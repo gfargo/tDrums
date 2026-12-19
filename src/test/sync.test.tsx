@@ -1,104 +1,53 @@
 import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
+import { barSeconds, type SyncGrid } from '@gfargo/tsoundkit/sync'
 import {
-  barSeconds,
-  retempo,
-  type SyncChange,
-  type SyncGrid,
-} from '@gfargo/tsoundkit/sync'
+  delay,
+  FakeSyncLink,
+  FakeTime,
+  RecordingSink,
+  resize,
+} from '@gfargo/tsoundkit/testing'
 import { createStreamOutput, SAMPLE_RATE } from '../audio/output.js'
 import { createBank, type Bank } from '../bank.js'
 import { PADS } from '../drums/pads.js'
 import { DrumMachine } from '../machine.js'
 import { patternFromText } from '../sequencer/pattern.js'
 import { Transport } from '../sequencer/transport.js'
-import { alignBar, SYNC_APP, syncedStart, type BeatLink } from '../sync.js'
+import { alignBar, SYNC_APP, syncedStart } from '../sync.js'
 import App, { MIN_COLUMNS } from '../ui/app.js'
 import { fitParts, headerParts, showWait } from '../ui/header.js'
-import {
-  FakeTime,
-  fakeSink,
-  pcmOf,
-  RecordingOutput,
-  type PlayedHit,
-} from './helpers.js'
+import { RecordingOutput, type PlayedHit } from './helpers.js'
 
 const KICK = PADS.findIndex((pad) => pad.id === 'kick')
 
 /**
 A link to other apps that only does what a test says. Its clock runs
-`offset` seconds ahead of the test's clock.
+`offset` seconds ahead of the test's clock, and a test can change `offset`.
 */
-class FakeLink implements BeatLink {
-  grid: SyncGrid
-  role: 'leader' | 'follower'
-  apps: string[]
-  offset: number
-  readonly sent: number[] = []
-  closed = false
-  private readonly listeners = new Set<(change: SyncChange) => void>()
-
-  constructor(
-    private readonly time: FakeTime,
-    {
-      grid,
-      role = 'leader',
-      apps = role === 'leader' ? [SYNC_APP] : ['tband', SYNC_APP],
-      offset = 0,
-    }: {
-      grid: SyncGrid
-      role?: 'leader' | 'follower'
-      apps?: string[]
-      offset?: number
-    }
-  ) {
-    this.grid = grid
-    this.role = role
-    this.apps = apps
-    this.offset = offset
+const fakeLink = (
+  time: FakeTime,
+  {
+    grid,
+    role = 'leader',
+    apps = role === 'leader' ? [SYNC_APP] : ['tband', SYNC_APP],
+    offset = 0,
+  }: {
+    grid: SyncGrid
+    role?: 'leader' | 'follower'
+    apps?: string[]
+    offset?: number
   }
-
-  get now(): number {
-    return this.time.time + this.offset
-  }
-
-  setTempo(tempo: number): void {
-    this.sent.push(tempo)
-    if (this.role === 'leader') {
-      this.changeTempo(tempo, SYNC_APP)
-    }
-  }
-
-  /**
-  Another app (or the leader echoing this one) changed the tempo.
-  */
-  changeTempo(tempo: number, app: string): void {
-    this.grid = retempo(this.grid, tempo, this.now)
-    this.emit({ grid: this.grid, reason: 'tempo', app })
-  }
-
-  emit(change: SyncChange): void {
-    for (const listener of this.listeners) {
-      listener(change)
-    }
-  }
-
-  onChange(listener: (change: SyncChange) => void): () => void {
-    this.listeners.add(listener)
-    return () => {
-      this.listeners.delete(listener)
-    }
-  }
-
-  close(): void {
-    this.closed = true
-  }
-
-  get listening(): number {
-    return this.listeners.size
-  }
-}
+): FakeSyncLink =>
+  new FakeSyncLink({
+    grid,
+    role,
+    apps,
+    self: SYNC_APP,
+    now: () => time.time,
+    offset,
+  })
 
 const kickEvery = (steps: string) => (bank: Bank) => ({
   ...bank,
@@ -128,7 +77,7 @@ const setup = ({
 } = {}) => {
   const time = new FakeTime()
   const output = new RecordingOutput(time.clock, latency)
-  const link = new FakeLink(time, {
+  const link = fakeLink(time, {
     grid: { tempo: gridTempo, beatsPerBar: 4, anchor: 5.3 },
     role,
     offset: 5,
@@ -147,7 +96,7 @@ const setup = ({
 /**
 When a sound is heard, on the link's clock.
 */
-const heard = (hit: PlayedHit, link: FakeLink, latency = 0.05) =>
+const heard = (hit: PlayedHit, link: FakeSyncLink, latency = 0.05) =>
   hit.time + latency + link.offset
 
 const near = (a: number, b: number, within = 1e-6) => Math.abs(a - b) < within
@@ -155,7 +104,7 @@ const near = (a: number, b: number, within = 1e-6) => Math.abs(a - b) < within
 const kicks = (output: RecordingOutput) =>
   output.played.filter((hit) => hit.id === 'kick')
 
-const firstKick = (output: RecordingOutput, link: FakeLink) =>
+const firstKick = (output: RecordingOutput, link: FakeSyncLink) =>
   heard(kicks(output)[0]!, link)
 
 /**
@@ -169,15 +118,10 @@ const playLabel = (machine: DrumMachine, width = 200) => {
   return showWait(parts, width)[1]!.text
 }
 
-const delay = async (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
-
 test('a follower takes the tempo of the apps it joins', (t) => {
   const { machine, link } = setup({ role: 'follower', gridTempo: 90 })
   t.is(machine.bank.tempo, 90)
-  t.deepEqual(link.sent, [])
+  t.deepEqual(link.tempos, [])
   t.is(machine.getState().sync?.[0], 'sync: following tband')
 })
 
@@ -199,16 +143,16 @@ test('through a stream, bars are heard on the grid, as tPiano hears them', (t) =
   // A player heard 50 ms after it's sent sound, behind a 40 ms lead. tPiano
   // puts a frame scheduled for t at t + latency - lead.
   const time = new FakeTime()
-  const fake = fakeSink()
+  const fake = new RecordingSink()
   const output = createStreamOutput({
     name: 'test',
-    sink: fake.sink,
+    sink: fake,
     clock: time.clock,
     timers: time.timers,
     lead: 0.04,
     sinkLatency: 0.05,
   })
-  const link = new FakeLink(time, {
+  const link = fakeLink(time, {
     grid: { tempo: 120, beatsPerBar: 4, anchor: 5.3 },
     role: 'leader',
     offset: 5,
@@ -228,7 +172,7 @@ test('through a stream, bars are heard on the grid, as tPiano hears them', (t) =
   output.close()
   // Where the kicks start in what the player was sent, heard 50 ms on. The
   // last one still rings quietly when the next starts.
-  const left = pcmOf(fake.chunks).filter((_, index) => index % 2 === 0)
+  const { left } = fake
   const starts: number[] = []
   for (const [frame, value] of left.entries()) {
     if (Math.abs(value) <= 0.01) {
@@ -328,11 +272,7 @@ test('the app shows the countdown in its header, then playing', async (t) => {
     <App machine={machine} outputName="test" outputKind="silent" />
   )
   // Narrow enough that the countdown fits whatever else the header shows.
-  Object.defineProperties(app.stdout, {
-    columns: { value: 46 },
-    rows: { value: 30 },
-  })
-  app.stdout.emit('resize')
+  resize(app.stdout, 46, 30)
   time.advance(1)
   machine.play()
   await delay(20)
@@ -384,13 +324,13 @@ test('a tempo change from another app is taken without sending it back', (t) => 
   const { machine, link } = setup({ role: 'follower' })
   link.changeTempo(140, 'tband')
   t.is(machine.bank.tempo, 140)
-  t.deepEqual(link.sent, [])
+  t.deepEqual(link.tempos, [])
 })
 
 test('a tempo change here goes to the other apps, once', (t) => {
   const leader = setup()
   leader.machine.nudgeTempo(5)
-  t.deepEqual(leader.link.sent, [125])
+  t.deepEqual(leader.link.tempos, [125])
   t.is(leader.link.grid.tempo, 125)
   t.is(leader.machine.bank.tempo, 125)
 
@@ -400,10 +340,10 @@ test('a tempo change here goes to the other apps, once', (t) => {
   follower.machine.tapTempo()
   follower.time.advance(0.5)
   follower.machine.tapTempo()
-  t.deepEqual(follower.link.sent, [100, 120])
+  t.deepEqual(follower.link.tempos, [100, 120])
   // The leader's answer is this app's own change: nothing is sent again.
   follower.link.changeTempo(120, SYNC_APP)
-  t.deepEqual(follower.link.sent, [100, 120])
+  t.deepEqual(follower.link.tempos, [100, 120])
   t.is(follower.machine.bank.tempo, 120)
 })
 
@@ -496,9 +436,7 @@ test('the sync status shows where messages go, and fits the narrowest window', a
   const app = render(
     <App machine={machine} outputName="test" outputKind="silent" />
   )
-  await new Promise((resolve) => {
-    setTimeout(resolve, 20)
-  })
+  await delay(20)
   const lines = (app.lastFrame() ?? '').split('\n')
   t.true(lines.some((line) => line.includes('sync: leading, no other')))
   const fits = (choices: readonly string[] | undefined) =>
@@ -508,9 +446,7 @@ test('the sync status shows where messages go, and fits the narrowest window', a
   app.stdin.write('?')
   // The notes are on the help's last page.
   app.stdin.write('\u{1B}[6~'.repeat(5))
-  await new Promise((resolve) => {
-    setTimeout(resolve, 20)
-  })
+  await delay(20)
   const help = (app.lastFrame() ?? '').split('\n')
   t.deepEqual(
     help.filter((line) => line.includes('sync:')).map((line) => line.trim()),
@@ -518,9 +454,7 @@ test('the sync status shows where messages go, and fits the narrowest window', a
   )
   app.stdin.write('?')
   machine.showMessage('Count-in off')
-  await new Promise((resolve) => {
-    setTimeout(resolve, 20)
-  })
+  await delay(20)
   t.false((app.lastFrame() ?? '').includes('sync:'))
   app.unmount()
 })

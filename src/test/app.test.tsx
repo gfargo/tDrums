@@ -1,7 +1,15 @@
 import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
-import type { KeyPress } from '@gfargo/tsoundkit/keys'
+import {
+  FakeTime,
+  delay,
+  eventually,
+  keyPress,
+  kittyKey,
+  namedKey,
+  resize,
+} from '@gfargo/tsoundkit/testing'
 import { createBank } from '../bank.js'
 import { PADS } from '../drums/pads.js'
 import { DrumMachine } from '../machine.js'
@@ -12,32 +20,10 @@ import Pads, { padLabel, padRowText } from '../ui/pads.js'
 import { NUMBERS_WIDTH, parameterText, SOUNDS_WIDTH } from '../ui/sounds.js'
 import { Controls } from '../ui/controls.js'
 import Help, { helpSections } from '../ui/help.js'
-import { FakeTime, RecordingOutput } from './helpers.js'
+import { RecordingOutput } from './helpers.js'
 
 const KICK = PADS.findIndex((pad) => pad.id === 'kick')
 const SNARE = PADS.findIndex((pad) => pad.id === 'snare')
-
-const delay = async (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
-
-/**
-Wait until `check` holds, or two seconds have gone: a busy test run can be
-slow to draw.
-*/
-const until = async (check: () => boolean | undefined): Promise<boolean> => {
-  for (let waited = 0; waited < 2000; waited += 20) {
-    if (check()) {
-      return true
-    }
-
-    // eslint-disable-next-line no-await-in-loop -- polling
-    await delay(20)
-  }
-
-  return check() ?? false
-}
 
 const makeMachine = () => {
   const time = new FakeTime()
@@ -63,19 +49,6 @@ const renderApp = (onExport?: () => string) => {
   return { ...app, output, machine, time }
 }
 
-const press = (char: string, change: Partial<KeyPress> = {}): KeyPress => ({
-  char,
-  name: undefined,
-  shift: false,
-  ctrl: false,
-  meta: false,
-  type: undefined,
-  ...change,
-})
-
-const named = (name: KeyPress['name'], change: Partial<KeyPress> = {}) =>
-  press('', { name, ...change })
-
 test('renders the pads, header and hints', (t) => {
   const { lastFrame, unmount } = renderApp()
   const frame = lastFrame() ?? ''
@@ -92,15 +65,15 @@ test('renders the pads, header and hints', (t) => {
 test('pads play on key press and report releases in kitty terminals', async (t) => {
   const { stdin, lastFrame, output, unmount } = renderApp()
   await delay(20)
-  stdin.write('\u{1B}[122u') // Z down
+  stdin.write(kittyKey('z')) // Z down
   await delay(20)
   t.deepEqual(output.ids(), ['kick'])
   t.false(lastFrame()?.includes('releases estimated'))
-  stdin.write('\u{1B}[122;1:2u') // Z repeat
-  stdin.write('\u{1B}[122;1:3u') // Z up
+  stdin.write(kittyKey('z', 'repeat')) // Z repeat
+  stdin.write(kittyKey('z', 'release')) // Z up
   await delay(20)
   t.deepEqual(output.ids(), ['kick'])
-  stdin.write('\u{1B}[120;2u') // Shift+X: accented snare
+  stdin.write(kittyKey('x', 'press', { shift: true })) // Shift+X: accented snare
   await delay(20)
   t.is(output.ids()[1], 'snare')
   t.true(output.played[1]!.options.gain! > output.played[0]!.options.gain!)
@@ -194,21 +167,6 @@ test('every help label fits in full at 80 columns', (t) => {
   t.true(frame.includes('Key releases: estimated in this terminal'))
   unmount()
 })
-
-/**
-Make the test terminal this size.
-*/
-const resize = (
-  stdout: NodeJS.EventEmitter,
-  columns: number,
-  rows: number
-): void => {
-  Object.defineProperties(stdout, {
-    columns: { value: columns, configurable: true },
-    rows: { value: rows, configurable: true },
-  })
-  stdout.emit('resize')
-}
 
 const pageDown = '\u{1B}[6~'
 const pageUp = '\u{1B}[5~'
@@ -339,11 +297,11 @@ test('keys arriving together each see the one before', (t) => {
   const { machine } = makeMachine()
   const controls = new Controls({ machine, initialView: 'steps' })
   const before = getStep(machine.currentPattern, KICK, 2)
-  controls.handle(named('right'))
-  controls.handle(named('right'))
-  controls.handle(press('.'))
-  controls.handle(named('down'))
-  controls.handle(press(','))
+  controls.handle(namedKey('right'))
+  controls.handle(namedKey('right'))
+  controls.handle(keyPress('.'))
+  controls.handle(namedKey('down'))
+  controls.handle(keyPress(','))
   t.not(getStep(machine.currentPattern, KICK, 2), before)
   t.is(getStep(machine.currentPattern, SNARE, 2), 2)
   t.deepEqual(controls.getState().cursor, { track: SNARE, step: 2 })
@@ -352,68 +310,68 @@ test('keys arriving together each see the one before', (t) => {
 test('arrows in the pads screen move to the steps screen', (t) => {
   const { machine } = makeMachine()
   const controls = new Controls({ machine })
-  controls.handle(named('right'))
+  controls.handle(namedKey('right'))
   t.is(controls.getState().view, 'steps')
   t.is(controls.getState().cursor.step, 1)
-  controls.handle(named('left', { shift: true }))
+  controls.handle(namedKey('left', { shift: true }))
   t.is(controls.getState().cursor.step, 13)
 })
 
 test('the sounds screen changes the chosen setting', (t) => {
   const { machine } = makeMachine()
   const controls = new Controls({ machine, initialView: 'sounds' })
-  controls.handle(named('right'))
-  controls.handle(named('right'))
+  controls.handle(namedKey('right'))
+  controls.handle(namedKey('right'))
   t.is(controls.getState().parameter, 'tune')
-  controls.handle(press('.'))
-  controls.handle(press('.', { shift: true }))
+  controls.handle(keyPress('.'))
+  controls.handle(keyPress('.', { shift: true }))
   t.is(machine.bank.pads.kick.tune, 5)
-  controls.handle(press(','))
+  controls.handle(keyPress(','))
   t.is(machine.bank.pads.kick.tune, 4)
 })
 
 test('commands act once per press, but held arrows repeat', (t) => {
   const { machine } = makeMachine()
   const controls = new Controls({ machine, initialView: 'steps' })
-  controls.handle(press('=', { type: 'press' }))
-  controls.handle(press('=', { type: 'repeat' }))
-  controls.handle(press('=', { type: 'release' }))
+  controls.handle(keyPress('=', { type: 'press' }))
+  controls.handle(keyPress('=', { type: 'repeat' }))
+  controls.handle(keyPress('=', { type: 'release' }))
   t.is(machine.bank.tempo, 102)
-  controls.handle(press('b', { type: 'press' }))
-  controls.handle(press('b', { type: 'repeat' }))
+  controls.handle(keyPress('b', { type: 'press' }))
+  controls.handle(keyPress('b', { type: 'repeat' }))
   t.true(machine.getState().metronome)
-  controls.handle(named('down', { type: 'repeat' }))
+  controls.handle(namedKey('down', { type: 'repeat' }))
   t.is(controls.getState().cursor.track, 1)
 })
 
 test('number keys pick and copy patterns', (t) => {
   const { machine } = makeMachine()
   const controls = new Controls({ machine })
-  controls.handle(press('3'))
+  controls.handle(keyPress('3'))
   t.is(machine.bank.current, 2)
-  controls.handle(press('8', { shift: true }))
+  controls.handle(keyPress('8', { shift: true }))
   t.deepEqual(machine.bank.patterns[7], machine.bank.patterns[2])
 })
 
 test('space plays, enter records, undo keys work', (t) => {
   const { machine } = makeMachine()
   const controls = new Controls({ machine })
-  controls.handle(named('space'))
+  controls.handle(namedKey('space'))
   t.true(machine.getState().playing)
-  controls.handle(named('space'))
+  controls.handle(namedKey('space'))
   t.false(machine.getState().playing)
-  controls.handle(named('return'))
+  controls.handle(namedKey('return'))
   t.true(machine.getState().recording)
-  controls.handle(named('return'))
-  controls.handle(named('space'))
-  controls.handle(press('\\', { type: 'press' }))
-  controls.handle(press('\\', { type: 'press' }))
+  controls.handle(namedKey('return'))
+  controls.handle(namedKey('space'))
+  controls.handle(keyPress('\\', { type: 'press' }))
+  controls.handle(keyPress('\\', { type: 'press' }))
   t.true(
     machine.currentPattern.tracks.every((row) =>
       row.every((level) => level === 0)
     )
   )
-  controls.handle(press('u'))
+  controls.handle(keyPress('u'))
   t.false(
     machine.currentPattern.tracks.every((row) =>
       row.every((level) => level === 0)
@@ -432,10 +390,10 @@ test('Ctrl+Z stops playing and recording, then suspends', (t) => {
       suspended++
     },
   })
-  controls.handle(named('return'))
+  controls.handle(namedKey('return'))
   t.true(machine.getState().recording)
-  controls.handle(press('.'))
-  controls.handle(press('z', { ctrl: true }))
+  controls.handle(keyPress('.'))
+  controls.handle(keyPress('z', { ctrl: true }))
   t.is(suspended, 1)
 })
 
@@ -449,7 +407,7 @@ test('9 exports through the callback', (t) => {
       return 'Saved it'
     },
   })
-  controls.handle(press('9'))
+  controls.handle(keyPress('9'))
   t.is(calls, 1)
   t.is(machine.getState().message, 'Saved it')
 })
@@ -492,22 +450,22 @@ test('a start-up problem stays until Esc, marked, and the help lists it', async 
     <App machine={machine} outputName="test" outputKind="silent" />
   )
   const shown = () => app.lastFrame()?.includes('! Sound: pacat failed')
-  t.true(await until(shown))
+  t.true(await eventually(shown))
   // Note keys and other keys leave it.
   app.stdin.write('z')
   app.stdin.write('b')
-  t.true(await until(() => machine.getState().metronome))
+  t.true(await eventually(() => machine.getState().metronome))
   // B's "Click on" shows over the problem for 4 s, then it comes back.
-  t.true(await until(() => app.lastFrame()?.includes('Click on')))
+  t.true(await eventually(() => app.lastFrame()?.includes('Click on')))
   time.advance(4.5)
   machine.setOutputName('test')
-  t.true(await until(shown))
+  t.true(await eventually(shown))
   app.stdin.write('\u{1B}')
-  t.true(await until(() => !app.lastFrame()?.includes('Sound: pacat')))
+  t.true(await eventually(() => !app.lastFrame()?.includes('Sound: pacat')))
   // The help's notes list it again, on its last page.
   app.stdin.write('?')
   app.stdin.write('\u{1B}[6~'.repeat(5))
-  t.true(await until(shown))
+  t.true(await eventually(shown))
   app.unmount()
 })
 
@@ -538,16 +496,16 @@ test('Backspace takes back a recorded hit and says which', (t) => {
     countIn: 0,
   })
   const controls = new Controls({ machine })
-  controls.handle({ ...press(''), name: 'backspace' })
+  controls.handle(namedKey('backspace'))
   t.regex(machine.getState().message ?? '', /No recorded hits/v)
-  controls.handle(press('\\', { type: 'press' }))
-  controls.handle(press('\\', { type: 'press' }))
+  controls.handle(keyPress('\\', { type: 'press' }))
+  controls.handle(keyPress('\\', { type: 'press' }))
   t.true(isEmpty(machine.currentPattern))
   machine.toggleRecord()
   time.advance(0.01)
   machine.padDown(0)
   t.is(getStep(machine.currentPattern, 0, 0), 2)
-  controls.handle({ ...press(''), name: 'backspace' })
+  controls.handle(namedKey('backspace'))
   t.is(getStep(machine.currentPattern, 0, 0), 0)
   t.is(machine.getState().message, 'Took back a Kick hit')
 })
@@ -576,7 +534,9 @@ test('Backspace takes back the last recorded hit on screen and leaves the row', 
   // Without key events, a second press waits a moment to be sure it isn't
   // the key held down.
   stdin.write('\\')
-  t.true(await until(() => (lastFrame() ?? '').includes('Cleared pattern 1')))
+  t.true(
+    await eventually(() => (lastFrame() ?? '').includes('Cleared pattern 1'))
+  )
   t.true(
     machine.currentPattern.tracks.every((row) =>
       row.every((level) => level === 0)
@@ -775,7 +735,7 @@ test('the row tools redraw the Steps grid and say what they did', async (t) => {
   await delay(200)
   stdin.write('\\')
   t.true(
-    await until(() =>
+    await eventually(() =>
       machine.currentPattern.tracks[KICK]!.every((level) => level === 0)
     )
   )
@@ -795,7 +755,7 @@ test('the row tools redraw the Steps grid and say what they did', async (t) => {
 test('a window too small says so, and only Esc, Ctrl+Z and Ctrl+C act', async (t) => {
   const { stdin, stdout, lastFrame, machine, output, unmount } = renderApp()
   resize(stdout, 40, 16)
-  t.true(await until(() => lastFrame()?.includes('needs a bigger window')))
+  t.true(await eventually(() => lastFrame()?.includes('needs a bigger window')))
   // Nothing plays, so it doesn't say the beat keeps playing.
   t.false(lastFrame()?.includes('keeps playing'))
   stdin.write(' ')
@@ -804,10 +764,12 @@ test('a window too small says so, and only Esc, Ctrl+Z and Ctrl+C act', async (t
   t.false(machine.getState().playing)
   t.deepEqual(output.ids(), [])
   machine.play()
-  t.true(await until(() => lastFrame()?.includes('The beat keeps playing.')))
+  t.true(
+    await eventually(() => lastFrame()?.includes('The beat keeps playing.'))
+  )
   // Esc still silences.
   stdin.write('\u{1B}')
-  t.true(await until(() => output.stopped > 0))
+  t.true(await eventually(() => output.stopped > 0))
   unmount()
 })
 
@@ -822,7 +784,7 @@ test('step keys on the Pads screen go to the Steps screen and act there', (t) =>
     const { machine } = makeMachine()
     const controls = new Controls({ machine })
     const before = machine.currentPattern
-    controls.handle(press(key, change))
+    controls.handle(keyPress(key, change))
     const name: string = key
     t.is(controls.getState().view, 'steps', name)
     t.not(machine.currentPattern, before, name)
@@ -831,7 +793,7 @@ test('step keys on the Pads screen go to the Steps screen and act there', (t) =>
   // The pads still play, and other keys leave the screen alone.
   const { machine } = makeMachine()
   const controls = new Controls({ machine })
-  controls.handle(press('z'))
-  controls.handle(press('m'))
+  controls.handle(keyPress('z'))
+  controls.handle(keyPress('m'))
   t.is(controls.getState().view, 'pads')
 })

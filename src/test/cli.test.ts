@@ -6,8 +6,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import test from 'ava'
 import { launchProblem } from '@gfargo/tsoundkit/launch'
-import { runCli } from '@gfargo/tsoundkit/testing'
 import { encodeWav } from '@gfargo/tsoundkit/wav'
+import { runCli, temporaryFolder } from '@gfargo/tsoundkit/testing'
 import { createBank, saveBank } from '../bank.js'
 import { LAUNCH } from '../flags.js'
 
@@ -152,10 +152,7 @@ test('yes/no flags before export never take it as their value', (t) => {
 })
 
 test('export after a yes/no flag works without a terminal', (t) => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-cli-test-'))
-  t.teardown(() => {
-    fs.rmSync(folder, { recursive: true, force: true })
-  })
+  const folder = temporaryFolder('tdrums-cli-test-', t)
   const file = path.join(folder, 'beat.mid')
   const result = spawnSync(
     process.execPath,
@@ -167,7 +164,7 @@ test('export after a yes/no flag works without a terminal', (t) => {
 })
 
 test('export works without a terminal', (t) => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-cli-test-'))
+  const folder = temporaryFolder('tdrums-cli-test-')
   const file = path.join(folder, 'beat.mid')
   const result = spawnSync(process.execPath, [bin, 'export', file], {
     encoding: 'utf8',
@@ -178,10 +175,7 @@ test('export works without a terminal', (t) => {
 })
 
 test('a .mid export says nothing about samples, as MIDI has no sounds', (t) => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-cli-test-'))
-  t.teardown(() => {
-    fs.rmSync(folder, { recursive: true, force: true })
-  })
+  const folder = temporaryFolder('tdrums-cli-test-', t)
   const bank = createBank()
   const bankFile = path.join(folder, 'bank.json')
   saveBank(bankFile, {
@@ -209,10 +203,7 @@ test('a .mid export says nothing about samples, as MIDI has no sounds', (t) => {
 })
 
 test('a .mid export reads no samples, as MIDI has no sounds', (t) => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-cli-test-'))
-  t.teardown(() => {
-    fs.rmSync(folder, { recursive: true, force: true })
-  })
+  const folder = temporaryFolder('tdrums-cli-test-', t)
   const sample = path.join(folder, 'kick.wav')
   fs.writeFileSync(
     sample,
@@ -270,10 +261,7 @@ test('--song without export says where it goes', (t) => {
 })
 
 test('--song before export still works without a terminal', (t) => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-cli-test-'))
-  t.teardown(() => {
-    fs.rmSync(folder, { recursive: true, force: true })
-  })
+  const folder = temporaryFolder('tdrums-cli-test-', t)
   const bankFile = path.join(folder, 'bank.json')
   saveBank(bankFile, { ...createBank(), song: [0, 1] })
   const file = path.join(folder, 'song.mid')
@@ -291,7 +279,7 @@ A config folder holding the settings (an exportFolder if given), an empty
 folder to run from, and a way to run `tdrums export` from it.
 */
 const exportSetup = (settings: Record<string, unknown> = {}) => {
-  const made = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-export-'))
+  const made = temporaryFolder('tdrums-export-')
   const root = fs.realpathSync(made)
   const config = path.join(root, 'config')
   const cwd = path.join(root, 'cwd')

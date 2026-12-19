@@ -1,5 +1,4 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import { spawnSync } from 'node:child_process'
@@ -7,9 +6,14 @@ import { fileURLToPath } from 'node:url'
 import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
-import type { KeyPress } from '@gfargo/tsoundkit/keys'
 import { DEFAULT_TICKS_PER_BEAT } from '@gfargo/tsoundkit/midi'
 import { encodeWav } from '@gfargo/tsoundkit/wav'
+import {
+  FakeTime,
+  delay,
+  keyPress,
+  temporaryFolder,
+} from '@gfargo/tsoundkit/testing'
 import {
   createBank,
   loadBank,
@@ -36,7 +40,7 @@ import { getStep, patternFromText, setRowLength } from '../sequencer/pattern.js'
 import App, { SongStrip, songWindow } from '../ui/app.js'
 import { Controls } from '../ui/controls.js'
 import { helpLayout } from '../ui/help.js'
-import { FakeTime, RecordingOutput } from './helpers.js'
+import { RecordingOutput } from './helpers.js'
 import { readMidi } from './midi-reader.js'
 
 const KICK = PADS.findIndex((pad) => pad.id === 'kick')
@@ -84,21 +88,6 @@ const setup = (song: number[] = []) => {
 const drums = (output: RecordingOutput) =>
   output.ids((hit) => !hit.id.startsWith('click'))
 
-const press = (char: string, change: Partial<KeyPress> = {}): KeyPress => ({
-  char,
-  name: undefined,
-  shift: false,
-  ctrl: false,
-  meta: false,
-  type: undefined,
-  ...change,
-})
-
-const delay = async (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
-
 // The bank -----------------------------------------------------------------
 
 test('a new bank has an empty song', (t) => {
@@ -116,7 +105,7 @@ test('a saved song comes back, and anything that is no pattern is dropped', (t) 
     parseBank({ song: Array.from({ length: 40 }, () => 1) }).song.length,
     SONG_LENGTH
   )
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-song-'))
+  const folder = temporaryFolder('tdrums-song-')
   const file = path.join(folder, 'bank.json')
   saveBank(file, { ...createBank(), song: [2, 2, 0] })
   t.deepEqual(loadBank(file).bank.song, [2, 2, 0])
@@ -128,28 +117,28 @@ test('a saved song comes back, and anything that is no pattern is dropped', (t) 
 test('J adds the pattern being edited, Shift+J takes the last off, and U undoes', (t) => {
   const { machine } = setup()
   const controls = new Controls({ machine })
-  controls.handle(press('j'))
-  controls.handle(press('j'))
-  controls.handle(press('2'))
-  controls.handle(press('j'))
-  controls.handle(press('3'))
-  controls.handle(press('j'))
+  controls.handle(keyPress('j'))
+  controls.handle(keyPress('j'))
+  controls.handle(keyPress('2'))
+  controls.handle(keyPress('j'))
+  controls.handle(keyPress('3'))
+  controls.handle(keyPress('j'))
   t.deepEqual(machine.bank.song, [0, 0, 1, 2])
   t.is(machine.getState().message, 'Song: 1 1 2 3')
-  controls.handle(press('j', { shift: true }))
+  controls.handle(keyPress('j', { shift: true }))
   t.deepEqual(machine.bank.song, [0, 0, 1])
-  controls.handle(press('u'))
+  controls.handle(keyPress('u'))
   t.deepEqual(machine.bank.song, [0, 0, 1, 2])
-  controls.handle(press('k', { shift: true, type: 'press' }))
+  controls.handle(keyPress('k', { shift: true, type: 'press' }))
   t.deepEqual(machine.bank.song, [0, 0, 1, 2])
   t.is(machine.getState().message, 'Press Shift+K again to clear the song')
-  controls.handle(press('k', { shift: true, type: 'press' }))
+  controls.handle(keyPress('k', { shift: true, type: 'press' }))
   t.deepEqual(machine.bank.song, [])
   t.is(
     machine.getState().message,
     'Cleared the song · Backspace brings it back'
   )
-  controls.handle(press('u'))
+  controls.handle(keyPress('u'))
   t.deepEqual(machine.bank.song, [0, 0, 1, 2])
   controls.dispose()
 })
@@ -335,7 +324,7 @@ test('shortening the song past the pattern playing goes back to the top when it 
   machine.play()
   time.advance(4.5)
   t.is(machine.getState().songPosition, 2)
-  controls.handle(press('j', { shift: true }))
+  controls.handle(keyPress('j', { shift: true }))
   t.deepEqual(machine.bank.song, [0, 1])
   // The clap pattern is no longer in the song: nothing is marked.
   t.is(machine.getState().songPosition, undefined)
@@ -410,7 +399,7 @@ const bin = path.join(
 )
 
 test('tdrums export --song writes the song, and says so when there is none', (t) => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-song-cli-'))
+  const folder = temporaryFolder('tdrums-song-cli-')
   const bankFile = path.join(folder, 'bank.json')
   saveBank(bankFile, songBank([0, 1, 2]))
   const file = path.join(folder, 'song.mid')
@@ -442,10 +431,7 @@ test('tdrums export --song writes the song, and says so when there is none', (t)
 })
 
 test('tdrums export --song plays a pad its own sample', (t) => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tdrums-song-pad-'))
-  t.teardown(() => {
-    fs.rmSync(folder, { recursive: true, force: true })
-  })
+  const folder = temporaryFolder('tdrums-song-pad-', t)
   const sample = path.join(folder, 'kick.wav')
   fs.writeFileSync(
     sample,
@@ -577,13 +563,13 @@ test('songs read as the screen numbers patterns', (t) => {
 test('any other key calls off the question about clearing the song', (t) => {
   const { machine } = setup([0, 1])
   const controls = new Controls({ machine })
-  controls.handle(press('k', { shift: true, type: 'press' }))
+  controls.handle(keyPress('k', { shift: true, type: 'press' }))
   t.is(machine.getState().message, 'Press Shift+K again to clear the song')
-  controls.handle(press('b'))
+  controls.handle(keyPress('b'))
   t.is(machine.getState().message, 'Click on')
-  controls.handle(press('k', { shift: true, type: 'press' }))
+  controls.handle(keyPress('k', { shift: true, type: 'press' }))
   t.deepEqual(machine.bank.song, [0, 1])
-  controls.handle(press('k', { shift: true, type: 'press' }))
+  controls.handle(keyPress('k', { shift: true, type: 'press' }))
   t.deepEqual(machine.bank.song, [])
   controls.dispose()
 })

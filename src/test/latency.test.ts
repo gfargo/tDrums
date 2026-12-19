@@ -1,10 +1,10 @@
 import test from 'ava'
+import { FakeTime, RecordingSink } from '@gfargo/tsoundkit/testing'
 import { createBank } from '../bank.js'
 import { createStreamOutput, SAMPLE_RATE } from '../audio/output.js'
 import { PADS } from '../drums/pads.js'
 import { DrumMachine } from '../machine.js'
 import { getStep, patternFromText } from '../sequencer/pattern.js'
-import { FakeTime, fakeSink, pcmOf } from './helpers.js'
 
 const KICK = PADS.findIndex((pad) => pad.id === 'kick')
 const SNARE = PADS.findIndex((pad) => pad.id === 'snare')
@@ -23,10 +23,10 @@ lead, at 120 BPM (125 ms steps), with only a kick on step 4.
 */
 const setup = (lead = 0.04) => {
   const time = new FakeTime()
-  const fake = fakeSink()
+  const fake = new RecordingSink()
   const output = createStreamOutput({
     name: 'test',
-    sink: fake.sink,
+    sink: fake,
     clock: time.clock,
     timers: time.timers,
     lead,
@@ -60,8 +60,8 @@ f / rate plus its own delay.
 */
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-9
 
-const firstHeard = (chunks: Uint8Array[]): number | undefined => {
-  const index = pcmOf(chunks).findIndex((value) => Math.abs(value) > 1e-4)
+const firstHeard = (sink: RecordingSink): number | undefined => {
+  const index = sink.samples.findIndex((value) => Math.abs(value) > 1e-4)
   return index === -1 ? undefined : Math.floor(index / 2) / SAMPLE_RATE + PLAYER
 }
 
@@ -69,13 +69,10 @@ const firstHeard = (chunks: Uint8Array[]): number | undefined => {
 Play until the kick on step 4 has been sent to the player, and say when it
 will be heard.
 */
-const untilKickKnown = (
-  time: FakeTime,
-  fake: ReturnType<typeof fakeSink>
-): number => {
+const untilKickKnown = (time: FakeTime, fake: RecordingSink): number => {
   for (let tries = 0; tries < 400; tries++) {
     time.advance(0.005)
-    const heard = firstHeard(fake.chunks)
+    const heard = firstHeard(fake)
     if (heard !== undefined) {
       return heard
     }
@@ -114,7 +111,7 @@ test('the first two hits are as far apart as their steps', (t) => {
   const time = new FakeTime()
   const output = createStreamOutput({
     name: 'test',
-    sink: fakeSink().sink,
+    sink: new RecordingSink(),
     clock: time.clock,
     timers: time.timers,
     lead: 0.04,
@@ -169,7 +166,7 @@ test('a hit handed to the output just before stop is not heard', (t) => {
   t.is(handed, 1)
   machine.stop()
   time.advance(1)
-  t.is(firstHeard(fake.chunks), undefined)
+  t.is(firstHeard(fake), undefined)
   output.close()
 })
 

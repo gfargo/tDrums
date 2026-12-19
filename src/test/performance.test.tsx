@@ -1,17 +1,13 @@
 import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
+import { FakeTime, delay } from '@gfargo/tsoundkit/testing'
 import { createBank, type Bank } from '../bank.js'
 import { PADS } from '../drums/pads.js'
 import { DrumMachine } from '../machine.js'
 import { patternFromText, toggleStep } from '../sequencer/pattern.js'
 import App from '../ui/app.js'
-import { FakeTime, RecordingOutput } from './helpers.js'
-
-const delay = async (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
+import { RecordingOutput } from './helpers.js'
 
 const KICK = PADS.findIndex((pad) => pad.id === 'kick')
 const SNARE = PADS.findIndex((pad) => pad.id === 'snare')

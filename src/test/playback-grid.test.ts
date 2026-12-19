@@ -1,4 +1,5 @@
 import test from 'ava'
+import { FakeTime } from '@gfargo/tsoundkit/testing'
 import { createBank, parseBank, type Bank } from '../bank.js'
 import { PADS } from '../drums/pads.js'
 import { chainToMidi, repeatPattern } from '../export.js'
@@ -8,7 +9,7 @@ import {
   patternFromText,
   setLength,
 } from '../sequencer/pattern.js'
-import { FakeTime, RecordingOutput } from './helpers.js'
+import { RecordingOutput } from './helpers.js'
 import { readMidi } from './midi-reader.js'
 
 const KICK = PADS.findIndex((pad) => pad.id === 'kick')

@@ -1,9 +1,10 @@
 import test from 'ava'
 import type { KeyName } from '@gfargo/tsoundkit/keys'
+import { FakeTime } from '@gfargo/tsoundkit/testing'
 import { createBank } from '../bank.js'
 import { DrumMachine } from '../machine.js'
 import { Controls } from '../ui/controls.js'
-import { FakeTime, RecordingOutput } from './helpers.js'
+import { RecordingOutput } from './helpers.js'
 
 test('after Esc, a pad whose release was lost plays on the next tap', (t) => {
   const time = new FakeTime()
