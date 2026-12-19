@@ -291,19 +291,16 @@ const isNewerBank = (text: string): boolean => {
 }
 
 /**
-What tDrums says when it stops at a bank from a newer version. tSoundKit's
-wording goes on to say the app started fresh, which tDrums doesn't, so only
-its first sentence is used.
+What tDrums says when it stops at a bank from a newer version, in
+tSoundKit's words for an app that stops rather than starting fresh.
 */
-const refusedText = (file: string): string => {
-  const { text } = newerFileText(file, {
+const refusedText = (file: string): string =>
+  newerFileText(file, {
     what: 'patterns',
     app: 'tDrums',
     other: '--bank',
-  })
-  const [first = text] = text.split(' tDrums started fresh', 1)
-  return `${first} ${file} is left as it was.`
-}
+    stops: true,
+  }).text
 
 export const loadBank = (file: string): LoadedBank => {
   const loaded = loadSavedFile(file, {

@@ -1,14 +1,10 @@
 import React from 'react'
 import type { InputMode } from '@gfargo/tsoundkit/key-tracker'
+import { appHelp, syncNote, type AppHelp } from '@gfargo/tsoundkit/app-help'
 import type { KeyMap } from '@gfargo/tsoundkit/keymap'
-import {
-  HelpScreen,
-  KEY_RELEASE_TEXT,
-  layoutHelp,
-  type HelpLayout,
-} from '@gfargo/tsoundkit/ink'
+import { HelpScreen, type HelpLayout } from '@gfargo/tsoundkit/ink'
 import { padKeyRows } from '../drums/pads.js'
-import { keysFor, labelFor } from './keys.js'
+import { KEYS, keysFor, labelFor } from './keys.js'
 import { ink } from './theme.js'
 
 // The pad keys before a padKeys setting moves them.
@@ -118,23 +114,26 @@ export type HelpProps = {
   readonly page?: number
 }
 
-const helpNotes = ({ syncText, problems = [] }: HelpProps): string[] => [
-  ...problems,
-  ...(syncText === undefined
-    ? []
-    : [`${syncText}; tempo changes reach every app`]),
-]
-
 /**
-How the help is laid out in this much room: its columns and pages. The app
-uses it to say when there are more pages.
+The help in this much room, from tSoundKit's `appHelp`: its pages, what to
+give `HelpScreen` on a page, and the footer while it is open.
 */
-export const helpLayout = (props: HelpProps): HelpLayout =>
-  layoutHelp(currentSections(), {
+export const helpOf = (props: HelpProps): AppHelp =>
+  appHelp({
+    sections: currentSections(),
     width: props.width,
     height: props.height,
-    notes: [...helpNotes(props), KEY_RELEASE_TEXT[props.mode]],
+    problems: props.problems,
+    sync: props.syncText === undefined ? undefined : syncNote(props.syncText),
+    keyRelease: props.mode,
+    keyColor: ink('redBright'),
+    keys: KEYS,
   })
+
+/**
+How the help is laid out in this much room: its columns and pages.
+*/
+export const helpLayout = (props: HelpProps): HelpLayout => helpOf(props).layout
 
 /**
 Every key, in as many columns as fit, on as many pages as the height needs.
@@ -142,16 +141,5 @@ Every key, in as many columns as fit, on as many pages as the height needs.
 `Controls`), and the notes come on the last page.
 */
 export default function Help(props: HelpProps) {
-  const { width, height, mode, page = 0 } = props
-  return (
-    <HelpScreen
-      sections={currentSections()}
-      width={width}
-      height={height}
-      keyColor={ink('redBright')}
-      keyRelease={mode}
-      notes={helpNotes(props)}
-      page={page}
-    />
-  )
+  return <HelpScreen {...helpOf(props).screen(props.page ?? 0)} />
 }

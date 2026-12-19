@@ -7,6 +7,7 @@ import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
 import {
   Box,
   helpFooterText,
+  HelpScreen,
   MessageLine,
   Text,
   useFxState,
@@ -32,7 +33,7 @@ import { Controls, VIEWS, type ExportResult, type View } from './controls.js'
 import Grid, { gridWidth, PageStrip, pageText } from './grid.js'
 import Header from './header.js'
 import { KEYS } from './keys.js'
-import Help, { helpLayout } from './help.js'
+import { helpOf } from './help.js'
 import Pads from './pads.js'
 import SampleSets from './sample-sets.js'
 import Sounds, { NUMBERS_WIDTH, SOUNDS_WIDTH } from './sounds.js'
@@ -169,7 +170,8 @@ export default function App({
     // Problems still standing, shown or dismissed, can be read again here.
     problems: machine.messages.recall(),
   }
-  const helpPages = helpLayout(help).pages.length
+  const helped = helpOf(help)
+  const helpPages = helped.pages
   // The keys that turn the help's pages need to know how many there are.
   useEffect(() => {
     controls.setHelpPages(helpPages)
@@ -326,7 +328,7 @@ export default function App({
       {showHelp ? (
         <Box flexDirection="column" flexGrow={1} overflow="hidden">
           {/* The window may have shrunk since the page was turned. */}
-          <Help {...help} page={Math.min(helpPage, helpPages - 1)} />
+          <HelpScreen {...helped.screen(helpPage)} />
         </Box>
       ) : (
         <>

@@ -182,7 +182,7 @@ test('tdrums stops with a message rather than open a newer bank', (t) => {
   t.is(result.status, 1)
   t.regex(
     result.stderr,
-    /A newer tDrums saved the patterns.*is left as it was/v
+    /A newer tDrums saved the patterns.*tDrums stopped and left .* as it is/v
   )
   t.false(fs.existsSync(path.join(folder, 'out.mid')))
   done()

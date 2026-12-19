@@ -3,7 +3,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { render } from 'ink'
-import { KITTY_KEYBOARD } from '@gfargo/tsoundkit/keys'
 import { applyKeysSetting } from '@gfargo/tsoundkit/keymap'
 import { runUntilExit } from '@gfargo/tsoundkit/terminal'
 import {
@@ -27,11 +26,20 @@ import {
 import { listSampleSets, noSetsText } from '@gfargo/tsoundkit/sample-sets'
 import { latencyProblem, updateSettings } from '@gfargo/tsoundkit/settings'
 import { slicesDirectory } from '@gfargo/tsoundkit/slices'
+import {
+  keyReleaseHelpText,
+  keysHelpText,
+  settingsHelpText,
+  soundHelpText,
+  syncHelpText,
+  syncPartnersText,
+} from '@gfargo/tsoundkit/help-text'
 import { joinSync, syncMessages } from '@gfargo/tsoundkit/sync'
 import { checkTerminal, readFlags } from '@gfargo/tsoundkit/cli'
 import meow from 'meow'
 import React from 'react'
-import { detectTheme } from '@gfargo/tsoundkit/theme'
+import { applyTheme } from '@gfargo/tsoundkit/theme'
+import { rawModeEarly, renderApp } from '@gfargo/tsoundkit/start'
 import { openOutput, StreamOutput } from './audio/output.js'
 import { Calibration } from './calibrate.js'
 import {
@@ -87,7 +95,6 @@ import { SYNC_APP, type BeatLink } from './sync.js'
 import Calibrate from './ui/calibrate.js'
 import App from './ui/app.js'
 import type { ExportResult } from './ui/controls.js'
-import { setTheme, type ThemeSetting } from './ui/theme.js'
 import { helpSections } from './ui/help.js'
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- the help shows literal {file} and {rate} placeholders */
@@ -117,7 +124,7 @@ const cli = readFlags(
     --latency        Output latency in seconds, 0-2, to line up recorded hits
     --count-in       Bars of clicks before recording starts, 0-2 (default 1)
     --undo           Recorded hits Backspace can take back, 0-${MAX_UNDO_STEPS} (default ${DEFAULT_UNDO_STEPS})
-    --sync           Play in time with tPiano, tDrums, tBand or tBass running
+    --sync           Play in time with ${syncPartnersText('tDrums')} running
                      with --sync in another terminal
     --calibrate      Measure the output latency first: tap along to a few
                      bars of clicks, and the result is saved as the latency
@@ -130,44 +137,37 @@ const cli = readFlags(
                      last hits' ring carried over its start, so it loops
                      cleanly (--no-loop-ready turns the setting off)
 
-  Sound
-    tDrums mixes its own audio and streams it to a player on your PATH:
-    pacat or aplay on Linux, SoX (play) or ffplay anywhere. Without one it
-    plays each hit through afplay (macOS), pw-play/paplay (Linux) or
-    PowerShell (Windows), with looser timing. Install SoX for the best sound:
-    brew install sox, apt install sox, or winget install sox.
+${soundHelpText('tDrums', {
+  verb: 'mixes',
+  files: { each: 'hit', after: ', with looser timing' },
+})}
 
-  Settings
-    Defaults for --output, --stream, --player, --latency, --count-in, --undo,
-    --view and --samples can be kept in ${defaultSettingsPath()}
-    as JSON, e.g. {"output": "sox", "latency": 0.06, "samples": "~/drums"}.
-    Flags typed on the command line win over the file. "length" (8 to 64
-    steps) sets how long a new bank's empty pattern is. "exportFolder" sets
-    where the 9 key and tdrums export (with no file named) save.
+${settingsHelpText({
+  file: defaultSettingsPath(),
+  flags: [
+    'output',
+    'stream',
+    'player',
+    'latency',
+    'count-in',
+    'undo',
+    'view',
+    'samples',
+  ],
+  example: '{"output": "sox", "latency": 0.06, "samples": "~/drums"}',
+  more: '"length" (8 to 64 steps) sets how long a new bank\'s empty pattern is. "exportFolder" sets where the 9 key and tdrums export (with no file named) save.',
+})}
 
-  Playing together
-    Start tDrums, tPiano, tBand or tBass with --sync in separate terminals.
-    The first one leads and the others follow its beat; play starts on the
-    next bar, and a tempo change in any of them reaches all of them.
+${syncHelpText('tDrums')}
 
-  Hit and release
-    Holding pads for note repeat needs a terminal that reports key releases
-    (kitty keyboard protocol): kitty, Ghostty, WezTerm, iTerm2, Alacritty,
-    foot, Windows Terminal 1.25+ or VS Code. Elsewhere releases are estimated.
+${keyReleaseHelpText('Hit and release', 'Holding pads for note repeat needs')}
 
   Colors
     Set NO_COLOR to draw without colors. Hits, the cursor and the chosen
     setting then show in reverse video instead. tDrums asks the terminal
     whether its background is light or dark; "theme" in the settings file
     (auto, dark or light) decides instead.
-${helpSections()
-  .map(
-    ([title, keys]) =>
-      `\n  Keys: ${title.toLowerCase()}\n${keys
-        .map(([key, what]) => `    ${key.padEnd(17)}${what}`)
-        .join('\n')}`
-  )
-  .join('\n')}
+${keysHelpText(helpSections())}
 `,
       {
         importMeta: import.meta,
@@ -524,19 +524,10 @@ const calibrate = async (): Promise<number | undefined> => {
 
 // The light or dark colours: the theme setting, or else the terminal's
 // background, asked before Ink takes the terminal.
-setTheme(
-  await detectTheme({
-    setting: (settings.theme as ThemeSetting | undefined) ?? 'auto',
-  })
-)
+await applyTheme(settings.theme)
 
 if (cli.flags.calibrate) {
-  // Ink asks the terminal about key-release support as it starts; raw mode
-  // first keeps the answer off the screen.
-  if (process.stdin.isTTY) {
-    process.stdin.setRawMode(true)
-  }
-
+  rawModeEarly()
   options.latency = (await calibrate()) ?? options.latency
 }
 
@@ -706,14 +697,7 @@ const onExport = async (): Promise<ExportResult> => {
   }
 }
 
-// Ink asks the terminal about key-release support as soon as it starts, before
-// its input hook switches the terminal to raw mode. Switching early keeps the
-// terminal's answer from being echoed onto the screen.
-if (process.stdin.isTTY) {
-  process.stdin.setRawMode(true)
-}
-
-const app = render(
+const app = renderApp(
   <App
     machine={machine}
     outputName={output.name}
@@ -725,11 +709,8 @@ const app = render(
     onExport={onExport}
   />,
   {
-    alternateScreen: true,
-    kittyKeyboard: KITTY_KEYBOARD,
-    // Rewrite only the lines that changed: while playing, most of the screen
-    // stays as it was from one step to the next.
-    incrementalRendering: true,
+    // Ink quits on Ctrl+C.
+    exitOnCtrlC: true,
     // Fewer frames for a slow terminal or link, when the maxFps setting says.
     ...(settings.maxFps !== undefined && { maxFps: settings.maxFps }),
   }
