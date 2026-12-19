@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import type { AudioWorker } from '@gfargo/tsoundkit/worker'
 import { PADS, type PadId } from './pads.js'
 import { loadSample, type PadSettings, type SoundSet } from './sounds.js'
 
@@ -71,6 +72,79 @@ export const loadPadSample = (file: string): Float32Array => {
 
   remember(file, { stamp, sound })
   return sound
+}
+
+/**
+What reads pad samples off the main thread: tSoundKit's audio worker.
+*/
+export type SampleWorker = Pick<AudioWorker, 'run'>
+
+const stampOf = (file: string): string | undefined => {
+  try {
+    const stats = fs.statSync(file)
+    return stats.isFile() ? `${stats.size}:${stats.mtimeMs}` : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+Read `files` on the worker into the cache `loadPadSample` reads from, so
+loading them next costs nothing and the beat never waits on a decode. Files
+already kept, missing or not files are left to `loadPadSample`, which says
+why. Resolves false when it was cancelled or the worker couldn't read them;
+`loadPadSample` then reads them itself.
+*/
+export const preloadPadSamples = async (
+  files: readonly string[],
+  worker: SampleWorker,
+  signal?: AbortSignal
+): Promise<boolean> => {
+  const wanted: Array<{ file: string; stamp: string }> = []
+  for (const file of new Set(files)) {
+    const stamp = stampOf(file)
+    if (stamp !== undefined && cache.get(file)?.stamp !== stamp) {
+      wanted.push({ file, stamp })
+    }
+  }
+
+  if (wanted.length === 0) {
+    return true
+  }
+
+  const result = await worker.run(
+    'loadDrumSamples',
+    { files: wanted.map(({ file }) => file) },
+    signal === undefined ? {} : { signal }
+  )
+  if (!result.ok) {
+    return false
+  }
+
+  for (const [index, load] of result.value.entries()) {
+    const { file, stamp } = wanted[index]!
+    // Changed while it was read: read it again when it's asked for.
+    if (stampOf(file) !== stamp) {
+      continue
+    }
+
+    remember(
+      file,
+      'sound' in load
+        ? { stamp, sound: load.sound }
+        : { stamp, reason: load.error }
+    )
+  }
+
+  return true
+}
+
+/**
+Whether `file` is kept, as it is now, so `loadPadSample` won't read it.
+*/
+export const isPadSampleKept = (file: string): boolean => {
+  const stamp = stampOf(file)
+  return stamp !== undefined && cache.get(file)?.stamp === stamp
 }
 
 /**

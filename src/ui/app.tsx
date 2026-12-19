@@ -18,7 +18,7 @@ import {
   TooSmallScreen,
   tooSmallAllows,
 } from '@gfargo/tsoundkit/too-small'
-import { sampleChoices } from '../drums/pad-samples.js'
+import { sampleChoices, type SampleWorker } from '../drums/pad-samples.js'
 import { PADS, padKeyRows } from '../drums/pads.js'
 import type { AudioOutput } from '../audio/output.js'
 import type { DrumMachine, MachineState } from '../machine.js'
@@ -87,6 +87,10 @@ export type AppProps = {
   slices folder.
   */
   readonly slicesFolder?: string
+  /**
+  Reads samples and sets off the main thread.
+  */
+  readonly worker?: SampleWorker
 }
 
 export default function App({
@@ -99,6 +103,7 @@ export default function App({
   fx,
   sampleFolder,
   slicesFolder,
+  worker,
 }: AppProps) {
   const state = useSyncExternalStore(machine.subscribe, machine.getState)
   const { suspendTerminal } = useApp()
@@ -110,6 +115,7 @@ export default function App({
         onExport,
         sampleFolder,
         slicesFolder,
+        ...(worker !== undefined && { worker }),
         onSuspend() {
           suspendToShell(suspendTerminal).catch((error: unknown) => {
             machine.showMessage(
