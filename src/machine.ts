@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { clickSounds } from '@gfargo/tsoundkit/click'
+import { clickSounds, countInLength } from '@gfargo/tsoundkit/click'
 import { realTimers, type Timers } from '@gfargo/tsoundkit/stream'
 import { MessageBoard, type ShownMessage } from '@gfargo/tsoundkit/messages'
 import {
@@ -575,7 +575,11 @@ export class DrumMachine {
     if (this.link) {
       // Wait for the other apps' next bar, so the pattern's first bar (after
       // any count-in) is heard on it.
-      const leadIn = this.countInSteps * this.transport.stepDuration
+      const leadIn = countInLength(
+        this.countInSteps / STEPS_PER_BAR,
+        this.transport.tempo,
+        BEATS_PER_BAR
+      )
       at =
         syncedStart(
           this.link.grid,
