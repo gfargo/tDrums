@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.27.1](https://github.com/gfargo/tDrums/compare/v0.27.0...v0.27.1) (2026-12-20)
+
+
+### 🐞 Bug Fixes
+
+* quit on Ctrl+C in the app, not in Ink, as the other apps do ([#134](https://github.com/gfargo/tDrums/issues/134)) ([d11eabd](https://github.com/gfargo/tDrums/commit/d11eabdfef9a17f3c58e38740e07ecd1c1a0e1c9))
+
+
+### 📦 Code Refactoring
+
+* split machine.ts along its seams ([#131](https://github.com/gfargo/tDrums/issues/131)) ([4ccf852](https://github.com/gfargo/tDrums/commit/4ccf8529efe16319bcd19b6a7f093219a2c8c6bb)), refs [#109](https://github.com/gfargo/tDrums/issues/109)
+
+
+### 📝 Documentation
+
+* retake the screenshots for the current screens ([#133](https://github.com/gfargo/tDrums/issues/133)) ([6255d38](https://github.com/gfargo/tDrums/commit/6255d387931a649d39512a5f234ee45d2a75294c))
+
 ## [0.27.0](https://github.com/gfargo/tDrums/compare/v0.26.0...v0.27.0) (2026-12-19)
 
 
