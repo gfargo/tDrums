@@ -2,7 +2,11 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
-import { applyKeysSetting } from '@gfargo/tsoundkit/keymap'
+import {
+  actionKeyLabel,
+  applyKeysSetting,
+  type SharedAction,
+} from '@gfargo/tsoundkit/keymap'
 import { runUntilExit } from '@gfargo/tsoundkit/terminal'
 import { createAudioWorker } from '@gfargo/tsoundkit/worker'
 import {
@@ -27,6 +31,7 @@ import { listSampleSets, noSetsText } from '@gfargo/tsoundkit/sample-sets'
 import { latencyProblem } from '@gfargo/tsoundkit/settings'
 import { slicesDirectory } from '@gfargo/tsoundkit/slices'
 import {
+  boundKeysHelp,
   keyReleaseHelpText,
   keysHelpText,
   settingsHelpText,
@@ -98,10 +103,18 @@ import type { ExportResult } from './ui/controls.js'
 import { helpSections } from './ui/help.js'
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- the help shows literal {file} and {rate} placeholders */
-const cli = readFlags(
-  () =>
-    meow(
-      `
+/**
+The first key of a shared action, as the keys setting left it, for the help.
+*/
+const firstKey = (action: SharedAction): string =>
+  actionKeyLabel(KEYS, action, { first: true })
+
+/**
+The --help text. Built only for --help, once the keys setting is applied,
+so it lists the keys as the user bound them.
+*/
+const helpText = (): string =>
+  `
   Usage
     $ tdrums                          Play
     $ tdrums export [file]            Write the current pattern to a .wav or .mid file;
@@ -123,7 +136,7 @@ const cli = readFlags(
     --player         Custom command that plays a .wav file, e.g. "mpv {file}"
     --latency        Output latency in seconds, 0-2, to line up recorded hits
     --count-in       Bars of clicks before recording starts, 0-2 (default 1)
-    --undo           Recorded hits Backspace can take back, 0-${MAX_UNDO_STEPS} (default ${DEFAULT_UNDO_STEPS})
+    --undo           Recorded hits ${firstKey('takeBackNote')} can take back, 0-${MAX_UNDO_STEPS} (default ${DEFAULT_UNDO_STEPS})
     --sync           Play in time with ${syncPartnersText('tDrums')} running
                      with --sync in another terminal
     --calibrate      Measure the output latency first: tap along to a few
@@ -144,6 +157,7 @@ ${soundHelpText('tDrums', {
 })}
 
 ${settingsHelpText({
+  boundKeys: true,
   file: defaultSettingsPath(),
   flags: [
     'output',
@@ -156,7 +170,7 @@ ${settingsHelpText({
     'samples',
   ],
   example: '{"output": "sox", "latency": 0.06, "samples": "~/drums"}',
-  more: '"length" (8 to 64 steps) sets how long a new bank\'s empty pattern is. "exportFolder" sets where the 9 key and tdrums export (with no file named) save.',
+  more: `"length" (8 to 64 steps) sets how long a new bank's empty pattern is. "exportFolder" sets where the ${firstKey('exportMidi')} key and tdrums export (with no file named) save.`,
 })}
 
 ${syncHelpText('tDrums')}
@@ -169,15 +183,31 @@ ${keyReleaseHelpText('Hit and release', 'Holding pads for note repeat needs')}
     whether its background is light or dark; "theme" in the settings file
     (auto, dark or light) decides instead.
 ${keysHelpText(helpSections())}
-`,
+`
+
+const cli = readFlags(
+  (_argv, help = '') =>
+    meow(help, {
+      importMeta: import.meta,
+      flags: FLAGS,
+      // Leave --loop-ready unset when it isn't typed, so the setting decides.
+      booleanDefault: undefined,
+    }),
+  {
+    ...LAUNCH,
+    help: boundKeysHelp(
+      KEYS,
       {
-        importMeta: import.meta,
-        flags: FLAGS,
-        // Leave --loop-ready unset when it isn't typed, so the setting decides.
-        booleanDefault: undefined,
-      }
+        file: defaultSettingsPath(),
+        own: {
+          ...APP_KEYS,
+          pads: { keys: PADS.map((pad) => ({ char: pad.key })), label: 'play' },
+        },
+        app: 'tDrums',
+      },
+      helpText
     ),
-  LAUNCH
+  }
 )
 /* eslint-enable unicorn/no-incorrect-template-string-interpolation -- end of help text */
 
