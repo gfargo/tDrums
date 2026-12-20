@@ -36,6 +36,14 @@ const makeMachine = () => {
   return { time, output, machine }
 }
 
+/**
+Whether the app is reading its keys yet. Ink listens on stdin once `useInput`
+has started, in the same pass that starts the app's other effects, so a key
+written before then would be lost.
+*/
+const reading = async (stdin: { listenerCount(event: string): number }) =>
+  eventually(() => stdin.listenerCount('readable') > 0)
+
 const renderApp = (onExport?: () => string) => {
   const { output, machine, time } = makeMachine()
   const app = render(
@@ -64,19 +72,19 @@ test('renders the pads, header and hints', (t) => {
 
 test('pads play on key press and report releases in kitty terminals', async (t) => {
   const { stdin, lastFrame, output, unmount } = renderApp()
-  await delay(20)
+  t.true(await reading(stdin))
   stdin.write(kittyKey('z')) // Z down
-  await delay(20)
+  t.true(await eventually(() => output.ids().length === 1))
   t.deepEqual(output.ids(), ['kick'])
-  t.false(lastFrame()?.includes('releases estimated'))
   stdin.write(kittyKey('z', 'repeat')) // Z repeat
   stdin.write(kittyKey('z', 'release')) // Z up
-  await delay(20)
-  t.deepEqual(output.ids(), ['kick'])
   stdin.write(kittyKey('x', 'press', { shift: true })) // Shift+X: accented snare
-  await delay(20)
-  t.is(output.ids()[1], 'snare')
+  t.true(await eventually(() => output.ids().length === 2))
+  // The repeat and the release played nothing: the snare is the next hit.
+  t.deepEqual(output.ids(), ['kick', 'snare'])
   t.true(output.played[1]!.options.gain! > output.played[0]!.options.gain!)
+  // Releases are reported, so none are estimated.
+  t.false(lastFrame()?.includes('releases estimated'))
   unmount()
 })
 
