@@ -107,9 +107,9 @@ tDrums takes the keys it has in common with [tPiano](https://github.com/gfargo/t
 
   `` ` `` lists the sample sets you've saved in tSampler, in place of the table, and puts a whole set on the pads at once (see [Sample sets from tSampler](#sample-sets-from-tsampler)).
 
-| Pads                                                          | Steps                                                           |
-| ------------------------------------------------------------- | --------------------------------------------------------------- |
-| ![The Pads screen with three pads lit](media/tdrums-pads.svg) | ![The Steps screen with a trap pattern](media/tdrums-steps.svg) |
+| Pads                                                        | Steps                                                           |
+| ----------------------------------------------------------- | --------------------------------------------------------------- |
+| ![The Pads screen with two pads lit](media/tdrums-pads.svg) | ![The Steps screen with a trap pattern](media/tdrums-steps.svg) |
 
 | Recording                                                                                            | Sounds                                                                                 |
 | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
@@ -129,7 +129,7 @@ Press `Enter` to arm recording. From a stop, tDrums counts you in with a bar of 
 
 Press `?` at any time for the full list of keys. In a small window the list goes on over more pages: `Page Up` and `Page Down` turn them, and the arrows still move the cursor.
 
-![The tDrums help screen, with the keys grouped into Play, Pattern and Screens](media/tdrums-help.svg)
+![The tDrums help screen, with the keys grouped into Play, Pattern and Screens, and a note on key releases](media/tdrums-help.svg)
 
 ### Songs
 
