@@ -98,6 +98,11 @@ export type ControlsOptions = {
   */
   readonly onSuspend?: () => void
   /**
+  End the app (Ctrl+C, or the key the keys setting gives quit). The patterns
+  are saved on the way out, so it never asks first.
+  */
+  readonly onQuit?: () => void
+  /**
   Where pads' samples are picked from. Defaults to the working folder.
   */
   readonly sampleFolder?: string
@@ -149,6 +154,7 @@ export class Controls {
   */
   private readonly confirmer: ConfirmTwice
   private readonly onSuspend: (() => void) | undefined
+  private readonly onQuit: (() => void) | undefined
   private readonly sampleFolder: string
   private readonly tracker: KeyTracker
   private readonly accents = new Map<string, boolean>()
@@ -169,6 +175,7 @@ export class Controls {
     initialView = 'pads',
     onExport,
     onSuspend,
+    onQuit,
     sampleFolder = process.cwd(),
     slicesFolder,
     worker,
@@ -177,6 +184,7 @@ export class Controls {
     this.worker = worker
     this.onExport = onExport
     this.onSuspend = onSuspend
+    this.onQuit = onQuit
     this.sampleFolder = sampleFolder
     this.confirmer = new ConfirmTwice({
       onCancel({ message }) {
@@ -328,6 +336,16 @@ export class Controls {
   handle(press: KeyPress): void {
     if (press.char === '' && press.name === undefined) {
       // A modifier key on its own.
+      return
+    }
+
+    // Quit works from everywhere: the help, the pickers, the too-small
+    // screen. Only the press quits, not its repeat or release.
+    if (press.type !== 'release' && sharedAction(press) === 'quit') {
+      if (press.type !== 'repeat') {
+        this.onQuit?.()
+      }
+
       return
     }
 
@@ -780,7 +798,8 @@ export class Controls {
         break
       }
 
-      // Ink quits on Ctrl+C; tDrums has no layers and no grid to snap to.
+      // Quit is handled first, in handle(); tDrums has no layers and no
+      // grid to snap to.
       case 'quit':
       case 'takeBackLayer':
       case 'quantize':

@@ -680,8 +680,6 @@ const app = renderApp(
     onExport={onExport}
   />,
   {
-    // Ink quits on Ctrl+C.
-    exitOnCtrlC: true,
     // Fewer frames for a slow terminal or link, when the maxFps setting says.
     ...(settings.maxFps !== undefined && { maxFps: settings.maxFps }),
   }
@@ -718,7 +716,7 @@ const shutDown = (): boolean => {
   return problem === undefined
 }
 
-// However tDrums ends (a quit, a closed window, a kill, Ctrl+C sent from
+// However tDrums ends (Ctrl+C, a closed window, a kill, SIGINT sent from
 // outside, or an error drawing the screen), Ink puts the terminal back and
 // the patterns are saved before the process exits.
 await runUntilExit(app, shutDown)
