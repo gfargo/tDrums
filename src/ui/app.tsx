@@ -106,7 +106,7 @@ export default function App({
   worker,
 }: AppProps) {
   const state = useSyncExternalStore(machine.subscribe, machine.getState)
-  const { suspendTerminal } = useApp()
+  const { exit, suspendTerminal } = useApp()
   const controls = useMemo(
     () =>
       new Controls({
@@ -116,6 +116,9 @@ export default function App({
         sampleFolder,
         slicesFolder,
         ...(worker !== undefined && { worker }),
+        onQuit() {
+          exit()
+        },
         onSuspend() {
           suspendToShell(suspendTerminal).catch((error: unknown) => {
             machine.showMessage(
