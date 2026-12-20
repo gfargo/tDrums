@@ -107,8 +107,8 @@ tDrums takes the keys it has in common with [tPiano](https://github.com/gfargo/t
 
   `` ` `` lists the sample sets you've saved in tSampler, in place of the table, and puts a whole set on the pads at once (see [Sample sets from tSampler](#sample-sets-from-tsampler)).
 
-| Pads                                                          | Steps                                                           |
-| ------------------------------------------------------------- | --------------------------------------------------------------- |
+| Pads                                                        | Steps                                                           |
+| ----------------------------------------------------------- | --------------------------------------------------------------- |
 | ![The Pads screen with two pads lit](media/tdrums-pads.svg) | ![The Steps screen with a trap pattern](media/tdrums-steps.svg) |
 
 | Recording                                                                                            | Sounds                                                                                 |
