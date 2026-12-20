@@ -518,7 +518,7 @@ export class Controls {
     const { worker } = this
     if (worker === undefined || ahead.every((file) => isPadSampleKept(file))) {
       this.steppingTo = undefined
-      this.stepSample(track, choices, at, target, direction)
+      this.stepSample({ track, choices, at, target, direction })
       return
     }
 
@@ -546,13 +546,13 @@ export class Controls {
         return
       }
 
-      this.stepSample(
+      this.stepSample({
         track,
-        now,
-        now.indexOf(this.machine.bank.pads[pad.id].sample),
-        landing,
-        direction
-      )
+        choices: now,
+        at: now.indexOf(this.machine.bank.pads[pad.id].sample),
+        target: landing,
+        direction,
+      })
     })
   }
 
@@ -560,13 +560,19 @@ export class Controls {
   Put the sample at `target` in `choices` on the pad, or the first usable one
   past it going `direction`, saying why any were passed over.
   */
-  private stepSample(
-    track: number,
-    choices: ReadonlyArray<string | undefined>,
-    at: number,
-    target: number,
+  private stepSample({
+    track,
+    choices,
+    at,
+    target,
+    direction,
+  }: {
+    track: number
+    choices: ReadonlyArray<string | undefined>
+    at: number
+    target: number
     direction: 1 | -1
-  ): void {
+  }): void {
     const { machine } = this
     const pad = PADS[track]!
     const unusable = new Set(this.state.unusable)
