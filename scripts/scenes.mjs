@@ -65,8 +65,8 @@ export const SCENES = [
     size: [80, 18],
     kitty: true,
     args: ['--kit', 'Studio', '--pattern', '2', '--view', 'pads'],
-    keys: ['Space', 1200, '+z', '+c', '+S-r'],
-    wait: 120,
+    keys: ['Space', 1200, '+z', '+c', '+r'],
+    wait: 50,
   },
   {
     name: 'tdrums-steps',

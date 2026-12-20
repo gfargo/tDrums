@@ -109,7 +109,7 @@ tDrums takes the keys it has in common with [tPiano](https://github.com/gfargo/t
 
 | Pads                                                          | Steps                                                           |
 | ------------------------------------------------------------- | --------------------------------------------------------------- |
-| ![The Pads screen with three pads lit](media/tdrums-pads.svg) | ![The Steps screen with a trap pattern](media/tdrums-steps.svg) |
+| ![The Pads screen with two pads lit](media/tdrums-pads.svg) | ![The Steps screen with a trap pattern](media/tdrums-steps.svg) |
 
 | Recording                                                                                            | Sounds                                                                                 |
 | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
@@ -129,7 +129,7 @@ Press `Enter` to arm recording. From a stop, tDrums counts you in with a bar of 
 
 Press `?` at any time for the full list of keys. In a small window the list goes on over more pages: `Page Up` and `Page Down` turn them, and the arrows still move the cursor.
 
-![The tDrums help screen, with the keys grouped into Play, Pattern and Screens](media/tdrums-help.svg)
+![The tDrums help screen, with the keys grouped into Play, Pattern and Screens, and the problems line at the foot](media/tdrums-help.svg)
 
 ### Songs
 
