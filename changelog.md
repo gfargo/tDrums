@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.2](https://github.com/gfargo/tDrums/compare/v0.27.1...v0.27.2) (2026-12-20)
+
+
+### 📦 Code Refactoring
+
+* clear lint warnings ([#135](https://github.com/gfargo/tDrums/issues/135)) ([2f4d6ed](https://github.com/gfargo/tDrums/commit/2f4d6ed49ce3a3399dd1c6fa2d35703f12cd746c))
+
 ## [0.27.1](https://github.com/gfargo/tDrums/compare/v0.27.0...v0.27.1) (2026-12-20)
 
 
