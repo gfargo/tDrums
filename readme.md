@@ -129,7 +129,7 @@ Press `Enter` to arm recording. From a stop, tDrums counts you in with a bar of 
 
 Press `?` at any time for the full list of keys. In a small window the list goes on over more pages: `Page Up` and `Page Down` turn them, and the arrows still move the cursor.
 
-![The tDrums help screen, with the keys grouped into Play, Pattern and Screens, and the problems line at the foot](media/tdrums-help.svg)
+![The tDrums help screen, with the keys grouped into Play, Pattern and Screens, and a note on key releases](media/tdrums-help.svg)
 
 ### Songs
 
