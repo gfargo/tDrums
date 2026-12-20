@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.3](https://github.com/gfargo/tDrums/compare/v0.27.2...v0.27.3) (2026-12-20)
+
+
+### 🐞 Bug Fixes
+
+* list bound keys in --help, and quit through tSoundKit's endProcess ([#137](https://github.com/gfargo/tDrums/issues/137)) ([726e90e](https://github.com/gfargo/tDrums/commit/726e90ec5b3e5a87dde13e018d579608490b862a))
+
 ## [0.27.2](https://github.com/gfargo/tDrums/compare/v0.27.1...v0.27.2) (2026-12-20)
 
 
