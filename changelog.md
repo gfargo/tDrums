@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.4](https://github.com/gfargo/tDrums/compare/v0.27.3...v0.27.4) (2026-12-21)
+
+
+### 📝 Documentation
+
+* say --help lists the keys you set, add tFx to sync list ([#139](https://github.com/gfargo/tDrums/issues/139)) ([e0b96bb](https://github.com/gfargo/tDrums/commit/e0b96bbd366bc3a3d36900ac5751f92b5f5c0437))
+
 ## [0.27.3](https://github.com/gfargo/tDrums/compare/v0.27.2...v0.27.3) (2026-12-20)
 
 
