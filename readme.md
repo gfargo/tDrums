@@ -18,7 +18,7 @@ Play twelve pads on your keyboard, program patterns on a step grid, record loops
 - **Four synthesized kits**, or your own WAV samples matched to pads by name, or a sample set you cut in [tSampler](https://github.com/gfargo/tSampler)
 - **Tight timing** from a built-in mixer that streams to one audio player
 - **WAV and MIDI export**, from inside the app or the command line
-- **Plays in time with tPiano, tBand, tBass and tSynth** with `--sync`
+- **Plays in time with tPiano, tBand, tBass, tSynth and tFx** with `--sync`
 
 ## Install
 
@@ -282,7 +282,7 @@ The actions are `playStop`, `record`, `takeBackNote` (`Backspace`), `bringBack`,
 - A key that another action or a pad already uses. tDrums says which, when it starts, and the action keeps its own key.
 - Actions tDrums doesn't have (`takeBackLayer`, `quantize`, `snapLoop`) and names that aren't actions.
 
-The footer and the help show the keys as you set them; `tdrums --help` lists the defaults.
+The footer and the help show the keys as you set them; `tdrums --help` lists them too.
 
 ### Exporting
 
@@ -302,7 +302,7 @@ Export writes `.wav` or `.mid` files only, and won't replace a file that's alrea
 
 ### Playing with tPiano, tBand, tBass and tSynth
 
-Start tDrums with `--sync`, and [tPiano](https://github.com/gfargo/tPiano), [tBand](https://github.com/gfargo/tBand), [tBass](https://github.com/gfargo/tBass) or [tSynth](https://github.com/gfargo/tSynth) with `--sync` in another terminal, and they play on one beat:
+Start tDrums with `--sync`, and [tPiano](https://github.com/gfargo/tPiano), [tBand](https://github.com/gfargo/tBand), [tBass](https://github.com/gfargo/tBass), [tSynth](https://github.com/gfargo/tSynth) or [tFx](https://github.com/gfargo/tFx) with `--sync` in another terminal, and they play on one beat:
 
 ```bash
 tdrums --sync     # in one terminal
