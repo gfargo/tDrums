@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.28.0](https://github.com/gfargo/tDrums/compare/v0.27.4...v0.28.0) (2026-12-28)
+
+
+### 🌟 New Features
+
+* play from one part of a MIDI controller, and hear light pad hits as normal ([#143](https://github.com/gfargo/tDrums/issues/143)) ([ac80331](https://github.com/gfargo/tDrums/commit/ac803314d5af000cba70d5556a756c1a19e4c6f0))
+* play the pads from MIDI, with --midi and a midi setting ([#141](https://github.com/gfargo/tDrums/issues/141)) ([c08d95d](https://github.com/gfargo/tDrums/commit/c08d95dbdf741d70c127f865fcd18955e1863eae))
+
 ## [0.27.4](https://github.com/gfargo/tDrums/compare/v0.27.3...v0.27.4) (2026-12-21)
 
 
