@@ -3,9 +3,10 @@ import path from 'node:path'
 import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
-import type {
-  MidiInputEvent,
-  MidiInputListener,
+import {
+  MidiInput,
+  type MidiInputEvent,
+  type MidiInputListener,
 } from '@gfargo/tsoundkit/midi-input'
 import {
   eventually,
@@ -20,11 +21,13 @@ import {
   MIDI_VELOCITY,
   trackForNote,
 } from '../drums/midi.js'
+import { midiPartsProblem } from '../options.js'
 import { padIndex, PADS, type PadId } from '../drums/pads.js'
 import { DrumMachine } from '../machine.js'
 import { createPattern, getStep } from '../sequencer/pattern.js'
 import { readSettings, startOptions } from '../settings.js'
 import App from '../ui/app.js'
+import { Controls } from '../ui/controls.js'
 import { helpOf } from '../ui/help.js'
 import { RecordingOutput } from './helpers.js'
 
@@ -79,7 +82,7 @@ const fakeMidi = (...plugged: string[]) => {
   }
 }
 
-const start = async (...plugged: string[]) => {
+const makeMachine = () => {
   const time = new FakeTime()
   const output = new RecordingOutput(time.clock)
   const bank = createBank()
@@ -93,6 +96,11 @@ const start = async (...plugged: string[]) => {
     timers: time.timers,
     countIn: 0,
   })
+  return { machine, output, time }
+}
+
+const start = async (...plugged: string[]) => {
+  const { machine, output, time } = makeMachine()
   const pads = fakeMidi(...plugged)
   const app = render(
     <App
@@ -149,14 +157,144 @@ test('all 16 pads of a controller on notes 36 to 51 play, on 11 of the 12 pads',
   t.false(tracks.includes(padIndex('cowbell')))
 })
 
-test('velocity gives ghost, normal and accent, as exports write them', (t) => {
-  for (const level of [1, 2, 3] as const) {
-    t.is(levelForVelocity(MIDI_VELOCITY[level]), level)
+test('velocity gives ghost, normal and accent', (t) => {
+  t.deepEqual(
+    [1, 30, 31, 100, 101, 127].map((velocity) => levelForVelocity(velocity)),
+    [1, 1, 2, 2, 3, 3]
+  )
+  // Exported normal hits and accents come back as they were.
+  t.is(levelForVelocity(MIDI_VELOCITY[2]), 2)
+  t.is(levelForVelocity(MIDI_VELOCITY[3]), 3)
+})
+
+/**
+A Launchkey MK3 49, as tSoundKit's listener hears it, sending raw bytes.
+*/
+const launchkey = (want: string) => {
+  let hear: ((deltaTime: number, bytes: number[]) => void) | undefined
+  class Input {
+    getPortCount() {
+      return 1
+    }
+
+    getPortName() {
+      return 'Launchkey MK3 49 LKMK3 MIDI Out'
+    }
+
+    openPort() {
+      // It is always there.
+    }
+
+    destroy() {
+      // Nothing to close.
+    }
+
+    on(_event: 'message', listener: typeof hear) {
+      hear = listener
+    }
   }
 
-  t.deepEqual(
-    [1, 68, 69, 108, 109, 127].map((velocity) => levelForVelocity(velocity)),
-    [1, 1, 2, 2, 3, 3]
+  const input = new MidiInput({ Input }, { want })
+  return {
+    input,
+    send(...bytes: number[]) {
+      hear?.(0, bytes)
+    },
+  }
+}
+
+/**
+Its 16 pads played once each at an ordinary strength, recorded from the
+device: note and velocity, bottom row then top row, left to right.
+*/
+const RECORDED_PADS = [
+  [36, 48],
+  [37, 53],
+  [38, 43],
+  [39, 52],
+  [44, 45],
+  [45, 52],
+  [46, 23],
+  [47, 40],
+  [40, 48],
+  [41, 25],
+  [42, 17],
+  [43, 9],
+  [48, 46],
+  [49, 37],
+  [50, 64],
+  [51, 63],
+] as const
+
+test("a Launchkey's pads, played as recorded, are mostly normal hits, the light ones ghosts", (t) => {
+  const { output, machine } = makeMachine()
+  const controls = new Controls({ machine })
+  const { input, send } = launchkey('auto:pads')
+  const stop = controls.listenToMidi(input)
+  t.deepEqual(controls.getState().midiDevices, ['Launchkey MK3 49'])
+  for (const [note, velocity] of RECORDED_PADS) {
+    send(0x99, note, velocity)
+    // Pressing on after the hit sends aftertouch, which plays nothing.
+    send(0xa9, note, 107)
+    send(0x99, note, 0)
+  }
+
+  // The keys are left to another app.
+  send(0x90, 36, 100)
+  t.deepEqual(output.ids(), [
+    'kick',
+    'rim',
+    'snare',
+    'clap',
+    'closedHat',
+    'lowTom',
+    'openHat',
+    'midTom',
+    'snare',
+    'lowTom',
+    'closedHat',
+    'lowTom',
+    'midTom',
+    'crash',
+    'highTom',
+    'ride',
+  ])
+  const levels = RECORDED_PADS.map(([, velocity]) => levelForVelocity(velocity))
+  t.is(levels.filter((level) => level === 2).length, 12)
+  t.is(levels.filter((level) => level === 1).length, 4)
+  stop()
+  input.close()
+  controls.dispose()
+  machine.dispose()
+})
+
+test('without a part named, its keys play the drums too', (t) => {
+  const { output, machine } = makeMachine()
+  const controls = new Controls({ machine })
+  const { input, send } = launchkey('auto')
+  controls.listenToMidi(input)
+  send(0x90, 36, 40)
+  send(0x99, 38, 40)
+  t.deepEqual(output.ids(), ['kick', 'snare'])
+  input.close()
+  controls.dispose()
+  machine.dispose()
+})
+
+test('a midi setting with neither pads nor keys is a problem', (t) => {
+  const parts = (want: string) => {
+    const { input } = launchkey(want)
+    input.close()
+    return midiPartsProblem(input.listensTo)
+  }
+
+  for (const want of ['auto', 'auto:pads', 'launchkey:keys', ':pads+knobs']) {
+    t.is(parts(want), undefined)
+  }
+
+  t.is(
+    parts('auto:knobs+faders'),
+    'MIDI: only pads and keys play tDrums, not knobs or faders: try auto:pads'
   )
 })
 
@@ -347,4 +485,12 @@ test('the settings file takes midi, and turns down a blank one', (t) => {
     problems[0]!,
     /"midi" in .* must be auto, off or part of a MIDI device name/v
   )
+})
+
+test('the settings file takes a part of a device, and names a part there is not', (t) => {
+  const file = path.join(temporaryFolder('tdrums-midi-', t), 'settings.json')
+  fs.writeFileSync(file, JSON.stringify({ midi: 'auto:pads' }))
+  t.is(readSettings(file).settings.midi, 'auto:pads')
+  fs.writeFileSync(file, JSON.stringify({ midi: 'auto:drums' }))
+  t.regex(readSettings(file).problems[0]!, /can only listen to keys, pads/v)
 })

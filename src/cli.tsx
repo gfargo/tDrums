@@ -84,7 +84,12 @@ import {
 } from './export.js'
 import { DrumMachine, songText } from './machine.js'
 import { FLAGS, LAUNCH } from './flags.js'
-import { checkWholeNumber, countInReason, flagProblem } from './options.js'
+import {
+  checkWholeNumber,
+  countInReason,
+  flagProblem,
+  midiPartsProblem,
+} from './options.js'
 import { clampTempo } from './sequencer/transport.js'
 import {
   defaultSettingsPath,
@@ -142,7 +147,8 @@ const helpText = (): string =>
                      with --sync in another terminal
     --midi           MIDI pads or keyboards to play from: auto (default:
                      every one plugged in, now or later), off, or part of a
-                     device's name, such as --midi mpd
+                     device's name, such as mpd. Add :pads or :keys for
+                     only that part of it: auto:pads, launchkey:pads
     --calibrate      Measure the output latency first: tap along to a few
                      bars of clicks, and Enter saves it as the latency
                      (Esc skips)
@@ -716,6 +722,11 @@ const { input: midi, problem: midiProblem } = await openMidiInput({
 })
 if (midiProblem !== undefined) {
   machine.showProblem(midiProblem, 'midi')
+}
+
+const partsProblem = midi && midiPartsProblem(midi.listensTo)
+if (partsProblem !== undefined) {
+  machine.showProblem(partsProblem)
 }
 
 const app = renderApp(
