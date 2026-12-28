@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.1](https://github.com/gfargo/tDrums/compare/v0.28.0...v0.28.1) (2026-12-28)
+
+
+### 🐞 Bug Fixes
+
+* leave out MIDI notes played while the app is suspended ([#144](https://github.com/gfargo/tDrums/issues/144)) ([17946f4](https://github.com/gfargo/tDrums/commit/17946f48b03d761322e70be0d61485b041a6ae5e))
+
 ## [0.28.0](https://github.com/gfargo/tDrums/compare/v0.27.4...v0.28.0) (2026-12-28)
 
 
