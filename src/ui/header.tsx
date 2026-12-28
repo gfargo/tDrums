@@ -48,8 +48,8 @@ export type HeaderOptions = {
 The header's parts, in order, for this state: the app, whether it plays,
 the tempo and recording always; then only what is unusual: song mode, the
 click, note repeat, a swing other than 50%, then the kit, the MIDI
-device and the link to tFx, which go first, and any problem (no sound, the patterns not saved), which
-never goes (DECISION 3).
+device and the link to tFx, which go first, and any problem (no sound, the
+patterns not saved), which never goes (DECISION 3).
 */
 export const headerParts = (
   state: MachineState,

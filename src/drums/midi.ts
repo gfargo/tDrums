@@ -1,3 +1,4 @@
+import type { MidiInputEvent } from '@gfargo/tsoundkit/midi-input'
 import type { Level } from '../sequencer/pattern.js'
 import { PADS, type PadId } from './pads.js'
 
@@ -41,12 +42,6 @@ const trackByNote = new Map<number, number>(
 )
 
 /**
-The lowest and highest MIDI notes that play a pad.
-*/
-export const LOWEST_PAD_NOTE = Math.min(...trackByNote.keys())
-export const HIGHEST_PAD_NOTE = Math.max(...trackByNote.keys())
-
-/**
 The track a MIDI note plays, or undefined for one no pad stands in for.
 */
 export const trackForNote = (note: number): number | undefined =>
@@ -63,4 +58,19 @@ export const levelForVelocity = (velocity: number): Exclude<Level, 0> => {
   }
 
   return velocity <= (MIDI_VELOCITY[2] + MIDI_VELOCITY[3]) / 2 ? 2 : 3
+}
+
+/**
+The pad a struck MIDI key or pad plays, and at which level, or undefined when
+no pad is on its note. The one place that decides what a MIDI hit means here.
+*/
+export const midiHit = ({
+  note,
+  velocity,
+}: Pick<Extract<MidiInputEvent, { type: 'noteOn' }>, 'note' | 'velocity'>):
+  { track: number; level: Level } | undefined => {
+  const track = trackForNote(note)
+  return track === undefined
+    ? undefined
+    : { track, level: levelForVelocity(velocity) }
 }

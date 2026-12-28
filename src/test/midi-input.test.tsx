@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
@@ -5,13 +7,23 @@ import type {
   MidiInputEvent,
   MidiInputListener,
 } from '@gfargo/tsoundkit/midi-input'
-import { eventually, FakeTime, kittyKey } from '@gfargo/tsoundkit/testing'
+import {
+  eventually,
+  FakeTime,
+  kittyKey,
+  temporaryFolder,
+} from '@gfargo/tsoundkit/testing'
 import { createBank } from '../bank.js'
-import { levelForVelocity, MIDI_VELOCITY, trackForNote } from '../drums/midi.js'
+import {
+  levelForVelocity,
+  midiHit,
+  MIDI_VELOCITY,
+  trackForNote,
+} from '../drums/midi.js'
 import { padIndex, PADS, type PadId } from '../drums/pads.js'
 import { DrumMachine } from '../machine.js'
 import { createPattern, getStep } from '../sequencer/pattern.js'
-import { startOptions } from '../settings.js'
+import { readSettings, startOptions } from '../settings.js'
 import App from '../ui/app.js'
 import { helpOf } from '../ui/help.js'
 import { RecordingOutput } from './helpers.js'
@@ -124,6 +136,17 @@ test("General MIDI's other kicks, snares, hats, toms and cymbals play the neares
   for (const note of [0, 34, 54, 58, 60, 127]) {
     t.is(trackForNote(note), undefined, String(note))
   }
+})
+
+test('all 16 pads of a controller on notes 36 to 51 play, on 11 of the 12 pads', (t) => {
+  const tracks = Array.from(
+    { length: 16 },
+    (_, index) => midiHit({ note: 36 + index, velocity: 92 })?.track
+  )
+  t.false(tracks.includes(undefined))
+  // The cowbell, on 56, is past them.
+  t.is(new Set(tracks).size, 11)
+  t.false(tracks.includes(padIndex('cowbell')))
 })
 
 test('velocity gives ghost, normal and accent, as exports write them', (t) => {
@@ -267,12 +290,12 @@ test('a note no pad is on plays nothing, and is explained once', async (t) => {
   strike(60)
   t.true(
     await eventually(() =>
-      lastFrame()?.includes('No pad is on MIDI note 60: they are on 35 to 59')
+      lastFrame()?.includes('No pad plays MIDI note 60: try 36 kick')
     )
   )
   t.deepEqual(output.ids(), [])
   stdin.write('\u{1B}')
-  t.true(await eventually(() => !lastFrame()?.includes('No pad is on')))
+  t.true(await eventually(() => !lastFrame()?.includes('No pad plays')))
   strike(61)
   t.is(machine.getState().message, undefined)
   unmount()
@@ -304,10 +327,24 @@ test('the help says what a MIDI device plays, while there is one', (t) => {
     helpOf({ width: 100, height: 40, mode: 'native', midi }).notes
   t.deepEqual(notes([]), [])
   t.regex(notes(['MPD218'])[0]!, /^MIDI: MPD218 plays the pads/v)
+  t.regex(notes(['MPD218', 'Keys'])[0]!, /^MIDI: MPD218, Keys play the pads/v)
 })
 
 test('midi is auto unless the settings file or --midi says', (t) => {
   t.is(startOptions({}, {}).midi, 'auto')
   t.is(startOptions({ midi: 'mpd' }, {}).midi, 'mpd')
   t.is(startOptions({ midi: 'mpd' }, { midi: 'off' }).midi, 'off')
+})
+
+test('the settings file takes midi, and turns down a blank one', (t) => {
+  const file = path.join(temporaryFolder('tdrums-midi-', t), 'settings.json')
+  fs.writeFileSync(file, JSON.stringify({ midi: 'mpd' }))
+  t.deepEqual(readSettings(file), { settings: { midi: 'mpd' }, problems: [] })
+  fs.writeFileSync(file, JSON.stringify({ midi: ' ' }))
+  const { settings, problems } = readSettings(file)
+  t.deepEqual(settings, {})
+  t.regex(
+    problems[0]!,
+    /"midi" in .* must be auto, off or part of a MIDI device name/v
+  )
 })

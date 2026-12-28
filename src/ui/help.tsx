@@ -95,7 +95,7 @@ export const helpSections = (): ReadonlyArray<
 What a MIDI device does here, under the help's keys.
 */
 const midiNote = (devices: readonly string[]): string =>
-  `MIDI: ${devices.join(', ')} plays the pads by General MIDI drum note (36 kick, 38 snare, 42 hat), as hard as you hit.`
+  `MIDI: ${devices.join(', ')} ${devices.length === 1 ? 'plays' : 'play'} the pads by General MIDI drum note (36 kick, 38 snare, 42 hat), as hard as you hit.`
 
 export type HelpProps = {
   readonly width: number

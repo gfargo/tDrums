@@ -21,12 +21,7 @@ import {
   unusableReason,
   type SampleWorker,
 } from '../drums/pad-samples.js'
-import {
-  HIGHEST_PAD_NOTE,
-  levelForVelocity,
-  LOWEST_PAD_NOTE,
-  trackForNote,
-} from '../drums/midi.js'
+import { midiHit } from '../drums/midi.js'
 import { PADS, trackForKey } from '../drums/pads.js'
 import { sliceSetFiles } from '../drums/slice-sets.js'
 import { SYNTH_RATE } from '../drums/synth.js'
@@ -345,16 +340,16 @@ export class Controls {
 
     // As any other key does, it calls off a question.
     this.confirmer.key(undefined, 'press')
-    const track = trackForNote(event.note)
-    if (track === undefined) {
+    const hit = midiHit(event)
+    if (hit === undefined) {
       this.machine.messages.notice(
-        `No pad is on MIDI note ${event.note}: they are on ${LOWEST_PAD_NOTE} to ${HIGHEST_PAD_NOTE}`,
+        `No pad plays MIDI note ${event.note}: try 36 kick, 38 snare, 42 hat`,
         { once: 'midi-note' }
       )
       return
     }
 
-    this.strike(event.key, track, levelForVelocity(event.velocity))
+    this.strike(event.key, hit.track, hit.level)
   }
 
   private strike(key: string, track: number, level: Level): void {

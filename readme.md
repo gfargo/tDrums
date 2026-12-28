@@ -98,7 +98,7 @@ Plug in a MIDI pad controller, drum kit or keyboard, before or after you start t
 | Hat      | **42**, 44 | Ride     | **51**, 53, 59     |
 | Open hat | **46**     | Cowbell  | **56**             |
 
-Other notes play nothing, and tDrums says so the first time. On a keyboard the drums are low down, so use its octave buttons if you can't reach them.
+All 16 pads of a controller that sends notes 36 to 51 play something. Other notes play nothing, and tDrums says so the first time. On a keyboard the drums are low down, so use its octave buttons if you can't reach them.
 
 How hard you hit picks one of tDrums's three levels: a ghost note up to velocity 68, a normal hit up to 108, and an accent above. The hits do what the pad keys do: they choke the hats, go into the pattern while you record, come back out with `Backspace`, and roll with note repeat for as long as you hold the pad. They play behind the help too. The sustain pedal, knobs and the pitch wheel do nothing.
 
