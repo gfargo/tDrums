@@ -13,14 +13,13 @@ import {
 } from '@gfargo/tsoundkit/wav-export'
 import type { Bank } from './bank.js'
 import { CHANNELS, Mixer } from './audio/mixer.js'
+import { MIDI_VELOCITY } from './drums/midi.js'
 import { PADS } from './drums/pads.js'
 import { shapeSound, type SoundSet, type TunedSounds } from './drums/sounds.js'
 import { hitsAt, ratchetOffsets, seededRandom, type Hit } from './hits.js'
-import { isEmpty, STEPS_PER_BEAT, type Level } from './sequencer/pattern.js'
+import { isEmpty, STEPS_PER_BEAT } from './sequencer/pattern.js'
 import { Transport } from './sequencer/transport.js'
 import { SYNTH_RATE } from './drums/synth.js'
-
-const MIDI_VELOCITY: Record<Level, number> = { 0: 0, 1: 45, 2: 92, 3: 124 }
 
 /**
 Pattern slots to export one after another: one pattern `loops` times, or

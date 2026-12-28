@@ -41,6 +41,7 @@ test('a flag value that is refused is named in the same words as the other apps'
       '--count-in must be a whole number of bars from 0 to 2',
     ],
     [['--pattern', '0'], '--pattern must be a whole number from 1 to 8'],
+    [['--midi', ' '], '--midi must be auto, off or part of a MIDI device name'],
   ] as const) {
     const result = runCli(cli, arguments_)
     t.is(result.code, 1)

@@ -43,6 +43,7 @@ import { joinSync, syncMessages } from '@gfargo/tsoundkit/sync'
 import { checkTerminal, readFlags } from '@gfargo/tsoundkit/cli'
 import meow from 'meow'
 import React from 'react'
+import { midiReason, openMidiInput } from '@gfargo/tsoundkit/midi-input'
 import { applyTheme } from '@gfargo/tsoundkit/theme'
 import { calibrateLatency, calibrationNotes } from '@gfargo/tsoundkit/calibrate'
 import { renderApp } from '@gfargo/tsoundkit/start'
@@ -139,6 +140,9 @@ const helpText = (): string =>
     --undo           Recorded hits ${firstKey('takeBackNote')} can take back, 0-${MAX_UNDO_STEPS} (default ${DEFAULT_UNDO_STEPS})
     --sync           Play in time with ${syncPartnersText('tDrums')} running
                      with --sync in another terminal
+    --midi           MIDI pads or keyboards to play from: auto (default:
+                     every one plugged in, now or later), off, or part of a
+                     device's name, such as --midi mpd
     --calibrate      Measure the output latency first: tap along to a few
                      bars of clicks, and Enter saves it as the latency
                      (Esc skips)
@@ -174,6 +178,13 @@ ${settingsHelpText({
 })}
 
 ${syncHelpText('tDrums')}
+
+  MIDI pads and keyboards
+    Plug one in and play: each General MIDI drum note plays its pad, on any
+    channel, as hard as you hit it. 36 is the kick, 38 the snare, 39 the
+    clap, 37 the rim, 42 and 46 the hats, 45, 47 and 50 the toms, 49 the
+    crash, 51 the ride and 56 the cowbell. "midi" in the settings file
+    keeps the choice --midi makes.
 
 ${keyReleaseHelpText('Hit and release', 'Holding pads for note repeat needs')}
 
@@ -224,6 +235,7 @@ const badFlag =
     ? undefined
     : undoBudgetProblem(cli.flags.undo)) ??
   latencyProblem(cli.flags.latency) ??
+  flagProblem('midi', cli.flags.midi, midiReason) ??
   commandProblem('--stream', cli.flags.stream) ??
   commandProblem('--player', cli.flags.player)
 if (badFlag !== undefined) {
@@ -697,6 +709,15 @@ const onExport = async (): Promise<ExportResult> => {
   }
 }
 
+// MIDI pads and keyboards play it, those plugged in later too. Without MIDI
+// on the machine it plays on, and says so only when a device was asked for.
+const { input: midi, problem: midiProblem } = await openMidiInput({
+  want: options.midi,
+})
+if (midiProblem !== undefined) {
+  machine.showProblem(midiProblem, 'midi')
+}
+
 const app = renderApp(
   <App
     machine={machine}
@@ -705,6 +726,7 @@ const app = renderApp(
     output={output}
     initialView={initialView}
     fx={output instanceof StreamOutput ? output.send : undefined}
+    midi={midi}
     sampleFolder={process.cwd()}
     worker={audioWorker}
     onExport={onExport}
@@ -721,6 +743,8 @@ if (!samples) {
 }
 
 const shutDown = (): boolean => {
+  // An open device keeps the process alive.
+  midi?.close()
   kitLoader.close()
   // Problems still standing, as from start-up, are said again once the
   // screen is gone, so they can be read and fixed. The save is said below.
