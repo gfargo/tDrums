@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.0](https://github.com/gfargo/tDrums/compare/v0.28.1...v0.29.0) (2026-12-28)
+
+
+### 🌟 New Features
+
+* know more MIDI controllers ([#146](https://github.com/gfargo/tDrums/issues/146)) ([1063a5a](https://github.com/gfargo/tDrums/commit/1063a5a5efd3cae22981ada16c9dc789a06fb6bd))
+
 ## [0.28.1](https://github.com/gfargo/tDrums/compare/v0.28.0...v0.28.1) (2026-12-28)
 
 
