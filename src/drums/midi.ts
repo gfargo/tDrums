@@ -3,7 +3,7 @@ import type { Level } from '../sequencer/pattern.js'
 import { PADS, type PadId } from './pads.js'
 
 /**
-How hard a hit at each level is as MIDI, in exports and from MIDI pads.
+How hard a hit at each level is in a MIDI export.
 */
 export const MIDI_VELOCITY: Record<Level, number> = {
   0: 0,
@@ -48,21 +48,31 @@ export const trackForNote = (note: number): number | undefined =>
   trackByNote.get(note)
 
 /**
-The level of a MIDI hit, 1 to 127: the one whose exported velocity is
-nearest, so an exported pattern played back in gives the levels it had.
-Ghost up to 68, normal up to 108, an accent above.
+The hardest a MIDI hit can be and still be a ghost, and still be normal.
+They go by how pads are played, not by the velocities exports use: hits at
+an ordinary strength on a Launchkey MK3's pads came out at 37 to 64, and
+light ones under 30. Pads set to one velocity mostly send 100, which stays
+normal.
+*/
+const HARDEST_GHOST = 30
+const HARDEST_NORMAL = 100
+
+/**
+The level of a MIDI hit, 1 to 127.
 */
 export const levelForVelocity = (velocity: number): Exclude<Level, 0> => {
-  if (velocity <= (MIDI_VELOCITY[1] + MIDI_VELOCITY[2]) / 2) {
+  if (velocity <= HARDEST_GHOST) {
     return 1
   }
 
-  return velocity <= (MIDI_VELOCITY[2] + MIDI_VELOCITY[3]) / 2 ? 2 : 3
+  return velocity <= HARDEST_NORMAL ? 2 : 3
 }
 
 /**
 The pad a struck MIDI key or pad plays, and at which level, or undefined when
-no pad is on its note. The one place that decides what a MIDI hit means here.
+no pad is on its note. A controller's pads and its keys play alike, on any
+channel, so a plain keyboard plays the drums too. The one place that decides
+what a MIDI hit means here.
 */
 export const midiHit = ({
   note,

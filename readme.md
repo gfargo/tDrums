@@ -100,9 +100,16 @@ Plug in a MIDI pad controller, drum kit or keyboard, before or after you start t
 
 All 16 pads of a controller that sends notes 36 to 51 play something. Other notes play nothing, and tDrums says so the first time. On a keyboard the drums are low down, so use its octave buttons if you can't reach them.
 
-How hard you hit picks one of tDrums's three levels: a ghost note up to velocity 68, a normal hit up to 108, and an accent above. The hits do what the pad keys do: they choke the hats, go into the pattern while you record, come back out with `Backspace`, and roll with note repeat for as long as you hold the pad. They play behind the help too. The sustain pedal, knobs and the pitch wheel do nothing.
+How hard you hit picks one of tDrums's three levels: a ghost note up to velocity 30, a normal hit up to 100, and an accent above. The hits do what the pad keys do: they choke the hats, go into the pattern while you record, come back out with `Backspace`, and roll with note repeat for as long as you hold the pad. They play behind the help too. The sustain pedal, knobs and the pitch wheel do nothing.
 
-tDrums listens to every MIDI device unless you choose: `--midi mpd` listens only to devices with that in their name, and `--midi off` to none. Keep the choice as `midi` in the [settings file](#settings). If a device by that name isn't there, tDrums says which ones are, and connects once it's plugged in.
+tDrums listens to every MIDI device unless you choose: `--midi mpd` listens only to devices with that in their name, and `--midi off` to none. After a colon you can pick one part of a controller, so its keys can play another app at the same time:
+
+```bash
+tdrums --midi auto:pads       # the pads of every device
+tpiano --midi launchkey:keys  # in another terminal: the keys of a Launchkey
+```
+
+`keys` and `pads` are the parts that play tDrums, and without a part both do, so a plain keyboard plays the drums too. tDrums knows the pads of common controllers, and takes notes on channel 10 as pads on any other. On Windows only one app at a time can open a device, so one controller can't be shared there. Keep the choice as `midi` in the [settings file](#settings). If a device by that name isn't there, tDrums says which ones are, and connects once it's plugged in.
 
 MIDI comes from [`@julusian/midi`](https://github.com/Julusian/node-midi), a native module that npm installs where it can. Where it can't, tDrums plays without MIDI. On Linux it needs ALSA's sequencer (`/dev/snd/seq`; `sudo modprobe snd-seq` if it's missing).
 
@@ -230,7 +237,7 @@ Sets are kept in `~/.config/tsoundkit/slices` on Linux, `~/Library/Application S
 --count-in       Bars of clicks before recording starts, 0-2 (default 1)
 --undo           Recorded hits Backspace can take back, 0-1000 (default 50)
 --sync           Play in time with tPiano, tBand, tBass or tSynth running with --sync in another terminal
---midi           MIDI pads or keyboards to play from: auto (default), off or part of a device's name
+--midi           MIDI pads or keyboards to play from: auto (default), off or part of a device's name; add :pads or :keys for only that part, as in auto:pads
 --calibrate      Measure the output latency first, by tapping along to a click; Enter saves it, Esc skips
 --no-fx          Don't send to tFx (sends only while tFx is running)
 --loops          With export: how many times to play the pattern or song, 1-256 (default 1)
@@ -281,7 +288,7 @@ If `XDG_CONFIG_HOME` is set, the folder is `$XDG_CONFIG_HOME/tdrums` on any plat
 | `flash`        | `0.09`       | Seconds a pad stays lit after a hit, 0.02 to 0.5                                                                                                                                      |
 | `maxFps`       | `30`         | Most screen updates a second, 5 to 60; lower it for a slow terminal or remote link                                                                                                    |
 | `exportFolder` |              | Where the `9` key and `tdrums export` with no file name save (the current folder unless set)                                                                                          |
-| `midi`         | `--midi`     | The MIDI devices to play from: `auto` (every one, unless set), `off` or part of a device's name (see [MIDI pads and keyboards](#midi-pads-and-keyboards))                             |
+| `midi`         | `--midi`     | The MIDI devices to play from: `auto` (unless set), `off`, part of a name, or one part of a device, as in `auto:pads` (see [MIDI pads and keyboards](#midi-pads-and-keyboards))       |
 | `loopReady`    | `false`      | WAV exports end exactly on the loop, so they loop cleanly (see [Exporting](#exporting))                                                                                               |
 | `tempo`        |              | The tempo a new bank starts at, 30 to 300                                                                                                                                             |
 | `swing`        |              | The swing a new bank starts with, 50 to 75                                                                                                                                            |

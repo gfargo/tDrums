@@ -1,4 +1,5 @@
 import { wholeNumberReason } from '@gfargo/tsoundkit/cli'
+import type { MidiGroup } from '@gfargo/tsoundkit/midi-input'
 
 // Checks for command-line flags. Each returns an error message for a bad
 // value, or undefined when the value is fine (or not given).
@@ -21,3 +22,14 @@ give it.
 */
 export const countInReason = (value: number): string | undefined =>
   wholeNumberReason(value, 0, MAX_COUNT_IN, 'bars')
+
+/**
+What to say when the midi setting leaves out both parts of a controller that
+play the pads, as `auto:knobs` does, or undefined when one is there.
+*/
+export const midiPartsProblem = (
+  parts: readonly MidiGroup[]
+): string | undefined =>
+  parts.includes('pads') || parts.includes('keys')
+    ? undefined
+    : `MIDI: only pads and keys play tDrums, not ${parts.join(' or ')}: try auto:pads`

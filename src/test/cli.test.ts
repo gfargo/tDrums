@@ -107,6 +107,17 @@ test('--help names every app --sync plays with, tBass and tSynth too', (t) => {
   }
 })
 
+test('the --midi entry of --help shows a part of a device, which tMusic looks for', (t) => {
+  const { stdout } = runCli(bin, ['--help'])
+  const lines = stdout.split('\n')
+  const start = lines.findIndex((line) => line.trimStart().startsWith('--midi'))
+  t.true(start > 0)
+  const next = lines.findIndex(
+    (line, index) => index > start && line.trimStart().startsWith('--')
+  )
+  t.true(lines.slice(start, next).join('\n').includes('auto:pads'))
+})
+
 test('--help names --no-fx and says tFx must be running', (t) => {
   const help = runCli(bin, ['--help'])
   t.is(help.code, 0)
