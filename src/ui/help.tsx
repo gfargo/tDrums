@@ -91,6 +91,12 @@ export const helpSections = (): ReadonlyArray<
   ],
 ]
 
+/**
+What a MIDI device does here, under the help's keys.
+*/
+const midiNote = (devices: readonly string[]): string =>
+  `MIDI: ${devices.join(', ')} plays the pads by General MIDI drum note (36 kick, 38 snare, 42 hat), as hard as you hit.`
+
 export type HelpProps = {
   readonly width: number
   readonly height: number
@@ -102,6 +108,10 @@ export type HelpProps = {
   How the link to the other apps stands, with `--sync`.
   */
   readonly syncText?: string
+  /**
+  The MIDI devices that play the pads, by name.
+  */
+  readonly midi?: readonly string[]
   /**
   Problems still standing, such as those from start-up, so they can be
   read again after they were dismissed.
@@ -124,6 +134,10 @@ export const helpOf = (props: HelpProps): AppHelp =>
     width: props.width,
     height: props.height,
     problems: props.problems,
+    notes:
+      props.midi === undefined || props.midi.length === 0
+        ? []
+        : [midiNote(props.midi)],
     sync: props.syncText === undefined ? undefined : syncNote(props.syncText),
     keyRelease: props.mode,
     keyColor: ink('redBright'),

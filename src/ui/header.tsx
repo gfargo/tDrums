@@ -14,6 +14,7 @@ import {
   type WaitingPart,
 } from '@gfargo/tsoundkit/header'
 import { HeaderLine } from '@gfargo/tsoundkit/ink'
+import { midiPart } from '@gfargo/tsoundkit/midi-input'
 import type { MachineState } from '../machine.js'
 import { ink } from './theme.js'
 
@@ -34,6 +35,10 @@ export type HeaderOptions = {
   */
   readonly fx?: HubState
   /**
+  The MIDI devices that play the pads, by name.
+  */
+  readonly midi?: readonly string[]
+  /**
   The last save of the patterns failed, and none has worked since.
   */
   readonly notSaved?: boolean
@@ -42,13 +47,13 @@ export type HeaderOptions = {
 /**
 The header's parts, in order, for this state: the app, whether it plays,
 the tempo and recording always; then only what is unusual: song mode, the
-click, note repeat, a swing other than 50%, then the kit, the link to tFx,
-which goes first, and any problem (no sound, the patterns not saved), which
+click, note repeat, a swing other than 50%, then the kit, the MIDI
+device and the link to tFx, which go first, and any problem (no sound, the patterns not saved), which
 never goes (DECISION 3).
 */
 export const headerParts = (
   state: MachineState,
-  { sound, fx, notSaved = false }: HeaderOptions
+  { sound, fx, midi = [], notSaved = false }: HeaderOptions
 ): HeaderPart[] => {
   const { bank } = state
   return keepParts([
@@ -68,6 +73,7 @@ export const headerParts = (
     state.noteRepeat && { text: 'repeat', color: ink('magenta'), drop: 4 },
     unlessDefault(bank.swing, 50, { text: `swing ${bank.swing}%`, drop: 2 }),
     { text: `kit ${state.kitName}`, drop: 5 },
+    midiPart(midi),
     fxPart(fx),
     notSaved && { text: 'not saved', short: 'unsaved', problem: true },
     soundPart(sound),

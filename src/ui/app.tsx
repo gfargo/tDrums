@@ -12,6 +12,7 @@ import {
   Text,
   useFxState,
 } from '@gfargo/tsoundkit/ink'
+import type { MidiInput } from '@gfargo/tsoundkit/midi-input'
 import type { ShownMessage } from '@gfargo/tsoundkit/messages'
 import {
   isTooSmall,
@@ -79,6 +80,10 @@ export type AppProps = {
   */
   readonly fx?: FxStateSource
   /**
+  The MIDI devices that play the pads, from --midi or the settings file.
+  */
+  readonly midi?: Pick<MidiInput, 'listen' | 'devices'>
+  /**
   Where pads' samples are picked from. Defaults to the working folder.
   */
   readonly sampleFolder?: string
@@ -101,6 +106,7 @@ export default function App({
   initialView = 'pads',
   onExport,
   fx,
+  midi,
   sampleFolder,
   slicesFolder,
   worker,
@@ -143,6 +149,7 @@ export default function App({
     samples,
     unusable,
     sets,
+    midiDevices,
   } = useSyncExternalStore(controls.subscribe, controls.getState)
   const { columns, rows } = useWindowSize()
   const fxState = useFxState(fx)
@@ -152,6 +159,11 @@ export default function App({
       controls.dispose()
     },
     [controls]
+  )
+
+  useEffect(
+    () => (midi === undefined ? undefined : controls.listenToMidi(midi)),
+    [controls, midi]
   )
 
   const width = columns > 0 ? columns : 80
@@ -176,6 +188,7 @@ export default function App({
     height: height - 3,
     mode,
     syncText: state.sync?.[0],
+    midi: midiDevices,
     // Problems still standing, shown or dismissed, can be read again here.
     problems: machine.messages.recall(),
   }
@@ -330,6 +343,7 @@ export default function App({
           state={state}
           sound={sound}
           fx={fxState}
+          midi={midiDevices}
           notSaved={state.notSaved}
           width={inner}
         />

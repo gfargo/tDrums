@@ -3,6 +3,7 @@ import process from 'node:process'
 import type { Key } from 'ink'
 import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
 import type { SharedAction } from '@gfargo/tsoundkit/keymap'
+import type { MidiInput, MidiInputEvent } from '@gfargo/tsoundkit/midi-input'
 import { helpOwnsKey, helpPageStep, turnHelpPage } from '@gfargo/tsoundkit/ink'
 import { ConfirmTwice } from '@gfargo/tsoundkit/confirm'
 import { normalizeKey, type KeyPress } from '@gfargo/tsoundkit/keys'
@@ -20,11 +21,22 @@ import {
   unusableReason,
   type SampleWorker,
 } from '../drums/pad-samples.js'
+import {
+  HIGHEST_PAD_NOTE,
+  levelForVelocity,
+  LOWEST_PAD_NOTE,
+  trackForNote,
+} from '../drums/midi.js'
 import { PADS, trackForKey } from '../drums/pads.js'
 import { sliceSetFiles } from '../drums/slice-sets.js'
 import { SYNTH_RATE } from '../drums/synth.js'
 import type { DrumMachine } from '../machine.js'
-import { hitCount, isEmpty, STEPS_PER_BEAT } from '../sequencer/pattern.js'
+import {
+  hitCount,
+  isEmpty,
+  STEPS_PER_BEAT,
+  type Level,
+} from '../sequencer/pattern.js'
 import {
   PARAMETER_STEP,
   SOUND_PARAMETERS,
@@ -82,6 +94,10 @@ export type ControlsState = {
   it is closed.
   */
   readonly sets: SetPickerState | undefined
+  /**
+  The MIDI devices that play the pads, by name.
+  */
+  readonly midiDevices: readonly string[]
 }
 
 export type ControlsOptions = {
@@ -158,6 +174,11 @@ export class Controls {
   private readonly sampleFolder: string
   private readonly tracker: KeyTracker
   private readonly accents = new Map<string, boolean>()
+  /**
+  What holds each pad down, by pad key or MIDI key: a pad is let go, and
+  stops repeating, once nothing holds it.
+  */
+  private readonly holding = new Map<string, number>()
   private readonly picker: SetPicker
   private readonly worker: SampleWorker | undefined
   /**
@@ -204,6 +225,7 @@ export class Controls {
       samples: [],
       unusable: new Set(),
       sets: undefined,
+      midiDevices: [],
     }
     // The pads play a set's slices as they were recorded, so its preview
     // isn't levelled either.
@@ -230,14 +252,10 @@ export class Controls {
           return
         }
 
-        machine.padDown(track, this.accents.get(key) ?? false)
-        this.set({ cursor: { ...this.state.cursor, track } })
+        this.strike(key, track, this.accents.get(key) ? 3 : 2)
       },
-      onUp(key) {
-        const track = trackForKey(key)
-        if (track !== undefined) {
-          machine.padUp(track)
-        }
+      onUp: (key) => {
+        this.letGo(key)
       },
     })
   }
@@ -249,6 +267,34 @@ export class Controls {
     return () => {
       this.listeners.delete(listener)
     }
+  }
+
+  /**
+  Play the pads from MIDI devices, as they come and go. Returns a function
+  that stops listening.
+  */
+  listenToMidi(midi: Pick<MidiInput, 'listen' | 'devices'>): () => void {
+    const { machine } = this
+    this.set({ midiDevices: [...midi.devices] })
+    return midi.listen({
+      event: (event) => {
+        this.handleMidi(event)
+      },
+      devices: ({ connected, gone }) => {
+        this.set({ midiDevices: [...midi.devices] })
+        machine.resolveProblem('midi')
+        const changes = [
+          ...(connected.length > 0
+            ? [`${connected.join(', ')} connected`]
+            : []),
+          ...(gone.length > 0 ? [`${gone.join(', ')} unplugged`] : []),
+        ]
+        machine.showMessage(changes.join('; '))
+      },
+      problem(text) {
+        machine.showProblem(text, 'midi')
+      },
+    })
   }
 
   /**
@@ -278,6 +324,64 @@ export class Controls {
     }
 
     this.handle(normalizeKey(input, key))
+  }
+
+  /**
+  A MIDI pad or key plays the pad on its General MIDI note, on any channel,
+  as hard as it is struck. It isn't a key the help or a picker could want,
+  so it plays behind them too.
+  */
+  private handleMidi(event: MidiInputEvent): void {
+    if (event.type === 'noteOff') {
+      this.letGo(event.key)
+      return
+    }
+
+    // A hit rings out by itself, so the sustain pedal has nothing to hold,
+    // and no knob or wheel is mapped.
+    if (event.type !== 'noteOn') {
+      return
+    }
+
+    // As any other key does, it calls off a question.
+    this.confirmer.key(undefined, 'press')
+    const track = trackForNote(event.note)
+    if (track === undefined) {
+      this.machine.messages.notice(
+        `No pad is on MIDI note ${event.note}: they are on ${LOWEST_PAD_NOTE} to ${HIGHEST_PAD_NOTE}`,
+        { once: 'midi-note' }
+      )
+      return
+    }
+
+    this.strike(event.key, track, levelForVelocity(event.velocity))
+  }
+
+  private strike(key: string, track: number, level: Level): void {
+    this.holding.set(key, track)
+    this.machine.padDown(track, level)
+    this.set({ cursor: { ...this.state.cursor, track } })
+  }
+
+  private letGo(key: string): void {
+    const track = this.holding.get(key)
+    if (track === undefined) {
+      return
+    }
+
+    this.holding.delete(key)
+    if (!new Set(this.holding.values()).has(track)) {
+      this.machine.padUp(track)
+    }
+  }
+
+  /**
+  Let go of every pad and silence what is ringing.
+  */
+  private silence(): void {
+    this.tracker.releaseAll()
+    this.holding.clear()
+    this.machine.panic()
   }
 
   /**
@@ -792,8 +896,7 @@ export class Controls {
           // Hides the problems shown (the help still lists them) and
           // silences everything.
           machine.messages.dismiss()
-          this.tracker.releaseAll()
-          machine.panic()
+          this.silence()
         }
 
         break
@@ -974,8 +1077,7 @@ export class Controls {
 
     machine.stop()
     // Keys held now won't report a release while the program is stopped.
-    this.tracker.releaseAll()
-    machine.panic()
+    this.silence()
     this.onSuspend()
   }
 

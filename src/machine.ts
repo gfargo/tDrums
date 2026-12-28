@@ -281,12 +281,11 @@ export class DrumMachine {
   A pad was struck. Plays it now, records it if recording, and starts a
   roll if note repeat is on.
   */
-  padDown(track: number, accent = false): void {
+  padDown(track: number, level: Level = 2): void {
     if (PADS[track] === undefined) {
       return
     }
 
-    const level: Level = accent ? 3 : 2
     this.held.set(track, level)
     const now = this.output.now()
     playHit(this.output, padHit(this.bank, track, level), now)

@@ -23,6 +23,7 @@ export const FLAGS = {
   song: { type: 'boolean', default: false },
   loopReady: { type: 'boolean' },
   sync: { type: 'boolean', default: false },
+  midi: { type: 'string' },
   calibrate: { type: 'boolean', default: false },
   fx: { type: 'boolean', default: true },
 } as const

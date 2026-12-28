@@ -11,6 +11,7 @@ import {
   type SettingChecks,
   type SettingValues,
 } from '@gfargo/tsoundkit/settings'
+import { MIDI_AUTO } from '@gfargo/tsoundkit/midi-input'
 import { DEFAULT_UNDO_STEPS, undoBudgetReason } from '@gfargo/tsoundkit/undo'
 import type { Bank } from './bank.js'
 import { findKit, KITS, type Kit } from './drums/kits.js'
@@ -52,6 +53,7 @@ export const SETTINGS_SCHEMA = {
   flash: 'number',
   maxFps: 'number',
   exportFolder: ALL_SHARED_SETTINGS.exportFolder,
+  midi: ALL_SHARED_SETTINGS.midi,
   loopReady: 'boolean',
   tempo: 'number',
   swing: 'number',
@@ -82,6 +84,11 @@ export type StartOptions = {
   undo: number
   view: View
   clickVolume: number
+  /**
+  Which MIDI devices play the pads: `auto` for all of them, `off` for none,
+  or part of a device's name.
+  */
+  midi: string
 }
 
 export const DEFAULT_OPTIONS: StartOptions = {
@@ -94,6 +101,7 @@ export const DEFAULT_OPTIONS: StartOptions = {
   undo: DEFAULT_UNDO_STEPS,
   view: 'pads',
   clickVolume: DEFAULT_CLICK_VOLUME,
+  midi: MIDI_AUTO,
 }
 
 const layoutKeys = (value: string): readonly string[] | undefined =>
