@@ -410,7 +410,8 @@ export class DrumMachine {
 
   /**
   What a MIDI controller's button does. They do what the keys do, but Play
-  only plays and Stop only stops, and up and down pick the pattern.
+  only plays and Stop only stops, up and down pick the kit, and the track buttons the
+  pattern.
   */
   pressButton(button: JamButton): void {
     switch (button) {
@@ -466,11 +467,21 @@ export class DrumMachine {
       }
 
       case 'previous': {
-        this.stepPattern(-1)
+        this.cycleKit(-1)
         break
       }
 
       case 'next': {
+        this.cycleKit(1)
+        break
+      }
+
+      case 'previousTrack': {
+        this.stepPattern(-1)
+        break
+      }
+
+      case 'nextTrack': {
         this.stepPattern(1)
         break
       }

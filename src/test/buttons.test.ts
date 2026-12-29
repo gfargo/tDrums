@@ -66,19 +66,30 @@ test('the transport buttons play, stop and record', (t) => {
   machine.dispose()
 })
 
-test('up and down go round the patterns', (t) => {
+test('the track buttons go round the patterns', (t) => {
   const { machine } = start()
-  machine.pressButton('next')
+  machine.pressButton('nextTrack')
   t.is(machine.getState().bank.current, 1)
   t.is(machine.getState().message, 'Pattern 2')
-  machine.pressButton('previous')
-  machine.pressButton('previous')
+  machine.pressButton('previousTrack')
+  machine.pressButton('previousTrack')
   t.is(
     machine.getState().bank.current,
     machine.getState().bank.patterns.length - 1
   )
-  machine.pressButton('next')
+  machine.pressButton('nextTrack')
   t.is(machine.getState().bank.current, 0)
+  machine.dispose()
+})
+
+test('up and down change the kit, and leave the pattern', (t) => {
+  const { machine } = start()
+  const { kit, current } = machine.getState().bank
+  machine.pressButton('next')
+  t.not(machine.getState().bank.kit, kit)
+  t.is(machine.getState().bank.current, current)
+  machine.pressButton('previous')
+  t.is(machine.getState().bank.kit, kit)
   machine.dispose()
 })
 
