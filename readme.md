@@ -12,7 +12,7 @@ Play twelve pads on your keyboard, program patterns on a step grid, record loops
 ![tDrums playing a two-bar trap pattern on the step grid, then adding snare hits](media/tdrums-steps.gif)
 
 - **Twelve pads** on the left of your keyboard, with accents, hi-hat choke and note repeat
-- **MIDI pads and keyboards**: plug one in and play, recorded as hard as you hit
+- **MIDI pads and keyboards**: plug one in and play, recorded as hard as you hit, with the buttons working the pattern
 - **A step sequencer** with eight saved patterns, 8 to 64 steps, ghost notes, swing and tap tempo
 - **Song mode** that chains patterns into an arrangement, plays it and exports it
 - **Loop recording** that lines your hits up with what you heard, and undoes a whole take at once
@@ -101,6 +101,10 @@ Plug in a MIDI pad controller, drum kit or keyboard, before or after you start t
 All 16 pads of a controller that sends notes 36 to 51 play something. Other notes play nothing, and tDrums says so the first time. On a keyboard the drums are low down, so use its octave buttons if you can't reach them.
 
 How hard you hit picks one of tDrums's three levels: a ghost note up to velocity 30, a normal hit up to 100, and an accent above. The hits do what the pad keys do: they choke the hats, go into the pattern while you record, come back out with `Backspace`, and roll with note repeat for as long as you hold the pad. They play behind the help too. The sustain pedal, knobs and the pitch wheel do nothing.
+
+On a controller tDrums knows by name, such as a Launchkey, the buttons work the pattern: Play, Stop, Record (as `Enter`) and Loop, which ends the take and lets the pattern play on. Where it has them, Click turns the click on and off, Undo takes back the last change, up and down pick the pattern, ▶ (scene launch) plays from the top and Stop Solo Mute mutes every pad until you press it again. Hits land on the steps already, so Quantise has nothing to do.
+
+In a jam started by [tMusic](https://github.com/gfargo/tMusic) the pads always play tDrums, and the track buttons pick which app the keys and buttons play. The header says `midi: on tbass` while they play another. Stop twice stops every app. To do the same by hand, start tDrums with `--sync --midi auto:pads+active` and the others with `--sync --midi auto:active`.
 
 tDrums listens to every MIDI device unless you choose: `--midi mpd` listens only to devices with that in their name, and `--midi off` to none. After a colon you can pick one part of a controller, so its keys can play another app at the same time:
 
@@ -237,7 +241,7 @@ Sets are kept in `~/.config/tsoundkit/slices` on Linux, `~/Library/Application S
 --count-in       Bars of clicks before recording starts, 0-2 (default 1)
 --undo           Recorded hits Backspace can take back, 0-1000 (default 50)
 --sync           Play in time with tPiano, tBand, tBass or tSynth running with --sync in another terminal
---midi           MIDI pads or keyboards to play from: auto (default), off or part of a device's name; add :pads or :keys for only that part, as in auto:pads
+--midi           MIDI pads or keyboards to play from: auto (default), off or part of a device's name; add :pads or :keys for only that part, as in auto:pads; auto:pads+active adds the keys while it's the app picked in a jam
 --calibrate      Measure the output latency first, by tapping along to a click; Enter saves it, Esc skips
 --no-fx          Don't send to tFx (sends only while tFx is running)
 --loops          With export: how many times to play the pattern or song, 1-256 (default 1)

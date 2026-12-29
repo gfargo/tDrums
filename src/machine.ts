@@ -2,6 +2,7 @@ import path from 'node:path'
 import { clickSounds } from '@gfargo/tsoundkit/click'
 import { realTimers, type Timers } from '@gfargo/tsoundkit/stream'
 import { MessageBoard } from '@gfargo/tsoundkit/messages'
+import type { JamButton } from '@gfargo/tsoundkit/jam'
 import { syncWords } from '@gfargo/tsoundkit/sync'
 import { TapTempo } from '@gfargo/tsoundkit/tempo'
 import {
@@ -151,6 +152,8 @@ export class DrumMachine {
       recording: false,
       metronome: false,
       noteRepeat: false,
+      muted: false,
+      playingOn: undefined,
       countIn,
       countingIn: undefined,
       takeBar: undefined,
@@ -288,7 +291,7 @@ export class DrumMachine {
 
     this.held.set(track, level)
     const now = this.output.now()
-    playHit(this.output, padHit(this.bank, track, level), now)
+    this.sound(track, level, now)
     this.flash([track], now)
     if (this.state.recording && this.state.playing) {
       this.scheduler.recordHit(track, level, now)
@@ -303,12 +306,18 @@ export class DrumMachine {
     this.held.clear()
   }
 
+  private sound(track: number, level: Level, time: number): void {
+    if (!this.state.muted) {
+      playHit(this.output, padHit(this.bank, track, level), time)
+    }
+  }
+
   /**
   Audition a pad without recording it.
   */
   preview(track: number, level: Level = 2): void {
     const now = this.output.now()
-    playHit(this.output, padHit(this.bank, track, level), now)
+    this.sound(track, level, now)
     this.flash([track], now)
   }
 
@@ -397,6 +406,91 @@ export class DrumMachine {
     } else {
       this.play()
     }
+  }
+
+  /**
+  What a MIDI controller's button does. They do what the keys do, but Play
+  only plays and Stop only stops, and up and down pick the pattern.
+  */
+  pressButton(button: JamButton): void {
+    switch (button) {
+      case 'play': {
+        this.play()
+        break
+      }
+
+      case 'stop': {
+        this.stop()
+        break
+      }
+
+      case 'restart': {
+        this.stop()
+        this.play()
+        break
+      }
+
+      case 'record': {
+        this.toggleRecord()
+        break
+      }
+
+      case 'loop': {
+        // Ends the take and lets the pattern play on, or plays it.
+        if (this.state.recording) {
+          this.toggleRecord()
+        }
+
+        this.play()
+        break
+      }
+
+      case 'click': {
+        this.toggleMetronome()
+        break
+      }
+
+      case 'quantize': {
+        this.showMessage('Hits land on the steps already')
+        break
+      }
+
+      case 'undo': {
+        this.undo()
+        break
+      }
+
+      case 'mute': {
+        this.toggleMuteAll()
+        break
+      }
+
+      case 'previous': {
+        this.stepPattern(-1)
+        break
+      }
+
+      case 'next': {
+        this.stepPattern(1)
+        break
+      }
+    }
+  }
+
+  /**
+  Silence every pad, or bring them back, whatever each one's own mute.
+  */
+  toggleMuteAll(): void {
+    const muted = !this.state.muted
+    this.set({ muted })
+    this.showMessage(muted ? 'Muted the drums' : 'The drums are back')
+  }
+
+  /**
+  In a jam, `app` is the one the MIDI controller plays now.
+  */
+  setPlayingOn(app: string, active: boolean): void {
+    this.set({ playingOn: active ? undefined : app })
   }
 
   /**
@@ -515,6 +609,15 @@ export class DrumMachine {
 
     this.set({ playingPattern: index, bank: { ...this.bank, current: index } })
     this.onBankChange(this.bank)
+  }
+
+  /**
+  Switch to the pattern before or after this one, round to the other end.
+  */
+  private stepPattern(by: 1 | -1): void {
+    const index = (this.bank.current + by + PATTERN_SLOTS) % PATTERN_SLOTS
+    this.selectPattern(index)
+    this.showMessage(`Pattern ${index + 1}`)
   }
 
   // Song -------------------------------------------------------------------

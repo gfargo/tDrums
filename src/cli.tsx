@@ -39,6 +39,7 @@ import {
   syncHelpText,
   syncPartnersText,
 } from '@gfargo/tsoundkit/help-text'
+import { followJam } from '@gfargo/tsoundkit/jam'
 import { joinSync, syncMessages } from '@gfargo/tsoundkit/sync'
 import { checkTerminal, readFlags } from '@gfargo/tsoundkit/cli'
 import meow from 'meow'
@@ -148,7 +149,10 @@ const helpText = (): string =>
     --midi           MIDI pads or keyboards to play from: auto (default:
                      every one plugged in, now or later), off, or part of a
                      device's name, such as mpd. Add :pads or :keys for
-                     only that part of it: auto:pads, launchkey:pads
+                     only that part of it: auto:pads, launchkey:pads. In a
+                     jam, auto:pads+active plays the pads always, and the
+                     keys only while it's the app picked with the track
+                     buttons
     --calibrate      Measure the output latency first: tap along to a few
                      bars of clicks, and Enter saves it as the latency
                      (Esc skips)
@@ -729,6 +733,22 @@ if (partsProblem !== undefined) {
   machine.showProblem(partsProblem)
 }
 
+// A controller's buttons work the pattern, and in a jam pick the app it plays.
+const leaveJam = followJam({
+  app: SYNC_APP,
+  input: midi,
+  link: link?.jam,
+  button(button) {
+    machine.pressButton(button)
+  },
+  stop() {
+    machine.stop()
+  },
+  changed({ active, app }) {
+    machine.setPlayingOn(app, active)
+  },
+})
+
 const app = renderApp(
   <App
     machine={machine}
@@ -755,6 +775,7 @@ if (!samples) {
 
 const shutDown = (): boolean => {
   // An open device keeps the process alive.
+  leaveJam()
   midi?.close()
   kitLoader.close()
   // Problems still standing, as from start-up, are said again once the
