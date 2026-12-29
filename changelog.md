@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.1](https://github.com/gfargo/tDrums/compare/v0.30.0...v0.30.1) (2026-12-29)
+
+
+### 🐞 Bug Fixes
+
+* a controller's button calls off a question ([#150](https://github.com/gfargo/tDrums/issues/150)) ([204f5f4](https://github.com/gfargo/tDrums/commit/204f5f4c0c3c2d4f7d3dc5f2a7795a08f115018d))
+
 ## [0.30.0](https://github.com/gfargo/tDrums/compare/v0.29.0...v0.30.0) (2026-12-29)
 
 
