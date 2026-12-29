@@ -19,9 +19,9 @@ export const controllerShow = (
   state: Pick<
     MachineState,
     'playing' | 'recording' | 'countingIn' | 'muted' | 'kitName'
-  >
+  > & { readonly bank: Pick<MachineState['bank'], 'current'> }
 ): MidiShow => ({
-  screen: appScreen('tDrums', {
+  screen: appScreen(`tDrums pat ${state.bank.current + 1}`, {
     recording: state.playing && state.recording,
     countingIn: state.countingIn !== undefined,
     playing: state.playing,

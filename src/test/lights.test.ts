@@ -7,11 +7,13 @@ const stopped = {
   countingIn: undefined,
   muted: false,
   kitName: 'Boom Bap',
+  bank: { current: 1 },
 }
 
 test('the controller says what the machine is doing', (t) => {
   const line = (state: Partial<Parameters<typeof controllerShow>[0]>) =>
     controllerShow({ ...stopped, ...state }).screen?.[1]
+  t.is(controllerShow(stopped).screen?.[0], 'tDrums pat 2')
   t.is(line({}), 'Boom Bap')
   t.is(line({ recording: true }), 'Boom Bap', 'only armed')
   t.is(line({ playing: true }), '> playing')

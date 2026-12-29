@@ -104,7 +104,9 @@ How hard you hit picks one of tDrums's three levels: a ghost note up to velocity
 
 On a controller tDrums knows by name, such as a Launchkey, the buttons work the pattern: Play, Stop, Record (as `Enter`) and Loop, which ends the take and lets the pattern play on. Where it has them, Click turns the click on and off, Undo takes back the last change, up and down pick the pattern, ▶ (scene launch) plays from the top and Stop Solo Mute mutes every pad until you press it again. Hits land on the steps already, so Quantise has nothing to do.
 
-In a jam started by [tMusic](https://github.com/gfargo/tMusic) the pads always play tDrums, and the track buttons pick which app the keys and buttons play. The header says `midi: on tbass` while they play another. Stop twice stops every app. To do the same by hand, start tDrums with `--sync --midi auto:pads+active` and the others with `--sync --midi auto:active`.
+In a jam started by [tMusic](https://github.com/gfargo/tMusic) the pads always play tDrums, and Device Select and Device Lock pick which app the keys and buttons play, or the track buttons on a controller without those. The header says `midi: on tbass` while they play another. Stop twice stops every app. To do the same by hand, start tDrums with `--sync --midi auto:pads+active` and the others with `--sync --midi auto:active`.
+
+On a Launchkey MK3 the other buttons work inside the app. The track buttons go through the patterns and Up and Down through the kits.
 
 On a Novation Launchkey MK3, the screen says what tDrums is doing and each pad lights up in the color of its kind of drum: the kick red, snare, clap and rim orange, hats yellow, toms green, cymbals cyan and the cowbell purple. The keyboard goes back to normal when the app quits. To leave it alone, such as for a DAW, run `tmusic lights off`, or put `{"midiLights": false}` in the `settings.json` of the `tsoundkit` config folder, beside tDrums's own.
 
