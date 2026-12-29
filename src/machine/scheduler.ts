@@ -185,7 +185,9 @@ export class Scheduler {
       transport.swingFor(step)
     for (const hit of hits) {
       for (const offset of ratchetOffsets(hit)) {
-        playHit(output, hit, time + offset * span)
+        if (!this.host.getState().muted) {
+          playHit(output, hit, time + offset * span)
+        }
       }
     }
 

@@ -39,6 +39,14 @@ export type MachineState = {
   readonly metronome: boolean
   readonly noteRepeat: boolean
   /**
+  Every pad silent at once, whatever each one's own mute. The click plays on.
+  */
+  readonly muted: boolean
+  /**
+  The other app in the jam that the MIDI controller plays now, if one does.
+  */
+  readonly playingOn: string | undefined
+  /**
   Bars of clicks before recording starts, when play starts with REC armed
   (0 for none).
   */

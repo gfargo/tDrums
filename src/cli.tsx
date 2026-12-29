@@ -39,6 +39,7 @@ import {
   syncHelpText,
   syncPartnersText,
 } from '@gfargo/tsoundkit/help-text'
+import { followJam } from '@gfargo/tsoundkit/jam'
 import { joinSync, syncMessages } from '@gfargo/tsoundkit/sync'
 import { checkTerminal, readFlags } from '@gfargo/tsoundkit/cli'
 import meow from 'meow'
@@ -729,6 +730,22 @@ if (partsProblem !== undefined) {
   machine.showProblem(partsProblem)
 }
 
+// A controller's buttons work the pattern, and in a jam pick the app it plays.
+const leaveJam = followJam({
+  app: SYNC_APP,
+  input: midi,
+  link: link?.jam,
+  button(button) {
+    machine.pressButton(button)
+  },
+  stop() {
+    machine.stop()
+  },
+  changed({ active, app }) {
+    machine.setPlayingOn(app, active)
+  },
+})
+
 const app = renderApp(
   <App
     machine={machine}
@@ -755,6 +772,7 @@ if (!samples) {
 
 const shutDown = (): boolean => {
   // An open device keeps the process alive.
+  leaveJam()
   midi?.close()
   kitLoader.close()
   // Problems still standing, as from start-up, are said again once the
