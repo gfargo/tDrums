@@ -59,6 +59,7 @@ import {
 } from './bank.js'
 import { createWorkerKitLoader, preloadStartKit } from './drums/kit-loader.js'
 import { findKit, KITS } from './drums/kits.js'
+import { controllerShow } from './lights.js'
 import { PADS, setPadKeys } from './drums/pads.js'
 import { APP_KEYS, KEYS } from './ui/keys.js'
 import { sampleProblemText, withPadSamples } from './drums/pad-samples.js'
@@ -748,6 +749,14 @@ const leaveJam = followJam({
     machine.setPlayingOn(app, active)
   },
 })
+
+// Its screen says what the app is doing, and its pads which drums they play.
+const showOnController = () => {
+  midi?.show(controllerShow(machine.getState()))
+}
+
+showOnController()
+machine.subscribe(showOnController)
 
 const app = renderApp(
   <App

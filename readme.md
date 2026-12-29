@@ -106,6 +106,8 @@ On a controller tDrums knows by name, such as a Launchkey, the buttons work the 
 
 In a jam started by [tMusic](https://github.com/gfargo/tMusic) the pads always play tDrums, and the track buttons pick which app the keys and buttons play. The header says `midi: on tbass` while they play another. Stop twice stops every app. To do the same by hand, start tDrums with `--sync --midi auto:pads+active` and the others with `--sync --midi auto:active`.
 
+On a Novation Launchkey MK3, the screen says what tDrums is doing and each pad lights up in the color of its kind of drum: the kick red, snare, clap and rim orange, hats yellow, toms green, cymbals cyan and the cowbell purple. The keyboard goes back to normal when the app quits. To leave it alone, such as for a DAW, run `tmusic lights off`, or put `{"midiLights": false}` in the `settings.json` of the `tsoundkit` config folder, beside tDrums's own.
+
 tDrums listens to every MIDI device unless you choose: `--midi mpd` listens only to devices with that in their name, and `--midi off` to none. After a colon you can pick one part of a controller, so its keys can play another app at the same time:
 
 ```bash
