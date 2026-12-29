@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.2](https://github.com/gfargo/tDrums/compare/v0.30.1...v0.30.2) (2026-12-29)
+
+
+### 🐞 Bug Fixes
+
+* say in the help what a controller's buttons do ([#152](https://github.com/gfargo/tDrums/issues/152)) ([4fead85](https://github.com/gfargo/tDrums/commit/4fead852a9d41e7efd87a984e1b84afd12aee310))
+
 ## [0.30.1](https://github.com/gfargo/tDrums/compare/v0.30.0...v0.30.1) (2026-12-29)
 
 
