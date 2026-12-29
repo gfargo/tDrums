@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.0](https://github.com/gfargo/tDrums/compare/v0.30.2...v0.31.0) (2026-12-29)
+
+
+### 🌟 New Features
+
+* show what tDrums is doing on a Launchkey MK3, and use its track buttons ([#154](https://github.com/gfargo/tDrums/issues/154)) ([5bdff66](https://github.com/gfargo/tDrums/commit/5bdff66bcc2ed34bcc6e89fdfb19a1decea4c872))
+
 ## [0.30.2](https://github.com/gfargo/tDrums/compare/v0.30.1...v0.30.2) (2026-12-29)
 
 
