@@ -241,7 +241,7 @@ Sets are kept in `~/.config/tsoundkit/slices` on Linux, `~/Library/Application S
 --count-in       Bars of clicks before recording starts, 0-2 (default 1)
 --undo           Recorded hits Backspace can take back, 0-1000 (default 50)
 --sync           Play in time with tPiano, tBand, tBass or tSynth running with --sync in another terminal
---midi           MIDI pads or keyboards to play from: auto (default), off or part of a device's name; add :pads or :keys for only that part, as in auto:pads
+--midi           MIDI pads or keyboards to play from: auto (default), off or part of a device's name; add :pads or :keys for only that part, as in auto:pads; auto:pads+active adds the keys while it's the app picked in a jam
 --calibrate      Measure the output latency first, by tapping along to a click; Enter saves it, Esc skips
 --no-fx          Don't send to tFx (sends only while tFx is running)
 --loops          With export: how many times to play the pattern or song, 1-256 (default 1)

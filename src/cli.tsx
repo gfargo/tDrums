@@ -149,7 +149,10 @@ const helpText = (): string =>
     --midi           MIDI pads or keyboards to play from: auto (default:
                      every one plugged in, now or later), off, or part of a
                      device's name, such as mpd. Add :pads or :keys for
-                     only that part of it: auto:pads, launchkey:pads
+                     only that part of it: auto:pads, launchkey:pads. In a
+                     jam, auto:pads+active plays the pads always, and the
+                     keys only while it's the app picked with the track
+                     buttons
     --calibrate      Measure the output latency first: tap along to a few
                      bars of clicks, and Enter saves it as the latency
                      (Esc skips)
