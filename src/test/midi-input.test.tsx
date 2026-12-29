@@ -494,3 +494,20 @@ test('the settings file takes a part of a device, and names a part there is not'
   fs.writeFileSync(file, JSON.stringify({ midi: 'auto:drums' }))
   t.regex(readSettings(file).problems[0]!, /can only listen to keys, pads/v)
 })
+
+test("a controller's button calls off a question", async (t) => {
+  const { send, stdin, lastFrame, machine, unmount } = await start()
+  machine.toggleStep(KICK, 0)
+  stdin.write('\\')
+  t.true(await eventually(() => lastFrame()?.includes('again to clear')))
+  send({
+    type: 'control',
+    device: 'Pads',
+    channel: 15,
+    controller: 118,
+    value: 127,
+    control: { kind: 'button', name: 'loop' },
+  })
+  t.true(await eventually(() => !lastFrame()?.includes('again to clear')))
+  unmount()
+})

@@ -3,6 +3,7 @@ import process from 'node:process'
 import type { Key } from 'ink'
 import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
 import type { SharedAction } from '@gfargo/tsoundkit/keymap'
+import { midiButton } from '@gfargo/tsoundkit/jam'
 import type { MidiInput, MidiInputEvent } from '@gfargo/tsoundkit/midi-input'
 import { helpOwnsKey, helpPageStep, turnHelpPage } from '@gfargo/tsoundkit/ink'
 import { ConfirmTwice } from '@gfargo/tsoundkit/confirm'
@@ -329,6 +330,12 @@ export class Controls {
   private handleMidi(event: MidiInputEvent): void {
     if (event.type === 'noteOff') {
       this.letGo(event.key)
+      return
+    }
+
+    // A controller's button calls off a question, as any other key does.
+    if (midiButton(event) !== undefined) {
+      this.confirmer.key(undefined, 'press')
       return
     }
 
