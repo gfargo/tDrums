@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.0](https://github.com/gfargo/tDrums/compare/v0.29.0...v0.30.0) (2026-12-29)
+
+
+### 🌟 New Features
+
+* transport buttons, a mute for every pad and switching apps in a jam ([#148](https://github.com/gfargo/tDrums/issues/148)) ([9e28658](https://github.com/gfargo/tDrums/commit/9e286584ae9137a9eaa19b8e01ab8778c81fd915))
+
 ## [0.29.0](https://github.com/gfargo/tDrums/compare/v0.28.1...v0.29.0) (2026-12-28)
 
 
