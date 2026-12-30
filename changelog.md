@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.33.0](https://github.com/gfargo/tDrums/compare/v0.32.0...v0.33.0) (2026-12-30)
+
+
+### 🌟 New Features
+
+* say what . and , do as steps are written, and a fader for the volume ([#158](https://github.com/gfargo/tDrums/issues/158)) ([f72de91](https://github.com/gfargo/tDrums/commit/f72de9185c587b7b9081358dac6b7b8187c14127))
+
 ## [0.32.0](https://github.com/gfargo/tDrums/compare/v0.31.0...v0.32.0) (2026-12-30)
 
 
