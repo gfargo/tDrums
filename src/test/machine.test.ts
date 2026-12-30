@@ -12,6 +12,7 @@ import { RecordingOutput } from './helpers.js'
 
 const KICK = PADS.findIndex((pad) => pad.id === 'kick')
 const SNARE = PADS.findIndex((pad) => pad.id === 'snare')
+const HAT = PADS.findIndex((pad) => pad.name.toLowerCase().includes('hat'))
 
 /**
 120 BPM, so a sixteenth step is 125 ms.
@@ -777,4 +778,30 @@ test('a problem given a short form keeps it for narrow windows', (t) => {
     "Couldn't read the patterns"
   )
   t.is(machine.getState().shownMessage?.short, "Couldn't read the patterns")
+})
+
+test('Capture writes the hits of the last time round, as one take', (t) => {
+  const { machine, time } = setup(withPattern({}))
+  machine.capture()
+  t.regex(machine.getState().message ?? '', /^Play the pattern/v)
+  machine.play()
+  machine.pressButton('capture')
+  t.regex(machine.getState().message ?? '', /^Nothing to capture/v)
+  // Too long ago: two seconds go by to a time round.
+  time.advance(0.27)
+  machine.padDown(HAT)
+  time.advance(2)
+  machine.padDown(SNARE)
+  time.advance(0.2)
+  machine.padDown(KICK, 3)
+  t.is(getStep(machine.currentPattern, SNARE, 2), 0)
+  machine.pressButton('capture')
+  t.is(machine.getState().message, 'Captured 2 hits into the pattern')
+  t.is(getStep(machine.currentPattern, SNARE, 2), 2)
+  t.is(getStep(machine.currentPattern, KICK, 4), 3)
+  t.is(getStep(machine.currentPattern, HAT, 2), 0)
+  machine.undo()
+  t.is(getStep(machine.currentPattern, SNARE, 2), 0)
+  t.is(getStep(machine.currentPattern, KICK, 4), 0)
+  machine.dispose()
 })
