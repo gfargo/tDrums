@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.32.0](https://github.com/gfargo/tDrums/compare/v0.31.0...v0.32.0) (2026-12-30)
+
+
+### 🌟 New Features
+
+* Capture MIDI writes what was just played into the pattern ([#156](https://github.com/gfargo/tDrums/issues/156)) ([e63941f](https://github.com/gfargo/tDrums/commit/e63941fa2b9f11db9495c0c4ee0e1c2309d1ac17))
+
 ## [0.31.0](https://github.com/gfargo/tDrums/compare/v0.30.2...v0.31.0) (2026-12-29)
 
 
