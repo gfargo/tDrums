@@ -46,6 +46,7 @@ import meow from 'meow'
 import React from 'react'
 import { midiReason, openMidiInput } from '@gfargo/tsoundkit/midi-input'
 import { applyTheme } from '@gfargo/tsoundkit/theme'
+import { remindOfUpdate } from '@gfargo/tsoundkit/updates'
 import { calibrateLatency, calibrationNotes } from '@gfargo/tsoundkit/calibrate'
 import { renderApp } from '@gfargo/tsoundkit/start'
 import { openOutput, StreamOutput } from './audio/output.js'
@@ -742,6 +743,11 @@ const leaveJam = followJam({
   button(button) {
     machine.pressButton(button)
   },
+  held: {
+    undo() {
+      machine.clearPattern()
+    },
+  },
   stop() {
     machine.stop()
   },
@@ -810,6 +816,15 @@ const shutDown = (): boolean => {
 
   return problem === undefined
 }
+
+// Looked up in the background, once a day, and quiet when there's nothing new.
+void remindOfUpdate({
+  app: 'tDrums',
+  from: import.meta.url,
+  say(text) {
+    machine.messages.notice(text)
+  },
+})
 
 // However tDrums ends (Ctrl+C, a closed window, a kill, SIGINT sent from
 // outside, or an error drawing the screen), Ink puts the terminal back and

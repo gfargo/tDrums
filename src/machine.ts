@@ -293,8 +293,14 @@ export class DrumMachine {
     const now = this.output.now()
     this.sound(track, level, now)
     this.flash([track], now)
-    if (this.state.recording && this.state.playing) {
+    if (!this.state.playing) {
+      return
+    }
+
+    if (this.state.recording) {
       this.scheduler.recordHit(track, level, now)
+    } else {
+      this.scheduler.hearHit(track, level, now)
     }
   }
 
@@ -446,6 +452,11 @@ export class DrumMachine {
         break
       }
 
+      case 'capture': {
+        this.capture()
+        break
+      }
+
       case 'click': {
         this.toggleMetronome()
         break
@@ -510,6 +521,29 @@ export class DrumMachine {
   panic(): void {
     this.output.stopAll()
     this.held.clear()
+  }
+
+  /**
+  Write what was just played over the pattern into it, though nothing was
+  recording.
+  */
+  capture(): void {
+    if (this.state.recording) {
+      this.showMessage("It's recording already, so what you play is kept")
+      return
+    }
+
+    if (!this.state.playing) {
+      this.showMessage('Play the pattern and play over it, then capture that')
+      return
+    }
+
+    const count = this.scheduler.captureHits()
+    this.showMessage(
+      count === 0
+        ? 'Nothing to capture yet: play over the pattern first'
+        : `Captured ${plural(count, 'hit')} into the pattern`
+    )
   }
 
   toggleRecord(): void {

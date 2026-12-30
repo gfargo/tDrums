@@ -46,6 +46,22 @@ export type SchedulerHost = MachineCore & {
 }
 
 /**
+A hit played while nothing recorded, and the step it would have gone on.
+*/
+type HeardHit = {
+  pattern: number
+  track: number
+  step: number
+  level: Level
+  time: number
+}
+
+/**
+The most hits kept for a capture: more than anyone plays in one pattern.
+*/
+const MAX_HEARD = 512
+
+/**
 What plays on each step while the machine plays: the count-in, the pattern
 or the song, note repeat and the metronome, and the hits recorded into it.
 */
@@ -57,6 +73,8 @@ export class Scheduler {
   // Until the first step of the pattern after any count-in is scheduled.
   private firstStep = true
   private takeStarted = false
+  // Hits played while nothing recorded, oldest first.
+  private heardHits: HeardHit[] = []
   // Transport steps of clicks before the pattern, for this run.
   private countInSteps = 0
   // The transport step a recording take was first heard on.
@@ -107,6 +125,7 @@ export class Scheduler {
   step.
   */
   stopped(): void {
+    this.heardHits = []
     this.takeStarted = false
     this.takeStart = undefined
     this.countInSteps = 0
@@ -160,6 +179,8 @@ export class Scheduler {
       for (const [track, level] of held) {
         if (this.host.getState().recording) {
           this.writeRecorded(patternIndex, track, step, level)
+        } else {
+          this.remember({ pattern: patternIndex, track, step, level, time })
         }
 
         rolls.push(track)
@@ -244,6 +265,68 @@ export class Scheduler {
   }
 
   recordHit(track: number, level: Level, now: number): void {
+    const target = this.placeOfHit(now)
+    if (target === undefined) {
+      return
+    }
+
+    const { pattern, step, upcoming } = target
+    if (upcoming) {
+      // It's heard now, so it must not play a second time on the step.
+      this.skipOnce.add(skipKey(pattern, track, step))
+    }
+
+    this.writeRecorded(pattern, track, step, level)
+  }
+
+  /**
+  Remember a hit played while nothing records, in case it's captured.
+  */
+  hearHit(track: number, level: Level, now: number): void {
+    const target = this.placeOfHit(now)
+    if (target !== undefined) {
+      this.remember({ ...target, track, level, time: now })
+    }
+  }
+
+  /**
+  Write the hits played over the pattern into it, as if recording had been
+  on: those of the last time round. They're one take to undo. Returns how
+  many there were.
+  */
+  captureHits(): number {
+    const last = this.heardHits.at(-1)
+    if (last === undefined) {
+      return 0
+    }
+
+    const { length } = this.bank.patterns[last.pattern]!
+    const from = last.time - length * this.host.transport.stepDuration
+    const hits = this.heardHits.filter((hit) => hit.time > from)
+    this.heardHits = []
+    this.newTake()
+    for (const { pattern, track, step, level } of hits) {
+      this.writeRecorded(pattern, track, step, level)
+    }
+
+    this.newTake()
+    return hits.length
+  }
+
+  private remember(hit: HeardHit): void {
+    this.heardHits.push(hit)
+    if (this.heardHits.length > MAX_HEARD) {
+      this.heardHits.shift()
+    }
+  }
+
+  /**
+  The step a hit played now belongs on: the nearest to what was heard.
+  `upcoming` when it's still to come. Undefined during the count-in.
+  */
+  private placeOfHit(
+    now: number
+  ): { pattern: number; step: number; upcoming: boolean } | undefined {
     const { output, transport } = this.host
     // The player heard each step `heardDelay` after its time, and played
     // along with what they heard.
@@ -255,22 +338,20 @@ export class Scheduler {
       // Waiting for the first bar of a synced start.
       Math.abs(nearest.time - heard) > transport.stepDuration
     ) {
-      // Nothing to record into during the count-in.
-      return
+      return undefined
     }
 
-    let target = this.stepPatterns.get(nearest.index)
-    if (!nearest.scheduled) {
-      // The next step hasn't been scheduled yet: it's this pattern's next
-      // position, and it must not play the hit a second time.
-      const pattern = this.nextPattern()
-      const step = this.upcomingStep()
-      target = { pattern, step }
-      this.skipOnce.add(skipKey(pattern, track, step))
+    if (nearest.scheduled) {
+      const target = this.stepPatterns.get(nearest.index)
+      return target && { ...target, upcoming: false }
     }
 
-    if (target) {
-      this.writeRecorded(target.pattern, track, target.step, level)
+    // The next step hasn't been scheduled yet: it's this pattern's next
+    // position.
+    return {
+      pattern: this.nextPattern(),
+      step: this.upcomingStep(),
+      upcoming: true,
     }
   }
 

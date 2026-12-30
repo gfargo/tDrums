@@ -34,6 +34,8 @@ tdrums
 
 For the tightest timing, install [SoX](https://sourceforge.net/projects/sox/) (`brew install sox`, `apt install sox` or `winget install sox`). See [Sound](#sound).
 
+When a newer version is out, tDrums says so once a day and prints the command that updates it when you quit. It never updates by itself. `TSOUNDKIT_UPDATES=off` turns this off, and `npx @gfargo/tmusic update off` does it for good, in every app.
+
 ## Playing
 
 The pads sit on the left of your keyboard, laid out like a pad controller:
@@ -102,9 +104,11 @@ All 16 pads of a controller that sends notes 36 to 51 play something. Other note
 
 How hard you hit picks one of tDrums's three levels: a ghost note up to velocity 30, a normal hit up to 100, and an accent above. The hits do what the pad keys do: they choke the hats, go into the pattern while you record, come back out with `Backspace`, and roll with note repeat for as long as you hold the pad. They play behind the help too. The sustain pedal, knobs and the pitch wheel do nothing.
 
-On a controller tDrums knows by name, such as a Launchkey, the buttons work the pattern: Play, Stop, Record (as `Enter`) and Loop, which ends the take and lets the pattern play on. Where it has them, Click turns the click on and off, Undo takes back the last change, up and down pick the pattern, ▶ (scene launch) plays from the top and Stop Solo Mute mutes every pad until you press it again. Hits land on the steps already, so Quantise has nothing to do.
+On a controller tDrums knows by name, such as a Launchkey, the buttons work the pattern: Play, Stop, Record (as `Enter`) and Loop, which ends the take and lets the pattern play on. Where it has them, Click turns the click on and off, Undo takes back the last change and holding it clears the pattern, up and down pick the pattern, ▶ (scene launch) plays from the top and Stop Solo Mute mutes every pad until you press it again. Hits land on the steps already, so Quantise has nothing to do.
 
 In a jam started by [tMusic](https://github.com/gfargo/tMusic) the pads always play tDrums, and Device Select and Device Lock pick which app the keys and buttons play, or the track buttons on a controller without those. The header says `midi: on tbass` while they play another. Stop twice stops every app. To do the same by hand, start tDrums with `--sync --midi auto:pads+active` and the others with `--sync --midi auto:active`.
+
+Capture MIDI keeps what you just played, though nothing was recording: the hits of the last time round go into the pattern, as one take to undo.
 
 On a Launchkey MK3 the other buttons work inside the app. The track buttons go through the patterns and Up and Down through the kits.
 
