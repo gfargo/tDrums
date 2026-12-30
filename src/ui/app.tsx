@@ -448,15 +448,15 @@ const footers = (): {
   const close = `${key('silence')} cancel`
   return {
     wide: {
-      pads: `QWER ASDF ZXCV pads  ${play}  Tab screen  ${help}`,
-      steps: `↑↓←→ move  . step  , accent  M mute  Tab screen  ${help}`,
+      pads: `QWER ASDF ZXCV pads  ${play}  Tab add hits by step  ${help}`,
+      steps: `↑↓←→ move  . add/remove hit  , accent  M mute  Tab screen  ${help}`,
       sounds: `↑↓ pad  ←→ setting  , . change  M mute  ${key('sampleSets')} sets  Tab screen  ${help}`,
       sets: `↑↓ pick and hear a set  Enter load it  ${close}  QWER ASDF ZXCV pads`,
       noSets: `${close}  QWER ASDF ZXCV pads`,
     },
     narrow: {
       pads: `${play}  Tab screen  ${help}`,
-      steps: `. step  , accent  M mute  Tab  ${help}`,
+      steps: `. add/remove  , accent  Tab  ${help}`,
       sounds: `←→ setting  , . change  ${key('sampleSets')} sets  ${help}`,
       sets: `↑↓ hear  Enter load  ${close}`,
       noSets: close,
