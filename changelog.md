@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.34.0](https://github.com/gfargo/tDrums/compare/v0.33.0...v0.34.0) (2026-12-30)
+
+
+### 🌟 New Features
+
+* one button for play and stop on controllers that have one ([#162](https://github.com/gfargo/tDrums/issues/162)) ([c402e39](https://github.com/gfargo/tDrums/commit/c402e390f372faa36495f44d78985b44a65aaaa2))
+
+
+### 📝 Documentation
+
+* link the MIDI guide, and correct what the readme says about MIDI ([#160](https://github.com/gfargo/tDrums/issues/160)) ([8266c45](https://github.com/gfargo/tDrums/commit/8266c4593dfa70a90ba1437cf3c12ad2fda53715))
+
 ## [0.33.0](https://github.com/gfargo/tDrums/compare/v0.32.0...v0.33.0) (2026-12-30)
 
 
