@@ -90,6 +90,8 @@ tDrums takes the keys it has in common with [tPiano](https://github.com/gfargo/t
 
 ### MIDI pads and keyboards
 
+The [MIDI guide](https://music.griffen.codes/docs/tdrums/midi) has every control in tables, and [what a Launchkey MK3 does](https://music.griffen.codes/docs/midi/launchkey-mk3). To get your controller's pads and knobs supported, [request it](https://music.griffen.codes/midi#request).
+
 Plug in a MIDI pad controller, drum kit or keyboard, before or after you start tDrums, and play: the header names it (`midi: MPD218`). Each pad plays from its [General MIDI](https://en.wikipedia.org/wiki/General_MIDI#Percussion) drum note, the same ones `tdrums export` writes, and from the ones General MIDI has beside it, on any channel:
 
 | Pad      | MIDI notes | Pad      | MIDI notes         |
@@ -105,7 +107,7 @@ All 16 pads of a controller that sends notes 36 to 51 play something. Other note
 
 How hard you hit picks one of tDrums's three levels: a ghost note up to velocity 30, a normal hit up to 100, and an accent above. The hits do what the pad keys do: they choke the hats, go into the pattern while you record, come back out with `Backspace`, and roll with note repeat for as long as you hold the pad. They play behind the help too. The sustain pedal and the pitch wheel do nothing. The first fader is how loud tDrums plays, knob 1 how bright and knob 8 how loud; in a jam each app has a fader of its own, in the order they were started.
 
-On a controller tDrums knows by name, such as a Launchkey, the buttons work the pattern: Play, Stop, Record (as `Enter`) and Loop, which ends the take and lets the pattern play on. Where it has them, Click turns the click on and off, Undo takes back the last change and holding it clears the pattern, up and down pick the pattern, ▶ (scene launch) plays from the top and Stop Solo Mute mutes every pad until you press it again. Hits land on the steps already, so Quantise has nothing to do.
+On a controller tDrums knows by name, such as a Launchkey, the buttons work the pattern: Play, Stop, Record (as `Enter`) and Loop, which ends the take and lets the pattern play on. Where it has them, Click turns the click on and off, Undo takes back the last change and holding it clears the pattern, up and down pick the kit, ▶ (scene launch) plays from the top and Stop Solo Mute mutes every pad until you press it again. Hits land on the steps already, so Quantise has nothing to do.
 
 In a jam started by [tMusic](https://github.com/gfargo/tMusic) the pads always play tDrums, and Device Select and Device Lock pick which app the keys and buttons play, or the track buttons on a controller without those. The header says `midi: on tbass` while they play another. Stop twice stops every app. To do the same by hand, start tDrums with `--sync --midi auto:pads+active` and the others with `--sync --midi auto:active`.
 
