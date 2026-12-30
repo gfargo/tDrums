@@ -743,6 +743,9 @@ const leaveJam = followJam({
   button(button) {
     machine.pressButton(button)
   },
+  clear() {
+    machine.clearPattern()
+  },
   stop() {
     machine.stop()
   },

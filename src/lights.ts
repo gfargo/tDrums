@@ -28,5 +28,6 @@ export const controllerShow = (
     muted: state.muted,
     idle: state.kitName,
   }),
+  picked: state.kitName,
   pads: PAD_COLORS,
 })
