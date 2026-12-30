@@ -743,6 +743,7 @@ const leaveJam = followJam({
   button(button) {
     machine.pressButton(button)
   },
+  playing: () => machine.getState().playing,
   held: {
     undo() {
       machine.clearPattern()
