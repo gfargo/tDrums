@@ -38,6 +38,16 @@ const LEVEL_NAMES: Record<Level, string> = {
   3: 'accent',
 }
 
+/**
+What the two step keys do next to a step at each level.
+*/
+const NEXT_KEYS: Record<Level, string> = {
+  0: '  (. adds a hit)',
+  1: '  (. takes it out)',
+  2: '  (, accents it, . takes it out)',
+  3: '  (, makes it a ghost, . takes it out)',
+}
+
 export type PatternEditorHost = MachineCore & {
   readonly showMessage: (message: string) => void
   readonly preview: (track: number, level: Level) => void
@@ -264,7 +274,8 @@ export class PatternEditor {
     const where = `${PADS[track]!.name}, step ${step + 1}`
     this.editPattern((pattern) => change(pattern, track, step), where)
     const level = getStep(this.currentPattern, track, step)
-    this.host.showMessage(`${where}: ${LEVEL_NAMES[level]}`)
+    // Named, so that "." and "," are learned by using them.
+    this.host.showMessage(`${where}: ${LEVEL_NAMES[level]}${NEXT_KEYS[level]}`)
     if (level > 0 && !this.host.getState().playing) {
       this.host.preview(track, level)
     }

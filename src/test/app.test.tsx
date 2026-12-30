@@ -135,7 +135,7 @@ test('Tab switches screens and help opens with ?', async (t) => {
   await delay(20)
   stdin.write('\t')
   await delay(20)
-  t.true(lastFrame()?.includes('. step  , accent'))
+  t.true(lastFrame()?.includes('. add/remove hit  , accent'))
   stdin.write('\t')
   await delay(20)
   t.true(lastFrame()?.includes('decay'))

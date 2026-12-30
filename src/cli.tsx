@@ -154,7 +154,7 @@ const helpText = (): string =>
                      only that part of it: auto:pads, launchkey:pads. In a
                      jam, auto:pads+active plays the pads always, and the
                      keys only while it's the app picked with the track
-                     buttons
+                     buttons (auto:pads+active+active-knobs: the knobs too)
     --calibrate      Measure the output latency first: tap along to a few
                      bars of clicks, and Enter saves it as the latency
                      (Esc skips)
@@ -754,6 +754,10 @@ const leaveJam = followJam({
   changed({ active, app }) {
     machine.setPlayingOn(app, active)
   },
+  level(text) {
+    machine.showMessage(text)
+  },
+  levelKnobs: true,
 })
 
 // Its screen says what the app is doing, and its pads which drums they play.

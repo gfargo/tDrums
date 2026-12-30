@@ -752,7 +752,10 @@ test('toggles say what they did', (t) => {
   machine.cycleSwing()
   t.is(machine.getState().message, 'Swing 54%')
   machine.toggleStep(KICK, 1)
-  t.regex(machine.getState().message ?? '', /^Kick, step 2: (?:on|off)$/v)
+  t.regex(
+    machine.getState().message ?? '',
+    /^Kick, step 2: (?:off {2}\(\. adds a hit\)|on {2}\(, accents it, \. takes it out\))$/v
+  )
 })
 
 test('undo and redo say what they took back', (t) => {

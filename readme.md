@@ -68,7 +68,8 @@ On an AZERTY keyboard, set `"padKeys": "azerty"` in your [settings file](#settin
 | `K` / `Shift+K`             | Play the song instead of one pattern, or back / clear song (press `Shift+K` twice) |
 | `Tab` / `Shift+Tab`         | Switch between the Pads, Steps and Sounds screens                                  |
 | Arrows                      | Move the cursor (`Shift`: four steps at a time); `←` `→` on Pads go to Steps       |
-| `.` / `,`                   | Switch a step on or off / cycle accent and ghost notes (on Pads: go to Steps too)  |
+| `.`                         | Add a hit on the step under the cursor, or take it out (on Pads: go to Steps too)  |
+| `,`                         | Make that hit an accent, then a ghost note, then off                               |
 | `;` / `'` (`Shift`: back)   | A step's chance (100, 75, 50, 25 %) / ratchet (1 to 4 hits)                        |
 | `L` / `Shift+L`             | Longer / shorter pattern (8 to 64 steps; stops at each end)                        |
 | `<` / `>`                   | Shift the row a step earlier / later (Steps screen)                                |
@@ -102,7 +103,7 @@ Plug in a MIDI pad controller, drum kit or keyboard, before or after you start t
 
 All 16 pads of a controller that sends notes 36 to 51 play something. Other notes play nothing, and tDrums says so the first time. On a keyboard the drums are low down, so use its octave buttons if you can't reach them.
 
-How hard you hit picks one of tDrums's three levels: a ghost note up to velocity 30, a normal hit up to 100, and an accent above. The hits do what the pad keys do: they choke the hats, go into the pattern while you record, come back out with `Backspace`, and roll with note repeat for as long as you hold the pad. They play behind the help too. The sustain pedal, knobs and the pitch wheel do nothing.
+How hard you hit picks one of tDrums's three levels: a ghost note up to velocity 30, a normal hit up to 100, and an accent above. The hits do what the pad keys do: they choke the hats, go into the pattern while you record, come back out with `Backspace`, and roll with note repeat for as long as you hold the pad. They play behind the help too. The sustain pedal and the pitch wheel do nothing. The first fader is how loud tDrums plays, knob 1 how bright and knob 8 how loud; in a jam each app has a fader of its own, in the order they were started.
 
 On a controller tDrums knows by name, such as a Launchkey, the buttons work the pattern: Play, Stop, Record (as `Enter`) and Loop, which ends the take and lets the pattern play on. Where it has them, Click turns the click on and off, Undo takes back the last change and holding it clears the pattern, up and down pick the pattern, ▶ (scene launch) plays from the top and Stop Solo Mute mutes every pad until you press it again. Hits land on the steps already, so Quantise has nothing to do.
 
@@ -128,7 +129,7 @@ MIDI comes from [`@julusian/midi`](https://github.com/Julusian/node-midi), a nat
 ### Screens
 
 - **Pads** shows the twelve pads lighting up as they play, with a strip of the current pattern under them. In windows big enough (about 100×30), each pad also shows its own row of the pattern, with the playhead in reverse video, and a muted pad gets an `M` beside its name.
-- **Steps** is the step sequencer: one row per pad, one column per sixteenth note. Steps can be off, ghost notes, normal or accented. A pattern longer than the window shows a page at a time, following the cursor: the pattern line says which steps are on screen (`steps 17–32 of 64`), and the marks in the grid's corner show the page you're on (`▫▪▫▫`) and, while playing, the page the playhead is on (`▸`). The Pads screen follows the playhead instead.
+- **Steps** is the step sequencer: one row per pad, one column per sixteenth note. Steps can be off, ghost notes, normal or accented. To write a beat, move with the arrows to a pad's row and the step you want, and press `.` to add a hit; `.` again takes it out. `,` on a hit makes it an accent, then a ghost note, then takes it out. The message line says what each press did and what the two keys do next. A pattern longer than the window shows a page at a time, following the cursor: the pattern line says which steps are on screen (`steps 17–32 of 64`), and the marks in the grid's corner show the page you're on (`▫▪▫▫`) and, while playing, the page the playhead is on (`▸`). The Pads screen follows the playhead instead.
 
   Each step can also have a chance and a ratchet. `;` steps the chance through 100, 75, 50 and 25 %, so a step plays every time or only some of the time and the pattern varies from bar to bar. `'` steps the ratchet through 1 to 4 quick hits spread evenly through the step, for rolls without using more steps. `Shift` goes the other way, and either key switches an empty step on. The grid marks them in the step's cell: `▓½` plays half the time, `▓3` plays three quick hits, and `¼2` is both. Narrow grids have one column a step, so they show the ratchet (`3`) over the chance (`½`). Switching a step off clears both, and they're saved with the pattern.
 
