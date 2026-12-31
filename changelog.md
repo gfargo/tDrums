@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.35.0](https://github.com/gfargo/tDrums/compare/v0.34.0...v0.35.0) (2026-12-31)
+
+
+### 🌟 New Features
+
+* tDrums takes turns in a jam by itself and keeps its pads ([#163](https://github.com/gfargo/tDrums/issues/163)) ([25cb8d0](https://github.com/gfargo/tDrums/commit/25cb8d06392f0a30ef6a873aefe485372beeff44))
+
 ## [0.34.0](https://github.com/gfargo/tDrums/compare/v0.33.0...v0.34.0) (2026-12-30)
 
 
