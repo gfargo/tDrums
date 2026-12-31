@@ -109,7 +109,7 @@ How hard you hit picks one of tDrums's three levels: a ghost note up to velocity
 
 On a controller tDrums knows by name, such as a Launchkey, the buttons work the pattern: Play, Stop, Record (as `Enter`) and Loop, which ends the take and lets the pattern play on. Where it has them, Click turns the click on and off, Undo takes back the last change and holding it clears the pattern, up and down pick the kit, ▶ (scene launch) plays from the top and Stop Solo Mute mutes every pad until you press it again. Hits land on the steps already, so Quantise has nothing to do.
 
-In a jam started by [tMusic](https://github.com/gfargo/tMusic) the pads always play tDrums, and Device Select and Device Lock pick which app the keys and buttons play, or the track buttons on a controller without those. The header says `midi: on tbass` while they play another. Stop twice stops every app. To do the same by hand, start tDrums with `--sync --midi auto:pads+active` and the others with `--sync --midi auto:active`.
+In a jam started by [tMusic](https://github.com/gfargo/tMusic) the pads always play tDrums, and Device Select and Device Lock pick which app the keys and buttons play, or the track buttons on a controller without those. The header says `midi: on tbass` while they play another. Stop twice stops every app. To do the same by hand, start each app with `--sync`: they take turns by themselves, and the pads and tDrums's fader work all the time. `--midi auto:all` plays the keys always too.
 
 Capture MIDI keeps what you just played, though nothing was recording: the hits of the last time round go into the pattern, as one take to undo.
 

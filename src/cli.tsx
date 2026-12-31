@@ -151,10 +151,11 @@ const helpText = (): string =>
     --midi           MIDI pads or keyboards to play from: auto (default:
                      every one plugged in, now or later), off, or part of a
                      device's name, such as mpd. Add :pads or :keys for
-                     only that part of it: auto:pads, launchkey:pads. In a
-                     jam, auto:pads+active plays the pads always, and the
-                     keys only while it's the app picked with the track
-                     buttons (auto:pads+active+active-knobs: the knobs too)
+                     only that part of it: auto:pads, launchkey:pads. In a jam
+                     (--sync) the pads always play, and the keys only while
+                     it's the app picked with the device or track buttons, as
+                     auto:pads+active+active-knobs does; auto:all plays them
+                     always too
     --calibrate      Measure the output latency first: tap along to a few
                      bars of clicks, and Enter saves it as the latency
                      (Esc skips)
@@ -759,6 +760,8 @@ const leaveJam = followJam({
     machine.showMessage(text)
   },
   levelKnobs: true,
+  // They play along with another app's keys.
+  keepsPads: true,
 })
 
 // Its screen says what the app is doing, and its pads which drums they play.
