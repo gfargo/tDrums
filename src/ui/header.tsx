@@ -1,4 +1,5 @@
 import React from 'react'
+import { copyTitle } from '@gfargo/tsoundkit/copies'
 import type { HubState } from '@gfargo/tsoundkit/fx-link'
 import {
   fitHeader,
@@ -57,7 +58,7 @@ export const headerParts = (
 ): HeaderPart[] => {
   const { bank } = state
   return keepParts([
-    { text: 'tDrums', bold: true, color: ink('redBright') },
+    { text: copyTitle('tDrums'), bold: true, color: ink('redBright') },
     playPart({ playing: state.playing, wait: state.barWait }),
     tempoPart(bank.tempo),
     // REC: dim while armed, red with the take's bar while recording, and

@@ -1,3 +1,4 @@
+import { copyTitle } from '@gfargo/tsoundkit/copies'
 import { drumPadColors } from '@gfargo/tsoundkit/drums'
 import { appScreen, type MidiShow } from '@gfargo/tsoundkit/midi-input'
 import { trackForNote } from './drums/midi.js'
@@ -21,7 +22,7 @@ export const controllerShow = (
     'playing' | 'recording' | 'countingIn' | 'muted' | 'kitName'
   > & { readonly bank: Pick<MachineState['bank'], 'current'> }
 ): MidiShow => ({
-  screen: appScreen(`tDrums pat ${state.bank.current + 1}`, {
+  screen: appScreen(`${copyTitle('tDrums')} pat ${state.bank.current + 1}`, {
     recording: state.playing && state.recording,
     countingIn: state.countingIn !== undefined,
     playing: state.playing,

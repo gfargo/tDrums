@@ -2,6 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
+import { claimCopy, copyFile } from '@gfargo/tsoundkit/copies'
 import {
   actionKeyLabel,
   applyKeysSetting,
@@ -271,7 +272,15 @@ if (chosenPadKeys !== undefined) {
   setPadKeys(chosenPadKeys)
 }
 
-const bankFile = path.resolve(cli.flags.bank ?? defaultBankPath())
+// A second tDrums goes by a name of its own, and keeps its own patterns. An
+// export reads the first's, or those in --bank.
+if (cli.input.length === 0) {
+  await claimCopy(SYNC_APP)
+}
+
+const bankFile = path.resolve(
+  cli.flags.bank ?? copyFile(SYNC_APP, defaultBankPath())
+)
 const loaded = loadBank(bankFile)
 if (loaded.refused !== undefined) {
   fail(loaded.refused)
