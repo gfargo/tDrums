@@ -860,6 +860,13 @@ export class DrumMachine {
     this.editor.cycleLength(direction)
   }
 
+  /**
+  Play the pattern twice as one, the second half a copy to change.
+  */
+  doubleLength(): void {
+    this.editor.doubleLength()
+  }
+
   // Sounds -----------------------------------------------------------------
 
   cycleKit(direction: 1 | -1): void {

@@ -401,6 +401,25 @@ test('pattern length steps through the choices', (t) => {
   t.is(machine.currentPattern.length, 12)
 })
 
+test('doubling a pattern copies it after itself, and stops at 64 steps', (t) => {
+  const { machine } = setup(withPattern({ [KICK]: 'x..x..x.' }))
+  const first = machine.currentPattern.tracks[KICK]!.slice(0, 8)
+  machine.doubleLength()
+  t.is(machine.currentPattern.length, 16)
+  t.deepEqual(machine.currentPattern.tracks[KICK]!.slice(8, 16), first)
+  t.is(
+    machine.getState().message,
+    'Pattern 1: 16 steps, the second half a copy'
+  )
+  machine.doubleLength()
+  machine.doubleLength()
+  machine.doubleLength()
+  t.is(machine.currentPattern.length, 64)
+  t.regex(machine.getState().message ?? '', /over 64/v)
+  machine.undo()
+  t.is(machine.currentPattern.length, 32)
+})
+
 test('copying a pattern fills another slot', (t) => {
   const { machine } = setup(withPattern({ [KICK]: 'x' }))
   machine.copyPatternTo(5)

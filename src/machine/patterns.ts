@@ -16,6 +16,7 @@ import {
   getStep,
   hitCount,
   LENGTHS,
+  MAX_STEPS,
   pasteTrack,
   rowLength,
   rowStep,
@@ -252,6 +253,29 @@ export class PatternEditor {
       `pattern ${slot}'s length`
     )
     this.host.showMessage(`Pattern ${slot}: ${next} steps`)
+  }
+
+  /**
+  Play the pattern twice as one, so that the second time round can go another
+  way.
+  */
+  doubleLength(): void {
+    const { length } = this.currentPattern
+    const slot = this.bank.current + 1
+    if (length * 2 > MAX_STEPS) {
+      this.host.showMessage(
+        `Pattern ${slot} is ${length} steps: twice that is over ${MAX_STEPS}`
+      )
+      return
+    }
+
+    this.editPattern(
+      (pattern) => extendPattern(pattern, length * 2),
+      `pattern ${slot}'s length`
+    )
+    this.host.showMessage(
+      `Pattern ${slot}: ${length * 2} steps, the second half a copy`
+    )
   }
 
   /**

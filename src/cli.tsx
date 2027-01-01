@@ -758,6 +758,9 @@ const leaveJam = followJam({
     undo() {
       machine.clearPattern()
     },
+    loop() {
+      machine.doubleLength()
+    },
   },
   stop() {
     machine.stop()
