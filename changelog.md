@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.36.0](https://github.com/gfargo/tDrums/compare/v0.35.0...v0.36.0) (2027-01-01)
+
+
+### 🌟 New Features
+
+* run two tDrums at once, each with its own patterns ([#165](https://github.com/gfargo/tDrums/issues/165)) ([4c99a3c](https://github.com/gfargo/tDrums/commit/4c99a3c86d62ecc68360b554e41b1008d425824b))
+
 ## [0.35.0](https://github.com/gfargo/tDrums/compare/v0.34.0...v0.35.0) (2026-12-31)
 
 
