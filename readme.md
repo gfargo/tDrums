@@ -359,6 +359,8 @@ The first app you start leads and the others follow its tempo. Pressing `Space` 
 
 The line at the bottom shows how it stands, such as `sync: leading (tpiano, tband)` or `sync: following tband` (shorter when the window is narrow, and `sync: out of time` when tDrums can't keep to the others' tempo), whenever there's no other message. If tDrums can't reach the other apps, it says so and plays on its own. The apps link on the same computer, for the same user.
 
+You can play two of them: start tDrums again in another terminal and it is `tDrums 2`, on its screen, in the other apps and in tFx, and keeps its own patterns, in `bank-2.json`. With `--bank` it plays the file you name, so give each its own. Each takes the lowest free number as it starts, so the one you start first is always plain tDrums.
+
 ### Playing through tFx
 
 [tFx](https://github.com/gfargo/tFx) is one reverb and echo for all the apps. Run it in another terminal and tDrums' sound goes through it:
