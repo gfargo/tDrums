@@ -16,6 +16,8 @@ import {
   getStep,
   hitCount,
   LENGTHS,
+  isEmpty,
+  nextEmpty,
   MAX_STEPS,
   pasteTrack,
   rowLength,
@@ -86,6 +88,31 @@ export class PatternEditor {
     this.host.showMessage(
       `Copied pattern ${this.bank.current + 1} to ${index + 1}`
     )
+  }
+
+  /**
+  Copy the pattern into the next empty one. Returns which that was.
+  */
+  copyToNext(): number | undefined {
+    const from = this.bank.current
+    if (isEmpty(this.currentPattern)) {
+      this.host.showMessage(`Pattern ${from + 1} is empty`)
+      return undefined
+    }
+
+    const slot = nextEmpty(
+      this.bank.patterns.map((pattern) => isEmpty(pattern)),
+      from
+    )
+    if (slot === undefined) {
+      this.host.showMessage(
+        `All ${PATTERN_SLOTS} patterns have hits: clear one to copy into`
+      )
+      return undefined
+    }
+
+    this.copyPatternTo(slot)
+    return slot
   }
 
   editPattern(
