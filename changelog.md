@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.37.0](https://github.com/gfargo/tDrums/compare/v0.36.1...v0.37.0) (2027-01-01)
+
+
+### 🌟 New Features
+
+* double a pattern, or copy it on, from a controller ([#169](https://github.com/gfargo/tDrums/issues/169)) ([137520b](https://github.com/gfargo/tDrums/commit/137520bebbaee8794a5f81c4d49074b3b2ce290f))
+
 ## [0.36.1](https://github.com/gfargo/tDrums/compare/v0.36.0...v0.36.1) (2027-01-01)
 
 
