@@ -762,6 +762,22 @@ export class DrumMachine {
   }
 
   /**
+  Copy the pattern into the next empty one, and go on with the copy.
+  */
+  copyToNext(): void {
+    const from = this.bank.current
+    const slot = this.editor.copyToNext()
+    if (slot === undefined) {
+      return
+    }
+
+    this.selectPattern(slot)
+    this.showMessage(
+      `Copied pattern ${from + 1} to ${slot + 1}, and you're on the copy`
+    )
+  }
+
+  /**
   Change the pattern being edited; `undo` says what the change is, for U's
   message. Returns whether anything changed.
   */
@@ -858,6 +874,13 @@ export class DrumMachine {
   */
   cycleLength(direction: 1 | -1 = 1): void {
     this.editor.cycleLength(direction)
+  }
+
+  /**
+  Play the pattern twice as one, the second half a copy to change.
+  */
+  doubleLength(): void {
+    this.editor.doubleLength()
   }
 
   // Sounds -----------------------------------------------------------------

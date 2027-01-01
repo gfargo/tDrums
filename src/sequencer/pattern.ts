@@ -596,6 +596,24 @@ export const extendPattern = (pattern: Pattern, length: number): Pattern => {
   }
 }
 
+/**
+The next empty pattern after `from`, round to the first again, or undefined
+when every one has something in it.
+*/
+export const nextEmpty = (
+  empty: readonly boolean[],
+  from: number
+): number | undefined => {
+  for (let step = 1; step < empty.length; step++) {
+    const slot = (from + step) % empty.length
+    if (empty[slot] === true) {
+      return slot
+    }
+  }
+
+  return undefined
+}
+
 export const isEmpty = (pattern: Pattern): boolean =>
   pattern.tracks.every((row, track) =>
     row.slice(0, rowLength(pattern, track)).every((level) => level === 0)
