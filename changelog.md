@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.36.1](https://github.com/gfargo/tDrums/compare/v0.36.0...v0.36.1) (2027-01-01)
+
+
+### 🐞 Bug Fixes
+
+* draw from the top, and tell tFx this app's fader ([75b27b0](https://github.com/gfargo/tDrums/commit/75b27b00fc1531bcdbb9e358b18a32f5bb3707b2))
+
 ## [0.36.0](https://github.com/gfargo/tDrums/compare/v0.35.0...v0.36.0) (2027-01-01)
 
 
