@@ -50,6 +50,7 @@ import { applyTheme } from '@gfargo/tsoundkit/theme'
 import { remindOfUpdate } from '@gfargo/tsoundkit/updates'
 import { calibrateLatency, calibrationNotes } from '@gfargo/tsoundkit/calibrate'
 import { renderApp } from '@gfargo/tsoundkit/start'
+import { fileReason } from '@gfargo/tsoundkit/text'
 import { openOutput, StreamOutput } from './audio/output.js'
 import { calibrationClock, calibrationWording } from './calibrate.js'
 import {
@@ -340,7 +341,7 @@ const startSet = (name: string): { name: string; files: string[] } => {
   try {
     return { name: found.name, files: sliceSetFiles(found.folder) }
   } catch (error) {
-    return fail(`Can't load ${found.name}: ${(error as Error).message}`)
+    return fail(`Can't load ${found.name}: ${fileReason(error)}`)
   }
 }
 
@@ -501,7 +502,7 @@ if (cli.input[0] === 'export') {
       name: what.name,
     })
   } catch (error) {
-    fail(`Couldn't write ${file}: ${(error as Error).message}`)
+    fail(`Couldn't write ${file}: ${fileReason(error)}`)
   }
 
   console.log(
@@ -604,7 +605,7 @@ if (output.kind !== 'stream' && problems.length > 0) {
 
 let latestBank = bank
 const saveProblem = (error: Error) =>
-  `Couldn't save patterns to ${bankFile}: ${error.message}`
+  `Couldn't save patterns to ${bankFile}: ${fileReason(error)}`
 // Replaced once the machine exists, to show the problem on screen until a
 // save works.
 let showSaveProblem = (_message: string | undefined): void => undefined

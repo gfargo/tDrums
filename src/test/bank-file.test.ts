@@ -124,7 +124,7 @@ withPermissions(
     const { file, done } = withBank(contents)
     fs.chmodSync(file, 0o000)
     try {
-      keepsUnreadable(t, file, /EACCES/v)
+      keepsUnreadable(t, file, /no permission/v)
     } finally {
       fs.chmodSync(file, 0o644)
     }
@@ -139,7 +139,7 @@ test('a folder where the bank should be is reported and left alone', (t) => {
   fs.rmSync(file)
   fs.mkdirSync(file)
   fs.writeFileSync(path.join(file, 'notes.txt'), 'mine')
-  keepsUnreadable(t, file, /EISDIR/v)
+  keepsUnreadable(t, file, /a folder/v)
   t.deepEqual(fs.readdirSync(file), ['notes.txt'])
   t.deepEqual(fs.readdirSync(folder), ['bank.json'])
   done()
