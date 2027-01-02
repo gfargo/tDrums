@@ -10,6 +10,7 @@ import {
   unclearedMessage,
   UndoHistory,
 } from '@gfargo/tsoundkit/undo'
+import { fileReason } from '@gfargo/tsoundkit/text'
 import type { AudioOutput } from './audio/output.js'
 import { PATTERN_SLOTS, SONG_LENGTH, type Bank } from './bank.js'
 import { BankHistory, type ChangeInfo } from './history.js'
@@ -972,7 +973,7 @@ export class DrumMachine {
         loadPadSample(file)
       } catch (error) {
         this.showMessage(
-          `Can't use ${path.basename(file)}: ${(error as Error).message}`
+          `Can't use ${path.basename(file)}: ${fileReason(error)}`
         )
         return false
       }

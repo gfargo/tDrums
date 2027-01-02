@@ -5,7 +5,12 @@ import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
 import type { SharedAction } from '@gfargo/tsoundkit/keymap'
 import { midiButton } from '@gfargo/tsoundkit/jam'
 import type { MidiInput, MidiInputEvent } from '@gfargo/tsoundkit/midi-input'
-import { helpOwnsKey, helpPageStep, turnHelpPage } from '@gfargo/tsoundkit/ink'
+import {
+  KEY_RELEASE_TEXT,
+  helpOwnsKey,
+  helpPageStep,
+  turnHelpPage,
+} from '@gfargo/tsoundkit/ink'
 import { ConfirmTwice } from '@gfargo/tsoundkit/confirm'
 import { normalizeKey, type KeyPress } from '@gfargo/tsoundkit/keys'
 import {
@@ -541,10 +546,10 @@ export class Controls {
     this.set({ mode: this.tracker.mode })
     // Said once, not kept in the header: the help says it as well.
     if (this.tracker.mode === 'estimated') {
-      this.machine.messages.notice(
-        'Key releases are estimated here; see ? help',
-        { once: 'releases' }
-      )
+      this.machine.messages.notice(KEY_RELEASE_TEXT.estimated, {
+        once: 'releases',
+        short: 'Key releases are estimated here',
+      })
     }
   }
 
