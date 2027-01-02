@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.37.1](https://github.com/gfargo/tDrums/compare/v0.37.0...v0.37.1) (2027-01-02)
+
+
+### 🐞 Bug Fixes
+
+* say in plain words why a file could not be read or written ([#171](https://github.com/gfargo/tDrums/issues/171)) ([0013fec](https://github.com/gfargo/tDrums/commit/0013fec133c1596f7f318acdc5f02e8f8b2c4da4))
+
 ## [0.37.0](https://github.com/gfargo/tDrums/compare/v0.36.1...v0.37.0) (2027-01-01)
 
 
